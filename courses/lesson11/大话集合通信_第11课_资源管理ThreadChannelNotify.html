@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>大话集合通信 · 第11课：资源管理：Thread/Channel/Notify 三兄弟</title>
+<style>
+:root{
+  --primary:#2563eb; --primary-dark:#1e40af; --accent:#f59e0b; --green:#10b981;
+  --ink:#1e293b; --ink-soft:#475569; --bg:#f1f5f9; --card:#ffffff;
+  --canvas:#0b1220; --canvas-ink:#e2e8f0; --line:#e2e8f0;
+  --radius:16px;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{font-family:"PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);line-height:1.8}
+
+/* ===== 顶部横幅 ===== */
+.hero{background:linear-gradient(135deg,#0f766e 0%,#0ea5e9 60%,#2563eb 100%);color:#fff;padding:48px 24px 40px}
+.hero-inner{max-width:1100px;margin:0 auto}
+.series{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.3);padding:4px 14px;border-radius:999px;font-size:14px;letter-spacing:2px}
+.hero h1{font-size:clamp(26px,4vw,40px);margin:16px 0 8px;font-weight:800}
+.hero .sub{opacity:.92;font-size:16px;max-width:880px}
+.hero .sub b{color:#fff}
+.meta{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+.meta span{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.25);border-radius:8px;padding:4px 12px;font-size:13px}
+
+/* ===== 导航 ===== */
+nav{position:sticky;top:0;z-index:99;background:rgba(255,255,255,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);box-shadow:0 2px 10px rgba(15,23,42,.05)}
+nav .nav-inner{max-width:1100px;margin:0 auto;display:flex;gap:4px;overflow-x:auto;padding:0 12px}
+nav a{white-space:nowrap;padding:13px 14px;font-size:14px;color:var(--ink-soft);text-decoration:none;border-bottom:3px solid transparent;font-weight:600}
+nav a:hover{color:var(--primary);border-color:var(--primary)}
+
+/* ===== 布局 ===== */
+main{max-width:1100px;margin:0 auto;padding:32px 20px 80px}
+.card{background:var(--card);border-radius:var(--radius);box-shadow:0 4px 20px rgba(15,23,42,.06);padding:36px 40px;margin-bottom:36px;border-top:4px solid var(--primary)}
+.card.orange{border-top-color:var(--accent)}
+.card.green{border-top-color:var(--green)}
+.sec-tag{display:inline-block;background:#eff6ff;color:var(--primary);font-size:13px;font-weight:700;padding:3px 12px;border-radius:999px;letter-spacing:1px;margin-bottom:10px}
+.card h2{font-size:26px;margin-bottom:20px;display:flex;align-items:center;gap:10px}
+.card h3{font-size:19px;margin:26px 0 12px;color:var(--primary-dark)}
+.card p{margin-bottom:14px;color:#334155}
+.card ul,.card ol{margin:0 0 16px 24px;color:#334155}
+.card li{margin-bottom:8px}
+b,strong{color:var(--ink)}
+code{font-family:"Cascadia Code",Consolas,monospace;background:#e2e8f0;padding:1px 6px;border-radius:5px;font-size:13px;color:#1e293b}
+.hl{background:linear-gradient(transparent 62%,#fde68a 62%);font-weight:700}
+.term{border-bottom:2px dashed var(--accent);cursor:help;font-weight:600}
+
+/* 提示框 */
+.metaphor,.keypoint,.warn{border-radius:12px;padding:16px 20px;margin:18px 0;font-size:15px}
+.metaphor{background:#fffbeb;border:1px solid #fde68a;border-left:5px solid var(--accent)}
+.keypoint{background:#ecfdf5;border:1px solid #a7f3d0;border-left:5px solid var(--green)}
+.warn{background:#fef2f2;border:1px solid #fecaca;border-left:5px solid #ef4444}
+.metaphor .t,.keypoint .t,.warn .t{font-weight:800;display:block;margin-bottom:6px}
+
+/* 三兄弟 trio 卡片 */
+.trio{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:16px 0}
+.tcard{background:#f8fafc;border:1px solid var(--line);border-radius:14px;padding:18px 20px;border-top:4px solid var(--primary)}
+.tcard.tc-thread{border-top-color:#0ea5e9}
+.tcard.tc-channel{border-top-color:#8b5cf6}
+.tcard.tc-notify{border-top-color:#10b981}
+.tcard h4{font-size:16px;margin-bottom:8px}
+.tcard .role{font-size:12.5px;color:#64748b;display:block;margin-top:2px}
+.tcard ul{margin:10px 0 0 18px}
+.tcard li{margin-bottom:5px;font-size:14px;color:#475569}
+
+/* 双栏对比 */
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:16px 0}
+.comp{background:#f8fafc;border:1px solid var(--line);border-radius:14px;padding:20px 22px;border-top:4px solid var(--accent)}
+.comp.ok{border-top-color:var(--green)}
+.comp.bad{border-top-color:#ef4444}
+.comp h4{font-size:16px;margin-bottom:10px}
+.comp ul{margin:0 0 0 20px}
+.comp li{margin-bottom:6px;font-size:14.5px;color:#334155}
+.comp p{font-size:13.5px;color:#64748b;margin:10px 0 0}
+
+/* 数据流步骤 */
+.flow{display:flex;align-items:stretch;gap:0;margin:18px 0;flex-wrap:wrap}
+.fbox{flex:1;min-width:150px;background:#f8fafc;border:1px solid var(--line);border-top:3px solid var(--primary);border-radius:10px;padding:14px 12px;text-align:center}
+.fbox .fn{font-weight:800;color:var(--primary-dark);display:block;font-size:15px}
+.fbox .fd{font-size:12.5px;color:#64748b;display:block;margin-top:3px}
+.farrow{align-self:center;color:#94a3b8;font-size:20px;flex:none;padding:0 6px}
+/* 归属着色：算子 / Executor / Template / 跨层数据 / HCOMM */
+.fbox .fo{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.5px;border-radius:999px;padding:1px 9px;margin-bottom:7px;background:#e2e8f0;color:#475569}
+.fbox.own-op{border-top-color:var(--accent)}.fbox.own-op .fo{background:#fef3c7;color:#b45309}
+.fbox.own-exec{border-top-color:var(--primary)}.fbox.own-exec .fo{background:#dbeafe;color:#1e40af}
+.fbox.own-tmpl{border-top-color:var(--green)}.fbox.own-tmpl .fo{background:#d1fae5;color:#047857}
+.fbox.own-data{border-top-color:#8b5cf6;background:#faf5ff}.fbox.own-data .fo{background:#ede9fe;color:#6d28d9}
+.fbox.own-hcomm{border-top-color:#0e7490}.fbox.own-hcomm .fo{background:#cffafe;color:#0e7490}
+/* 六格宽流程：收紧间距使其单行容纳 */
+.flow.compact .fbox{min-width:138px;padding:12px 10px}
+.flow.compact .fbox .fn{font-size:14px}
+.flow.compact .fbox .fd{font-size:11.5px;line-height:1.5}
+.flow.compact .farrow{font-size:16px;padding:0 3px}
+.flow-legend{display:flex;flex-wrap:wrap;gap:14px;margin:-2px 0 16px;font-size:13px;color:#475569}
+.flow-legend span{display:inline-flex;align-items:center;gap:6px}
+.flow-legend i{width:12px;height:12px;border-radius:3px;display:inline-block;flex:none}
+.flow-legend i.own-op{background:var(--accent)}
+.flow-legend i.own-exec{background:var(--primary)}
+.flow-legend i.own-tmpl{background:var(--green)}
+.flow-legend i.own-data{background:#8b5cf6}
+.flow-legend i.own-hcomm{background:#0e7490}
+
+/* 三列/四列小卡片 */
+.fact-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:16px 0}
+.fact-grid.four{grid-template-columns:repeat(4,1fr)}
+.fact{background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:16px 18px;border-top:3px solid var(--primary)}
+.fact .fb-no{font-size:12px;font-weight:800;color:var(--accent);letter-spacing:1px}
+.fact h4{font-size:15.5px;color:var(--primary-dark);margin:4px 0 6px}
+.fact p{font-size:13.5px;color:#475569;margin:0}
+.fact ul{font-size:13px;color:#475569;margin:8px 0 0 18px}
+.fact li{margin-bottom:4px}
+.fact code{font-size:12px}
+
+/* 代码块 */
+.codebox{background:#0f172a;border-radius:12px;margin:18px 0;overflow:hidden;border:1px solid #1e293b}
+.codebox .bar{display:flex;align-items:center;gap:8px;background:#1e293b;padding:9px 16px;font-size:12.5px;color:#cbd5e1}
+.codebox .bar i{width:11px;height:11px;border-radius:50%;display:inline-block}
+.codebox .bar i:nth-child(1){background:#ef4444}.codebox .bar i:nth-child(2){background:#f59e0b}.codebox .bar i:nth-child(3){background:#22c55e}
+.codebox pre{padding:18px 20px;overflow-x:auto;font-size:13.5px;line-height:1.75;font-family:"Cascadia Code",Consolas,"Courier New",monospace;color:#e2e8f0}
+.kw{color:#c084fc}.fn{color:#7dd3fc}.cm{color:#8b9bb4;font-style:italic}.st{color:#fdba74}.num{color:#f472b6}.ty{color:#5eead4}.nm{color:#fdba74}
+
+/* 折叠提示框 */
+.fold{background:#f8fafc;border:1px solid var(--line);border-radius:12px;margin:18px 0;overflow:hidden}
+.fold details>summary{cursor:pointer;font-weight:800;color:var(--primary-dark);padding:14px 18px;list-style:none;display:flex;align-items:center;gap:8px;font-size:15px;background:#eff6ff;user-select:none}
+.fold details>summary::-webkit-details-marker{display:none}
+.fold details>summary::after{content:"▾";margin-left:auto;transition:transform .2s;color:var(--primary)}
+.fold details[open]>summary::after{transform:rotate(180deg)}
+.fold .fold-body{padding:8px 18px 18px}
+.fold .fold-body p{font-size:14.5px;color:#475569;margin:10px 0}
+
+/* 表格 */
+.tbl{width:100%;border-collapse:collapse;margin:18px 0;font-size:14px;min-width:620px}
+.tbl-wrap{overflow-x:auto}
+.tbl th{background:#0e7490;color:#fff;padding:11px 13px;text-align:left;font-weight:700}
+.tbl td{padding:10px 13px;border-bottom:1px solid var(--line);color:#334155;vertical-align:top}
+.tbl tr:nth-child(even) td{background:#f8fafc}
+.tbl td:first-child{font-weight:700;white-space:nowrap;color:var(--primary-dark)}
+.tbl code{color:var(--primary-dark)}
+.tbl .muted{color:#64748b;font-weight:400}
+
+/* 练习题 */
+.quiz{background:#f8fafc;border:1px solid var(--line);border-radius:14px;padding:22px 26px;margin-bottom:20px}
+.quiz .qtitle{font-weight:800;margin-bottom:14px;font-size:16px}
+.quiz .qtitle .qn{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:8px;background:var(--primary);color:#fff;font-size:14px;margin-right:10px;vertical-align:-4px}
+.opts{display:grid;gap:10px}
+.opt{cursor:pointer;background:#fff;border:1.5px solid #cbd5e1;border-radius:10px;padding:11px 16px;font-size:15px;transition:.2s;user-select:none}
+.opt:hover{border-color:var(--primary);background:#eff6ff}
+.opt .tag{display:inline-block;width:24px;font-weight:800;color:var(--primary)}
+.quiz.right .opt.correct{background:#ecfdf5;border-color:var(--green);font-weight:700}
+.quiz.wrong .opt.correct{background:#ecfdf5;border-color:var(--green)}
+.quiz.wrong .opt.incorrect{background:#fef2f2;border-color:#ef4444}
+.quiz.done .opt{cursor:default}
+.explain{display:none;margin-top:14px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:13px 16px;font-size:14.5px;color:#1e3a8a}
+.explain.show{display:block;animation:fadein .4s}
+.explain b{color:var(--primary-dark)}
+details.think{margin-top:14px}
+details.think summary{cursor:pointer;font-weight:700;color:var(--primary);padding:8px 0}
+details.think .explain{display:block}
+@keyframes fadein{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+/* 术语表 */
+.glossary{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+.gitem{background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:13px 16px}
+.gitem b{color:var(--primary-dark)}
+.gitem .en{color:var(--ink-soft);font-size:13px;margin-right:6px}
+.gitem p{margin:4px 0 0;font-size:14px}
+.gitem code{font-size:12px}
+
+/* 下节预告 & 页脚 */
+.next{background:linear-gradient(135deg,#0e7490,#0ea5e9);color:#fff;border-radius:var(--radius);padding:32px 40px;margin-bottom:36px}
+.next h2{color:#fff;margin-bottom:12px}
+.next p{color:#cffafe}.next p b{color:#fff;font-weight:800}
+.next .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.next .chips span{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:3px 12px;font-size:13px}
+footer{text-align:center;color:var(--ink-soft);font-size:13px;padding-bottom:40px}
+
+@media (max-width:760px){
+  .card{padding:26px 20px}
+  .two-col{grid-template-columns:1fr}
+  .trio{grid-template-columns:1fr}
+  .fact-grid,.fact-grid.four{grid-template-columns:1fr}
+  nav a{padding:12px 10px;font-size:13px}
+}
+</style>
+</head>
+<body>
+
+<!-- ============ 顶部 ============ -->
+<div class="hero">
+  <div class="hero-inner">
+    <span class="series">📡 大话集合通信系列 · 共 16 课</span>
+    <h1>第 11 课：资源管理：Thread / Channel / Notify 三兄弟</h1>
+    <p class="sub">前面几课我们看懂了模板工厂与算法执行。这一课回到资源层：一个算子要跑起来，需要 <b>Thread（线程）</b>、<b>Channel（通道）</b>、<b>Notify（通知/同步）</b>这三样东西，它们怎么被申请、怎么被创建、怎么被用来同步。本课核心问题是：<b>HCCL 算子侧如何提出资源需求，而真正创建分配的实现又归属 HCOMM？</b></p>
+    <div class="meta">
+      <span>⏱ 时长：90 min（讲授 55 + 动手 35）</span>
+      <span>📚 分类：进阶 · 源码架构</span>
+      <span>🧩 前置要求：第 4 课「五层架构」、第 8 课「算法模板工厂」</span>
+      <span>⚠️ 源码持续演进，细节以最新代码库为准</span>
+    </div>
+  </div>
+</div>
+
+<nav>
+  <div class="nav-inner">
+    <a href="#intro">🌱 引入</a>
+    <a href="#thread">🧵 Thread 分配</a>
+    <a href="#channel">🔗 Channel 创建</a>
+    <a href="#notify">🔔 Notify 同步</a>
+    <a href="#calc">🧮 怎么算资源</a>
+    <a href="#aggregate">🗂️ Executor 聚合</a>
+    <a href="#summary">✅ 总结</a>
+    <a href="#exercises">✍️ 课后练习</a>
+    <a href="#lab">💻 动手实践</a>
+    <a href="#glossary">📔 术语表</a>
+  </div>
+</nav>
+
+<main>
+
+<!-- ============ CH1 引入 ============ -->
+<section class="card" id="intro">
+  <span class="sec-tag">CHAPTER 01 · 引入</span>
+  <h2>🌱 六节导读：资源三兄弟是什么</h2>
+  <p>一个集合通信算子（比如 <code>HcclBroadcast</code>）被调用后，真正让数据"动起来"之前，必须先把三样<span class="hl">执行资源</span>备齐——这就是本课的主角 <b>Thread / Channel / Notify</b>：</p>
+
+  <div class="trio">
+    <div class="tcard tc-thread">
+      <h4>🧵 Thread <span class="role">线程 · 谁在搬数据</span></h4>
+      <ul>
+        <li>承载数据搬移的执行载体</li>
+        <li>分主线程 / 从线程（slave）</li>
+        <li>每个线程要配若干个 Notify</li>
+      </ul>
+    </div>
+    <div class="tcard tc-channel">
+      <h4>🔗 Channel <span class="role">通道 · 往哪个链路搬</span></h4>
+      <ul>
+        <li>lane/rank 间的数据通道</li>
+        <li>绑定引擎与链路（link）</li>
+        <li>决定远程内存访问能力</li>
+      </ul>
+    </div>
+    <div class="tcard tc-notify">
+      <h4>🔔 Notify <span class="role">通知 · 何时开始/结束</span></h4>
+      <ul>
+        <li>既是一种同步操作</li>
+        <li>也是资源：按数量申请、有 <code>notifyIdx</code></li>
+        <li>跨线程、跨 rank、跨引擎调度依赖</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="keypoint"><span class="t">📌 一句话基调</span>
+    本课反复强调一条主线：<b>HCCL 算子侧“提出需求”</b>（要几个线程、几条通道、几个 notify、每个线程带几个 notify），<b>HCOMM 侧“真正创建分配”</b>（建线程、建通道、分配 notify）。HCCL 通过 HCOMM 导出的资源接口完成这一切（新接口经 <code>dlsym</code> 弱引用兜底）。
+  </div>
+
+  <h3>一次广播调用，资源是怎么流转的</h3>
+  <p>以下以 Broadcast 为例（sole 走 <code>ins_v2_broadcast_sole_executor</code>，多算法走 <code>ins_v2_broadcast_parallel_executor</code>）。<b>关键边界</b>：<b>Executor</b> 只做"编排 + 聚合"——它构造模板、驱动模板算需求，并把多份模板需求合并；真正把 <code>AlgResourceRequest</code> 里的数值（几路 channel、几个从线程、每线程几个 notify）<b>填出来的是 Template</b>。图中颜色即归属，请看图例。</p>
+  <div class="flow compact">
+    <div class="fbox own-op"><span class="fo">算子层</span><span class="fn">HCCL 算子 / Selector</span><span class="fd">调用 HcclBroadcast，选中 BroadcastExecutor</span></div>
+    <div class="farrow">➜</div>
+    <div class="fbox own-exec"><span class="fo">Executor</span><span class="fn">Executor::CalcRes</span><span class="fd">构造 template 并驱动它算需求：sole 直接把同一个 request 透传，parallel 逐份算完再合并</span></div>
+    <div class="farrow">➜</div>
+    <div class="fbox own-tmpl"><span class="fo">Template</span><span class="fn">Template::CalcRes + GetRes</span><span class="fd">真正填需求单：channels（算通道）、slaveThreadNum / notifyNumPerThread / notifyNumOnMainThread</span></div>
+    <div class="farrow">➜</div>
+    <div class="fbox own-data"><span class="fo">需求单 · 跨层</span><span class="fn">AlgResourceRequest</span><span class="fd">Template 填数值、Executor 汇总后交出去</span></div>
+    <div class="farrow">➜</div>
+    <div class="fbox own-hcomm"><span class="fo">HCOMM</span><span class="fn">Thread / Channel / Notify Mgr</span><span class="fd">按需求单真正创建、分配句柄</span></div>
+    <div class="farrow">➜</div>
+    <div class="fbox own-tmpl"><span class="fo">Executor 组装 · Template 使用</span><span class="fn">TemplateResource → KernelRun</span><span class="fd">Executor 把返回的 resCtx 装成 TemplateResource；Template 用它生成指令队列</span></div>
+  </div>
+  <div class="flow-legend">
+    <span><i class="own-op"></i>算子层（提需求方）</span>
+    <span><i class="own-exec"></i><b>Executor</b>（编排 · 聚合）</span>
+    <span><i class="own-tmpl"></i><b>Template</b>（填需求 · 执行）</span>
+    <span><i class="own-data"></i>跨层数据结构</span>
+    <span><i class="own-hcomm"></i>HCOMM（真正创建）</span>
+  </div>
+
+  <div class="metaphor"><span class="t">💬 打个比方</span>
+    把集合通信算子想象成一支施工队：<b>Thread</b> 是工人，<b>Channel</b> 是通往各工位的路，<b>Notify</b> 是工人之间的对讲机（"你搬完了我才能搬"）。HCCL 在建队方案里写明"要多少人、修多少路、发多少对讲机"，HCOMM 则负责把人、路、对讲机真正招来修好交出去。
+  </div>
+</section>
+
+<!-- ============ CH2 Thread ============ -->
+<section class="card orange" id="thread">
+  <span class="sec-tag">CHAPTER 02 · Thread</span>
+  <h2>🧵 Thread 在 HCCL 里的使用与分配</h2>
+
+  <h3>2.1 HCCL 侧：怎么"用" Thread</h3>
+  <p>HCCL 算子几乎从不手搓线程，而是通过 <code>HcclThreadAcquireWithConfig</code> 等接口向 HCOMM <b>要</b>线程。调用点集中在：
+  <ul>
+    <li>[op_common.cc] <code>HcclGetThread</code>：<code>ThreadConfig[]</code> 长度为 <code>slaveThreadNum+1</code> （从线程数+1个主线程），
+    主线程（下标为[0]）取 <code>notifyNumOnMainThread+1</code>个notify、从线程（下标为[i]）取 <code>notifyNumPerThread[i - 1]</code>个notify，再调 <code>HcclThreadAcquireWithConfig</code> 一次性申请多个线程。</li>
+    <li>[scatter.cc / op_common.cc] <code>HcclThreadAcquireWithStream</code>：把已有 stream 绑定成一个<b>主线程</b>（同一 stream 复用，notify 不足则补）。</li>
+    <li>调用前会先判能力：<code>HcommIsSupportHcclThreadAcquireWithConfig()</code> 决定走新接口还是老接口 <code>HcclThreadAcquire</code>（回退）。</li>
+  </ul>
+  这些接口由 libhcomm 导出；其中 <code>WithConfig/ChannelQuery</code> 等新接口在 HCCL 的 dlsym 层做了<b>弱引用与能力位</b>：[hccl_res_dl.h]、[hccl_compat.map]。</p>
+
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i> op_common.cc — 组装 ThreadConfig 后向 HCOMM 申请（示意）</div>
+<pre><span class="kw">for</span> (u32 i = <span class="num">1</span>; i &lt; threadNum; i++) {
+    threadConfigs[i].notifyNumPerThread = resRequest.notifyNumPerThread[i - <span class="num">1</span>];  <span class="cm">// 每线程要几个notify</span>
+}
+<span class="fn">HcclThreadAcquireWithConfig</span>(comm, COMM_ENGINE_AICPU, threadNum,
+    THREAD_TYPE_TS, threadConfigs.data(), threads.data());</pre>
+  </div>
+
+  <h3>2.2 HCOMM 侧：Thread 具体怎么分配</h3>
+  <div class="warn"><span class="t">⚠️ 归属</span>
+    Thread 的<b>真正分配与持有一律在 HCOMM</b>：<code>ThreadMgr</code>（coll_communicator_mgr/…/threads/thread_manager.h）。HCCL 里搜索 <code>new ThreadMgr</code> <b>零命中</b>。
+  </div>
+  <p><code>ThreadMgr::HcclThreadAcquireV2</code> 是分配核心，三步走：</p>
+  <div class="flow">
+    <div class="fbox"><span class="fn">① 复用池</span><span class="fd">engineToThreadsMap_ 按 (engine,type) 查已有线程</span></div>
+    <div class="farrow">➜</div>
+    <div class="fbox"><span class="fn">② SupplementNotify</span><span class="fd">已有线程 notify 不够就补</span></div>
+    <div class="farrow">➜</div>
+    <div class="fbox"><span class="fn">③ SupplementThread</span><span class="fd">线程数不够就扩容</span></div>
+    <div class="farrow">➜</div>
+    <div class="fbox"><span class="fn">④ 返回句柄</span><span class="fd">threadHandle + sqId</span></div>
+  </div>
+  <div class="keypoint"><span class="t">📌 分配思路</span>
+    HCOMM 线程是<b>按复用 + 扩容</b>管理的：同 (engine, type) 的线程池首次建立，后续算子优先复用池中已有线程，只对不足处补 notify、扩线程。这样避免了每个算子都新建一套线程，资源利用率高。外层入口是 <code>CommEngineResMgr::HcclThreadAcquireV2</code>（旧接口 <code>HcclThreadAcquire</code> 已直接转调 V2；该类同时持有 <code>ThreadMgr</code> 与 <code>NotifyManager</code>）。
+  </div>
+</section>
+
+<!-- ============ CH3 Channel ============ -->
+<section class="card" id="channel">
+  <span class="sec-tag">CHAPTER 03 · Channel</span>
+  <h2>🔗 Channel 在 HCCL 里的使用与创建</h2>
+
+  <h3>3.1 HCCL 侧：怎么"用" Channel</h3>
+  <p>HCCL 先通过 <code>HcclChannelQuery</code> 查可复用的已有通道，再用 <code>HcclChannelAcquire</code> 申请缺失通道：</p>
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i> op_common.cc — 查询已有通道（非 0 表示可复用）</div>
+<pre><span class="kw">if</span> (<span class="fn">HcommIsSupportHcclChannelQuery</span>()) {
+    ret = <span class="fn">HcclChannelQuery</span>(comm, param.engine, kernelChannelRequest.data(),
+                      channelNum, existingChannels.data());
+    <span class="kw">if</span> (ret != HCCL_SUCCESS) {
+        <span class="fn">HCCL_WARNING</span>(<span class="st">"[HcclChannelQuery] failed, treat all as new channels."</span>);
+    }
+}</pre>
+  </div>
+  <p>注意区分：HCCL 算法执行器里那个 <code>channel.h / channel.cc</code>（ops/op_common/algorithm/executor/channel/）是<b>算法侧对通道句柄的封装</b>，属于算法模板范畴；真正"建一条通道"的实体在 HCOMM 的 <code>ChannelManager</code>。</p>
+
+  <h3>3.2 HCOMM 侧：Channel 具体怎么创建</h3>
+  <div class="warn"><span class="t">⚠️ 归属</span>
+    Channel 实体的创建在 HCOMM：<code>ChannelManager</code>（coll_communicator_mgr/resource_mgr/remote/rank_pairs/channel_manager.h），按 <code>(remoteRank, channelProtocol)</code> 哈希定位通道描述，提供创建/查询/销毁/获取远程内存等能力。
+  </div>
+  <div class="flow">
+    <div class="fbox"><span class="fn">ChannelCommCreate</span><span class="fd">按 ChannelDesc 建通道句柄</span></div>
+    <div class="farrow">➜</div>
+    <div class="fbox"><span class="fn">ChannelCommGetNotifyNum</span><span class="fd">通道绑定几个notify</span></div>
+    <div class="farrow">➜</div>
+    <div class="fbox"><span class="fn">ChannelCommGetRemoteMem</span><span class="fd">拿对端远程内存</span></div>
+    <div class="farrow">➜</div>
+    <div class="fbox"><span class="fn">ChannelCommDestroy</span><span class="fd">释放</span></div>
+  </div>
+  <div class="keypoint"><span class="t">📌 与 Thread 的关系</span>
+    Channel 属于 <b>rank 对（remote rank pairs）</b>层面的资源；Thread 属于 <b>本地 rank 的通信引擎</b>层面。两者由不同 manager 管，但最终都在资源里按 <code>HcclChannelDesc</code> 组织，算法侧根据拓扑决定要几组通道、每通道几个 notify。
+  </div>
+</section>
+
+<!-- ============ CH4 Notify ============ -->
+<section class="card green" id="notify">
+  <span class="sec-tag">CHAPTER 04 · Notify</span>
+  <h2>🔔 Notify 在 HCCL 里的使用与同步</h2>
+
+  <h3>4.1 HCCL 侧：Notify 需求怎么提</h3>
+  <p>HCCL 算子<b>不单独</b>盲目建 notify，而是把每线程需要的 notify 数量写进 <code>ThreadConfig[].notifyNumPerThread</code>，随 Thread 一起申请；分配结果随线程句柄带回来。单独申请 notify 则走 HCOMM 的 <code>HcclAllocNotify</code>（thread_c_adpt.cc → <code>CommEngineResMgr::HcclAllocNotify</code>）。</p>
+
+  <h3>4.2 HCOMM 侧：Notify 具体怎么分配与同步</h3>
+  <div class="warn"><span class="t">⚠️ 归属</span>
+    Notify 的分配/初始化在 HCOMM：<code>NotifyManager</code>（coll_communicator_mgr/…/comm_engine/notify/）+ 设备侧 <code>DpuNotifyManager</code>（base_comm/…/dpu_notify/）。</div>
+  <ul>
+    <li><b>分配</b>：<code>NotifyManager::HcclAllocNotify</code> 由 <code>NotifyTypeToNotifyLoadType</code> 区分 <code>NOTIFY_TYPE_RTS_NOTIFY/RTS_EVENT</code>（HOST）与 <code>NOTIFY_TYPE_DEVICE_MEM</code>（DEVICE）后创建。</li>
+    <li><b>设备侧恢复</b>：<code>ParseBinNotifys → InitNotifys</code> 从 bin 里 <code>iss.read(&notifyInfo…)</code> 反序列化出 <code>LocalNotify</code> 并 <code>Init(DEVICE_NOTIFY)</code>。</li>
+    <li><b>同步语义</b>：Notify 是<b>令牌式同步原语</b>——一个 signal 配一个 wait，多生产者可对单一 wait 累加令牌（token），用于跨线程/跨引擎的依赖编排。</li>
+  </ul>
+
+  <h3>4.3 一个同步例子：主线程 wait、从线程 signal</h3>
+  <div class="flow">
+    <div class="fbox"><span class="fn">主线程</span><span class="fd">准备发起搬移</span></div>
+    <div class="farrow">➜</div>
+    <div class="fbox"><span class="fn">Notify.Wait</span><span class="fd">等一个令牌</span></div>
+    <div class="farrow">➜</div>
+    <div class="fbox"><span class="fn">从线程.Signal</span><span class="fd">搬完放令牌</span></div>
+    <div class="farrow">➜</div>
+    <div class="fbox"><span class="fn">主线程继续</span><span class="fd">数据就绪可消费</span></div>
+  </div>
+  <div class="keypoint"><span class="t">📌 Notify 与 Thread 是"配给量"关系</span>
+    模板在资源请求里写"这个线程配几个 notify"，正是为把 <b>搬移阶段间</b> 的依赖（谁等谁）用令牌 count 表达出来。多个 notify 意味着更多可并发/可解耦的依赖点。
+  </div>
+</section>
+
+<!-- ============ CH5 如何算资源 ============ -->
+<section class="card orange" id="calc">
+  <span class="sec-tag">CHAPTER 05 · 反推需求</span>
+  <h2>🧮 该根据算法的什么因素来计算并填入资源？</h2>
+  <p>资源不是拍脑袋填的，而是<b>由算法形状（拓扑、搬移阶段、并发数）反推</b>。核心就在模板的 <code>GetRes / CalcRes</code>。下面用一个真实例子讲透。</p>
+
+  <h3>5.1 一个例子：InsTempBroadcastNHR（Broadcast NHR 模板）</h3>
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i> ins_temp_broadcast_nhr.cc — GetRes 真实实现</div>
+<pre><span class="ty">HcclResult</span> <span class="ty">InsTempBroadcastNHR</span>::<span class="fn">GetRes</span>(<span class="ty">AlgResourceRequest</span>&amp; resourceRequest) <span class="kw">const</span>
+{
+    u32 threadNum = channelsPerRank_;                      <span class="cm">// 每rank通道数 = 线程数</span>
+    resourceRequest.slaveThreadNum = threadNum - <span class="num">1</span>;     <span class="cm">// 从线程 = 通道数-1（留1主线程）</span>
+    <span class="kw">for</span> (u32 index = <span class="num">0</span>; index &lt; threadNum - <span class="num">1</span>; index++) {
+        resourceRequest.notifyNumPerThread.push_back(<span class="num">1</span>);  <span class="cm">// 每个从线程配1个notify</span>
+    }
+    resourceRequest.notifyNumOnMainThread = threadNum - <span class="num">1</span>; <span class="cm">// 主线程要threadNum-1个notify</span>
+    <span class="kw">return</span> HCCL_SUCCESS;
+}</pre>
+  </div>
+
+  <h3>5.2 从四方面推：判据 → 落到哪个字段</h3>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>算法因素</th><th>它决定</th><th>落到 AlgResourceRequest 字段</th></tr>
+    <tr><td>每 rank 的并发链路（jetty / multi-channel）数</td><td>要用几条通道并行</td><td><code>channels</code> / 推导 <code>channelsPerRank_</code></td></tr>
+    <tr><td>通道条数</td><td>线程数（仅逐链路并行模板，如 NHR；Mesh 按对端 rank 数，CCU 恒 1 条主线程）</td><td><code>channelsPerRank_</code> → <code>slaveThreadNum</code></td></tr>
+    <tr><td>阶段间依赖点个数</td><td>每线程要配几个 notify</td><td><code>notifyNumPerThread[i]</code></td></tr>
+    <tr><td>主线程要协调多少从线程/阶段</td><td>主线程兜底 notify 数</td><td><code>notifyNumOnMainThread</code></td></tr>
+  </table>
+  </div>
+
+  <h3>5.3 跟随 <code>channelsPerRank_</code> 的来源：拓扑决定通道数</h3>
+  <div class="flow">
+    <div class="fbox"><span class="fn">拓扑/rank 布局</span><span class="fd">intra/inter、ranks、jetty 数</span></div>
+    <div class="farrow">➜</div>
+    <div class="fbox"><span class="fn">channelsPerRank_</span><span class="fd">每 rank 通道 & 线程数</span></div>
+    <div class="farrow">➜</div>
+    <div class="fbox"><span class="fn">slaveThreadNum</span><span class="fd">= channelsPerRank-1</span></div>
+    <div class="farrow">➜</div>
+    <div class="fbox"><span class="fn">notifyNumPerThread</span><span class="fd">每线程 1 个</span></div>
+  </div>
+  <div class="metaphor"><span class="t">💬 为什么这样设计</span>
+    逐链路并行的模板（如 NHR）里，直观法则是：<b>一条并发链路 = 一个线程</b>，且<b>一个同步点 = 一个 notify</b>。于是"通道数 → 线程数、依赖点数 → notify 数"就能机械地填进资源请求，逻辑清晰且可自检。注意这不是普适规律：Mesh 按对端 rank 数取线程，CCU 模板恒为 1 条主线程（并发在 kernel 内完成）。反例是：如果只为省事把所有 notify 堆到主线程，并发能力就打折扣。
+  </div>
+</section>
+
+<!-- ============ CH6 Executor 聚合 ============ -->
+<section class="card green" id="aggregate">
+  <span class="sec-tag">CHAPTER 06 · 汇聚需求</span>
+  <h2>🗂️ 一个 Executor 如何聚合资源：sole vs 多算法</h2>
+  <p>上一节是"<b>单个模板</b>怎么报资源"。但一个 Executor 可能只绑一个模板（<b>sole</b>），也可能绑多个模板把一个算子拆成多段算法（<b>多算法</b>）。两种情况下资源「聚合」的方式截然不同。继续用 Broadcast 讲，正好呼应第 5 节。</p>
+
+  <div class="two-col">
+    <div class="comp">
+      <h4>🟦 Sole Executor（单模板 · 直通）</h4>
+      <p><code>InsV2BroadcastSoleExecutor</code>：只持有一个模板。</p>
+      <ul>
+        <li><code>CalcRes</code> 只调一次 <code>algTemplate-&gt;CalcRes(...)</code></li>
+        <li>拿到 <code>resourceRequest</code> <b>直接透传</b>，不合并</li>
+        <li>模板怎么报，就怎么申请</li>
+      </ul>
+    </div>
+    <div class="comp ok">
+      <h4>🟩 Multi/多算法 Executor（多模板 · 合并）</h4>
+      <p><code>InsBroadcastParallelExecutor</code>：持有 4 个模板（intra/inter × scatter/allgather）。</p>
+      <ul>
+        <li>各自 <code>CalcRes</code> 得 4 个独立请求</li>
+        <li>手动<b>合并</b>：线程取 max 求和、notify 逐线程追加、channel 取首个、主线程 notify 做模板间同步</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3>6.1 Sole：CalcRes 就是透传</h3>
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i> ins_v2_broadcast_sole_executor.cc — 单模板直通</div>
+<pre>std::shared_ptr&lt;InsAlgTemplate&gt; algTemplate
+    = std::make_shared&lt;InsAlgTemplate&gt;(param, topoInfo-&gt;userRank, algHierarchyInfo.infos[<span class="num">0</span>]);
+<span class="fn">CHK_RET</span>(algTemplate-&gt;<span class="fn">CalcRes</span>(comm, param, topoInfo, resourceRequest));  <span class="cm">// 只有一个模板</span>
+<span class="kw">return</span> HCCL_SUCCESS;</pre>
+  </div>
+
+  <h3>6.2 Parallel：手工合并 4 份请求</h3>
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i> ins_v2_broadcast_parallel_executor.cc — 多模板聚合要点</div>
+<pre><span class="fn">CHK_RET</span>(algTemplate0-&gt;<span class="fn">CalcRes</span>(comm, param, topoInfo, intraTempRequest));   <span class="cm">// intra 一套</span>
+<span class="fn">CHK_RET</span>(algTemplate1-&gt;<span class="fn">CalcRes</span>(comm, param, topoInfo, interTempRequest));   <span class="cm">// inter 一套</span>
+<span class="fn">CHK_RET</span>(algTemplate2-&gt;<span class="fn">CalcRes</span>(comm, param, topoInfo, intraTempRequest0));  <span class="cm">// 再一套 intra</span>
+<span class="fn">CHK_RET</span>(algTemplate3-&gt;<span class="fn">CalcRes</span>(comm, param, topoInfo, interTempRequest0));  <span class="cm">// 再一套 inter</span>
+
+<span class="cm">// ① 线程数：同一族两套模板取大者</span>
+u32 slaveThreadNumIntra = std::max(intraTempRequest.slaveThreadNum, intraTempRequest0.slaveThreadNum);
+u32 slaveThreadNumInter = std::max(interTempRequest.slaveThreadNum, interTempRequest0.slaveThreadNum);
+
+<span class="cm">// ② notify：主线程notify + 1 （主线程合并后降级为从线程，多申请一个用于与合并后的主线程同步），从线程notify 逐线程追加</span>
+<span class="cm">//    每个从线程 notify 用不一定相同的 []，因此是 append 而非取 max</span>
+resourceRequest.slaveThreadNum = slaveThreadNumIntra + slaveThreadNumInter + <span class="num">4</span>;
+resourceRequest.notifyNumPerThread.emplace_back(intraTempRequest.notifyNumOnMainThread + <span class="num">1</span>);
+<span class="cm">// … insert 各族 notifyNumPerThread …</span>
+
+<span class="cm">// ③ channel：多模板共用一个通道，取每组首个</span>
+resourceRequest.channels.emplace_back(intraTempRequest.channels[<span class="num">0</span>]);
+resourceRequest.channels.emplace_back(interTempRequest.channels[<span class="num">0</span>]);
+<span class="cm">// ④ 主线程 notifyNumOnMainThread 用于两个 template 间的同步</span>
+resourceRequest.notifyNumOnMainThread = <span class="num">2</span>;</pre>
+  </div>
+
+  <h3>6.3 sole vs 多算法，三句对比</h3>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>维度</th><th>Sole（InsV2BroadcastSoleExecutor）</th><th>多算法（InsBroadcastParallelExecutor）</th></tr>
+    <tr><td>模板数量</td><td>1</td><td>4（intra/inter × 2）</td></tr>
+    <tr><td>CalcRes 次数</td><td>1 次</td><td>4 次</td></tr>
+    <tr><td>聚合动作</td><td>无，直通 resourceRequest</td><td>线程取 max、notify 追加、channel 取首个、主线程 notify 同步</td></tr>
+    <tr><td>资源语义</td><td>单一算法独占一套</td><td>多段算法共享一套线程/通道</td></tr>
+    <tr><td>典型动机</td><td>算法简单、单个模板即可覆盖</td><td>拆成 intra/inter × scatter/allgather 两阶段</td></tr>
+  </table>
+  </div>
+
+  <div class="keypoint"><span class="t">📌 为什么聚合要"取 max + 追加 + 取首个"</span>
+    <b>线程数</b>因为是同一族（都叫 intra）里两套模板竞争同一池，取 max 就能两者都够用；<b>notify</b> 因为是分属不同线程的独立同步点，要逐个 append 才能一一对应；<b>channel</b> 两套模板会共享同一条链路，所以取每组首个即可，避免重复申请。
+  </div>
+
+  <div class="metaphor"><span class="t">💬 类比</span>
+    sole 像"一支队伍一条干道"，需求照搬；parallel 像"把一路拆成进、出两条干道，各还分两条支线"，得把工人的配比、对讲机的发放明细合并成一份总工单，还得留几台对讲机让两支队伍互相对表（notifyNumOnMainThread）。
+  </div>
+</section>
+
+<!-- ============ CH7 总结 ============ -->
+<section class="card" id="summary">
+  <span class="sec-tag">CHAPTER 07 · 收束</span>
+  <h2>✅ 总结：四条主线</h2>
+  <ul>
+    <li><b>① 三兄弟职责</b>：<code>Thread</code> 谁搬、<code>Channel</code> 往哪搬、<code>Notify</code> 何时搬。HCCL 卷动流程主线程 <code>wait</code>、从线程 <code>signal</code>，靠 notify 令牌做依赖编排。</li>
+    <li><b>② 归属分裂</b>：HCCL 侧<b>提出需求 + 消费句柄</b>（<code>HcclThreadAcquire*</code> / <code>HcclChannelQuery</code> / <code>HcclChannelAcquire</code>）；HCOMM 侧<b>真正创建分配</b>（<code>ThreadMgr</code> / <code>ChannelManager</code> / <code>NotifyManager</code>），两者 <code>dlsym</code> 解耦。</li>
+    <li><b>③ 按算法反推资源</b>：用 <code>GetRes</code> 依据<b>拓扑→通道数、通道数→线程数（逐链路并行模板）、依赖点→notify 数</b>机械地填资源请求（<code>InsTempBroadcastNHR</code> 是模板实例；Mesh 按对端 rank 数、CCU 恒 1 条主线程）。</li>
+    <li><b>④ 聚合策略随 executor 形态变</b>：sole 直通不聚合；多算法 executor 手动 <b>取 max + 追加 + 取首个</b> 合并多份请求。</li>
+  </ul>
+</section>
+
+<!-- ============ 课后练习 ============ -->
+<section class="card orange" id="exercises">
+  <span class="sec-tag">章节测验 · 即点即判</span>
+  <h2>✍️ 课后练习（学完就测，别偷懒）</h2>
+  <p style="font-size:14px;color:#475569">点击选项立即判分并显示解析。建议先自己想 10 秒再点。</p>
+
+  <div class="quiz" data-answer="B">
+    <div class="qtitle"><span class="qn">1</span>Thread / Channel / Notify 三者的<b>实现与持有</b>归属在哪个仓？</div>
+    <div class="opts">
+      <div class="opt"><span class="tag">A</span>全部在 HCCL 仓</div>
+      <div class="opt"><span class="tag">B</span>全部在 HCOMM 仓</div>
+      <div class="opt"><span class="tag">C</span>HCCL 建线程、HCOMM 建通道</div>
+      <div class="opt"><span class="tag">D</span>由顶层 AI 框架管</div>
+    </div>
+    <div class="explain"><b>解析：</b>选 B。三个 manager（<code>ThreadMgr</code> / <code>ChannelManager</code> / <code>NotifyManager</code>）全在 HCOMM；HCCL 只通过 HCOMM 导出的 <code>HcclThreadAcquire*</code> / <code>HcclChannelQuery</code> / <code>HcclChannelAcquire</code> 等接口<b>要资源</b>，并不实现。</div>
+  </div>
+
+  <div class="quiz" data-answer="C">
+    <div class="qtitle"><span class="qn">2</span><code>ThreadMgr::HcclThreadAcquireV2</code> 的核心分配策略是？</div>
+    <div class="opts">
+      <div class="opt"><span class="tag">A</span>每次调用都全新创建一组线程</div>
+      <div class="opt"><span class="tag">B</span>一次性申请最高配额后拒绝后续请求</div>
+      <div class="opt"><span class="tag">C</span>按 (engine, type) 复用池优先复用，不足处补 notify / 扩线程</div>
+      <div class="opt"><span class="tag">D</span>线程与 notify 数量无关</div>
+    </div>
+    <div class="explain"><b>解析：</b>选 C。用 <code>engineToThreadsMap_</code> 按 (engine, 类型) 复用已有线程，<code>SupplementNotify</code> 补不足的 notify、<code>SupplementThread</code> 扩容线程，避免每算子新建一套。</div>
+  </div>
+
+  <div class="quiz" data-answer="A">
+    <div class="qtitle"><span class="qn">3</span>在 <code>InsTempBroadcastNHR::GetRes</code> 里，<code>slaveThreadNum</code> 由什么推导？</div>
+    <div class="opts">
+      <div class="opt"><span class="tag">A</span>由 <code>channelsPerRank_</code>（每 rank 通道数）减 1</div>
+      <div class="opt"><span class="tag">B</span>固定为 rank 数</div>
+      <div class="opt"><span class="tag">C</span>由数据 size 除以 8</div>
+      <div class="opt"><span class="tag">D</span>等价于 notifyNumOnMainThread</div>
+    </div>
+    <div class="explain"><b>解析：</b>选 A。源码 <code>u32 threadNum = channelsPerRank_; resourceRequest.slaveThreadNum = threadNum - 1;</code>，即从线程数 = 每 rank 通道数 - 1（留一主线程）。这是逐链路并行模板"每 rank 通道数 → 线程数"的体现（Mesh 按对端 rank 数，CCU 恒 1 条主线程）。</div>
+  </div>
+
+  <div class="quiz" data-answer="D">
+    <div class="qtitle"><span class="qn">4</span>多算法 executor（<code>InsBroadcastParallelExecutor</code>）聚合 4 份请求时，对<b>不同族</b>的从线程 notify 采用？</div>
+    <div class="opts">
+      <div class="opt"><span class="tag">A</span>取最大值</div>
+      <div class="opt"><span class="tag">B</span>取最小值</div>
+      <div class="opt"><span class="tag">C</span>忽略，只用主线程 notify</div>
+      <div class="opt"><span class="tag">D</span>逐线程追加（append）</div>
+    </div>
+    <div class="explain"><b>解析：</b>选 D。notify 是分属<b>不同线程的独立同步点</b>，所以用 <code>notifyNumPerThread.insert/emplace_back</code> 逐个拼接，保证一一对应。只有<b>线程数</b>（同一族竞争同一池）才取 max。</div>
+  </div>
+
+  <div class="quiz think-quiz">
+    <div class="qtitle"><span class="qn">5</span>💭 思考题（无标准选项）：为什么 sole executor 的 <code>CalcRes</code> 直接透传即可，而 parallel executor 必须手工合并？用 Broadcast 例子说明。</div>
+    <details class="think">
+      <summary>👉 点击查看参考答案</summary>
+      <div class="explain"><b>参考：</b>sole 只有一个模板，它报的资源请求就是最终要申请的，没有第二份需求要合并，透传即可。parallel 把一次 Broadcast 拆成 intra/inter 两族、各两份模板，4 个模板各自 <code>CalcRes</code> 会得出 4 份互相独立的请求——但它们最终要落在<b>同一套线程池 / 同一条通道</b>上，若各报各的必然重复或冲突，所以 executor 要统一做「线程取 max + notify 逐线程追加 + channel 取首个 + 主线程 notify 撑同步」的合并，产出一份总订单再一次性向 HCOMM 申请。</div>
+    </details>
+  </div>
+</section>
+
+<!-- ============ 动手实践 ============ -->
+<section class="card green" id="lab">
+  <span class="sec-tag">动手 35 min · 源码走查</span>
+  <h2>💻 动手实践：走查 Broadcast 的资源配置 + 补全资源请求</h2>
+  <p>概念都懂了？到源码里亲手对号入座，正好呼应<b>第 5、6 节</b>。目标：<b>在 HCCL + HCOMM 源码中找到"提需求 → 聚合 → 真建"的落点</b>。本机无需 NPU，只做<b>代码阅读 + 补全</b>。</p>
+
+  <h3>实践 1：沿主流程找落点</h3>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>要找什么</th><th>在源码哪里找</th><th>要确认的事</th></tr>
+    <tr><td>算子侧提需求</td><td><code>broadcast/algorithm/template/aicpu/ins_temp_broadcast_nhr.cc</code></td><td><code>GetRes</code> 填 <code>slaveThreadNum / notifyNumPerThread / notifyNumOnMainThread</code></td></tr>
+    <tr><td>sole 透传</td><td><code>broadcast/algorithm/executor/ins_v2_broadcast_sole_executor.cc</code></td><td><code>CalcRes</code> 只调一个模板直接透传</td></tr>
+    <tr><td>多算法聚合</td><td><code>broadcast/algorithm/executor/ins_v2_broadcast_parallel_executor.cc</code></td><td>4 次 <code>CalcRes</code> + 取 max / append / 取首个</td></tr>
+    <tr><td>HCOMM 真分配</td><td><code>hcomm/…/comm_engine/threads/thread_manager.cc</code></td><td><code>HcclThreadAcquireV2</code> 的复用 + 扩容</td></tr>
+  </table>
+  </div>
+
+  <h3>实践 2：补全一个 Broadcast 模板的 GetRes（填 3 处缺口）</h3>
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i> my_broadcast_nhr.cc — 按"每 rank 通道数"填资源（补全 TODO）</div>
+<pre><span class="ty">HcclResult</span> <span class="ty">MyBroadcastNHR</span>::<span class="fn">GetRes</span>(<span class="ty">AlgResourceRequest</span>&amp; r) <span class="kw">const</span>
+{
+    <span class="cm">// 本模板用 channelsPerRank_ 条链路并发，各链路由一个从线程负责</span>
+    u32 threadNum = channelsPerRank_;
+    <span class="cm">// TODO 1: 从线程数应为多少（提示：要留一个线程当主线程）</span>
+    r.slaveThreadNum = <span class="kw">___</span>;
+    <span class="cm">// TODO 2: 每个从线程在哪一步配 notify？配几个？（提示：此场景每个同步点 1 个）</span>
+    <span class="kw">for</span> (u32 i = <span class="num">0</span>; i &lt; r.slaveThreadNum; i++) r.notifyNumPerThread.push_back(<span class="kw">___</span>);
+    <span class="cm">// TODO 3: 主线程要凑够几个 notify 才能兜住所有阶段？（提示：等于所有从线程所需 notify 数相加）</span>
+    r.notifyNumOnMainThread = <span class="kw">___</span>;
+    <span class="kw">return</span> HCCL_SUCCESS;
+}</pre>
+  </div>
+
+  <details class="think">
+    <summary>👉 卡住了？点击查看 3 处 TODO 参考答案</summary>
+    <div class="explain"><b>答案：</b>
+      TODO 1：<code>r.slaveThreadNum = threadNum - 1;</code>——<b>从线程 = 通道数 - 1</b>（留 1 主线程）。<br>
+      TODO 2：在遍历里 <code>r.notifyNumPerThread.push_back(1);</code>——<b>每阶段 1 个 notify</b>，从线程各配 1 个同步点。<br>
+      TODO 3：<code>r.notifyNumOnMainThread = threadNum - 1;</code>——主线程需要 <b>threadNum - 1 个通知</b> 兜住所有从阶段完成。
+    </div>
+  </details>
+</section>
+
+<!-- ============ 术语表 ============ -->
+<section class="card" id="glossary">
+  <span class="sec-tag">随身手册</span>
+  <h2>📔 本课术语速查表</h2>
+  <div class="glossary">
+    <div class="gitem"><b>Thread</b><span class="en">线程</span><p>承载数据搬移的执行载体，分主/从线程，每线程配若干 notify。</p></div>
+    <div class="gitem"><b>Channel</b><span class="en">通道</span><p>rank 对之间的数据通道，绑定引擎与链路，提供远程内存访问。</p></div>
+    <div class="gitem"><b>Notify</b><span class="en">通知/同步原语</span><p>令牌式 wait/signal，多生产者对单一 wait 累加令牌，编排跨线程依赖。</p></div>
+    <div class="gitem"><b>AlgResourceRequest</b><span class="en">资源申请结构</span><p>打包线程/通道/notify 需求 <code>slaveThreadNum / notifyNumPerThread / notifyNumOnMainThread</code>。</p></div>
+    <div class="gitem"><b>GetRes / CalcRes</b><span class="en">模板资源计算</span><p>模板按算法形状反推"要几个线程、每条通道几个 notify"并填进请求。</p></div>
+    <div class="gitem"><b>ThreadMgr</b><span class="en">HCOMM 线程管理器</span><p>按 (engine,type) 复用 + 扩容地分配线程，核心 <code>HcclThreadAcquireV2</code>。</p></div>
+    <div class="gitem"><b>ChannelManager</b><span class="en">HCOMM 通道管理器</span><p>按 <code>(remoteRank, protocol)</code> 建/查/销通道，<code>ChannelCommCreate</code>。</p></div>
+    <div class="gitem"><b>NotifyManager</b><span class="en">HCOMM 通知管理器</span><p>分配并初始化 notify，从 bin 反序列化 <code>LocalNotify</code>。</p></div>
+    <div class="gitem"><b>Sole Executor</b><span class="en">单模板执行器</span><p>只绑一个模板，<code>CalcRes</code> 直接透传，不聚合。</p></div>
+    <div class="gitem"><b>多算法 Executor</b><span class="en">Parallel/组合执行器</span><p>绑多个模板（如 intra/inter × 2），合并资源请求为一份总订单。</p></div>
+    <div class="gitem"><b>channelsPerRank_</b><span class="en">每 rank 通道数</span><p>由拓扑/并发链路数决定，Broadcast NHR 中直接决定线程数。</p></div>
+    <div class="gitem"><b>dlsym 解耦</b><span class="en">动态符号加载</span><p>HCCL 经 <code>hccl_res_dl</code> + <code>hccl_compat.map</code> 动态加载 HCOMM 接口。</p></div>
+  </div>
+</section>
+
+<!-- ============ 下节预告 ============ -->
+<div class="next">
+  <h2>🚀 下节预告：第 12 课 · 传输层揭秘：从 UB 到 RoCE</h2>
+  <p>本课你拿到了资源三兄弟：谁搬（Thread）、往哪搬（Channel）、何时搬（Notify）。但 Channel 只是在逻辑上"连到对端"，<b>真正把数据搬过去的那条链路到底是什么</b>？下一课就掀开传输层：先分别看懂 <b>UB</b>（一族协议：UB_CTP、UB_MEM、UBOE、UB_RTP，以及 URMA 与内存语义直访两条路径）与 <b>RoCE</b>（RDMA 网卡上的 QP/CQ/MR，TCP 只在控制面建链），再讲清 <b>单边 Write/Read 与双边 Send/Recv</b> 两种语义，最后认识把它们串起来的 <b>对称内存（Symmetric Memory）</b>。</p>
+  <div class="chips"><span>UB 家族</span><span>URMA / UB_MEM</span><span>RoCE v2</span><span>单边 vs 双边</span><span>对称内存</span><span>QP / CQ / MR</span></div>
+</div>
+
+<footer>大话集合通信系列 · 第 11 课 / 共 16 课 · 下一课见 👋</footer>
+</main>
+
+<script>
+/* ================================================================
+   课后练习交互：即点即判
+================================================================ */
+document.querySelectorAll('.quiz[data-answer]').forEach(quiz=>{
+  const answer = quiz.dataset.answer;
+  const opts = quiz.querySelectorAll('.opt');
+  const explain = quiz.querySelector('.explain');
+  opts.forEach(opt=>{
+    opt.addEventListener('click', ()=>{
+      if(quiz.classList.contains('done')) return;
+      quiz.classList.add('done');
+      const pick = opt.querySelector('.tag').textContent.trim();
+      if(pick === answer){
+        quiz.classList.add('right');
+        opt.classList.add('correct');
+        explain.innerHTML = '✅ <b>回答正确！</b>' + explain.innerHTML.replace('<b>解析：</b>','');
+      } else {
+        quiz.classList.add('wrong');
+        opt.classList.add('incorrect');
+        opts.forEach(o=>{ if(o.querySelector('.tag').textContent.trim()===answer) o.classList.add('correct'); });
+        explain.innerHTML = '❌ <b>再想想～</b>' + explain.innerHTML;
+      }
+      explain.classList.add('show');
+    });
+  });
+});
+</script>
+</body>
+</html>

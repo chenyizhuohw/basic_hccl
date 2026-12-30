@@ -1,0 +1,2217 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>大话集合通信 · 第3课：经典算法：从 Ring 到 NHR AllReduce</title>
+<style>
+:root{
+  --primary:#2563eb; --primary-dark:#1e40af; --accent:#f59e0b; --green:#10b981;
+  --ink:#1e293b; --ink-soft:#475569; --bg:#f1f5f9; --card:#ffffff;
+  --canvas:#0b1220; --canvas-ink:#e2e8f0; --line:#e2e8f0;
+  --c0:#38bdf8; --c1:#34d399; --c2:#f472b6; --c3:#fbbf24;
+  --radius:16px;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{font-family:"PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);line-height:1.8}
+
+/* ===== 顶部横幅 ===== */
+.hero{background:linear-gradient(135deg,#1e3a8a 0%,#2563eb 55%,#0ea5e9 100%);color:#fff;padding:48px 24px 40px}
+.hero-inner{max-width:1100px;margin:0 auto}
+.series{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.3);padding:4px 14px;border-radius:999px;font-size:14px;letter-spacing:2px}
+.hero h1{font-size:clamp(26px,4vw,40px);margin:16px 0 8px;font-weight:800}
+.hero .sub{opacity:.92;font-size:16px;max-width:820px}
+.meta{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+.meta span{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.25);border-radius:8px;padding:4px 12px;font-size:13px}
+
+/* ===== 导航 ===== */
+nav{position:sticky;top:0;z-index:99;background:rgba(255,255,255,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);box-shadow:0 2px 10px rgba(15,23,42,.05)}
+nav .nav-inner{max-width:1100px;margin:0 auto;display:flex;gap:4px;overflow-x:auto;padding:0 12px}
+nav a{white-space:nowrap;padding:13px 14px;font-size:14px;color:var(--ink-soft);text-decoration:none;border-bottom:3px solid transparent;font-weight:600}
+nav a:hover{color:var(--primary);border-color:var(--primary)}
+
+/* ===== 布局 ===== */
+main{max-width:1100px;margin:0 auto;padding:32px 20px 80px}
+.card{background:var(--card);border-radius:var(--radius);box-shadow:0 4px 20px rgba(15,23,42,.06);padding:36px 40px;margin-bottom:36px;border-top:4px solid var(--primary)}
+.card.orange{border-top-color:var(--accent)}
+.card.green{border-top-color:var(--green)}
+.sec-tag{display:inline-block;background:#eff6ff;color:var(--primary);font-size:13px;font-weight:700;padding:3px 12px;border-radius:999px;letter-spacing:1px;margin-bottom:10px}
+.card h2{font-size:26px;margin-bottom:20px;display:flex;align-items:center;gap:10px}
+.card .subh{font-size:15.5px;color:#475569;margin:-13px 0 20px;font-weight:700;letter-spacing:.3px}
+.card h3{font-size:19px;margin:26px 0 12px;color:var(--primary-dark)}
+.card p{margin-bottom:14px;color:#334155}
+.card ul,.card ol{margin:0 0 16px 24px;color:#334155}
+.card li{margin-bottom:8px}
+b,strong{color:var(--ink)}
+.hero .sub b,.hero h1 b{color:#fff}
+.stage b{color:#fff}
+.next p b{color:#fff;font-weight:800}
+.hl{background:linear-gradient(transparent 62%,#fde68a 62%);font-weight:700}
+.term{border-bottom:2px dashed var(--accent);cursor:help;font-weight:600}
+
+/* 提示框 */
+.metaphor,.keypoint,.warn{border-radius:12px;padding:16px 20px;margin:18px 0;font-size:15px}
+.metaphor{background:#fffbeb;border:1px solid #fde68a;border-left:5px solid var(--accent)}
+.keypoint{background:#ecfdf5;border:1px solid #a7f3d0;border-left:5px solid var(--green)}
+.warn{background:#fef2f2;border:1px solid #fecaca;border-left:5px solid #ef4444}
+.metaphor .t,.keypoint .t,.warn .t{font-weight:800;display:block;margin-bottom:6px}
+.scn{margin:8px 0 2px;font-size:14px;color:inherit;line-height:1.75}
+.scn::before{content:"📌 典型场景：";font-weight:800;color:inherit}
+
+/* 学习目标卡片 */
+.goal-major{display:flex;gap:20px;background:#f8fafc;border:1px solid var(--line);border-left:5px solid var(--primary);border-radius:14px;padding:20px 24px;margin-bottom:16px;align-items:flex-start;transition:box-shadow .25s,transform .25s}
+.goal-major:hover{box-shadow:0 6px 20px rgba(37,99,235,.12);transform:translateX(3px)}
+.goal-major .gn{flex:none;width:52px;height:52px;border-radius:14px;background:linear-gradient(135deg,#2563eb,#0ea5e9);color:#fff;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800;box-shadow:0 4px 12px rgba(37,99,235,.35)}
+.goal-major .gb{flex:1;min-width:0}
+.goal-major h3{margin:2px 0 4px;font-size:17.5px;color:var(--primary-dark)}
+.goal-major .gq{font-size:15px;color:#475569;margin:0 0 10px;font-style:italic}
+.goal-major .gref{margin:10px 0 0;font-size:12.5px;color:var(--ink-soft)}
+.goal-major .gref a{color:var(--primary);text-decoration:none;border-bottom:1px dashed var(--primary);margin:0 2px}
+.goal-major .gref a:hover{border-bottom-style:solid}
+
+/* ===== 动画画布通用 ===== */
+.stage{background:var(--canvas);border-radius:14px;padding:18px;margin:20px 0;color:var(--canvas-ink);overflow-x:auto;position:relative}
+.stage h4{color:#93c5fd;font-size:15px;margin-bottom:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.stage h4 .pill{font-size:12px;background:rgba(56,189,248,.15);border:1px solid rgba(56,189,248,.4);color:#7dd3fc;border-radius:999px;padding:1px 10px;font-weight:600}
+.ctrl{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
+.btn{cursor:pointer;border:none;border-radius:8px;padding:9px 18px;font-size:14px;font-weight:700;font-family:inherit;transition:transform .1s,box-shadow .2s}
+.btn:active{transform:scale(.96)}
+.btn-play{background:var(--primary);color:#fff}
+.btn-play:hover{background:var(--primary-dark)}
+.btn-ghost{background:rgba(255,255,255,.08);color:#cbd5e1;border:1px solid rgba(255,255,255,.2)}
+.btn-ghost:hover{background:rgba(255,255,255,.16)}
+.stepper{display:flex;gap:6px;margin-left:auto;align-items:center}
+.dot{width:10px;height:10px;border-radius:50%;background:rgba(255,255,255,.18);transition:.3s}
+.dot.on{background:#38bdf8;box-shadow:0 0 8px #38bdf8}
+.narr{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:14px 18px;margin-top:14px;font-size:15px;min-height:74px;color:#e2e8f0}
+.narr .step-no{color:#7dd3fc;font-weight:800;margin-right:8px}
+.narr b{color:#ffffff}
+
+svg{display:block;margin:0 auto;max-width:100%}
+svg text{font-family:inherit}
+.svgtext{paint-order:stroke;stroke:#0b1220;stroke-width:3px;stroke-linejoin:round}
+.hide{opacity:0;pointer-events:none}
+.blink{animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:.25}}
+.pulse{animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:.55}50%{opacity:1}}
+.dashflow{stroke-dasharray:7 6;animation:dash 1.2s linear infinite}
+@keyframes dash{to{stroke-dashoffset:-26}}
+.breathe{animation:breathe 2.4s ease-in-out infinite}
+@keyframes breathe{0%,100%{opacity:.45}50%{opacity:1}}
+@keyframes fadein{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+/* ===== 第3课：数据矩阵（Ring / Mesh 共用） ===== */
+.algowrap{display:grid;grid-template-columns:1fr auto;gap:20px;align-items:start;min-width:780px}
+.agrid{display:flex;flex-direction:column;gap:11px}
+.arow{display:flex;align-items:center;gap:10px}
+.alab{flex:none;width:64px;display:flex;align-items:center;gap:6px;font-size:14.5px;font-weight:800;color:#cbd5e1}
+.alab .crown{font-size:12px}
+.ablks{display:flex;gap:7px}
+.ablk-lab{flex:none;width:20px;font-size:11px;color:#64748b;text-align:right;align-self:center}
+.rblk{width:62px;height:44px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;color:#e2e8f0;border:1.5px solid transparent;transition:background .45s,border-color .45s,color .45s,opacity .45s;position:relative}
+.rblk.s1{background:rgba(56,189,248,.14);border-color:rgba(56,189,248,.4)}
+.rblk.s2{background:rgba(56,189,248,.32);border-color:rgba(56,189,248,.65)}
+.rblk.s3{background:rgba(56,189,248,.52);border-color:#7dd3fc}
+.rblk.full{background:linear-gradient(135deg,#f59e0b,#fbbf24);border-color:#fde047;color:#422006;box-shadow:0 0 14px rgba(251,191,36,.45)}
+.rblk.ghost{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.1);color:#64748b;opacity:.55}
+.rblk.empty{background:transparent;border-color:rgba(255,255,255,.08);border-style:dashed;color:#475569}
+.rblk.send{outline:2.5px solid #f87171;outline-offset:2px}
+.rblk.recv{outline:2.5px solid #34d399;outline-offset:2px}
+.blkfly{position:absolute;z-index:6;border-radius:9px;pointer-events:none;transition:transform .85s cubic-bezier(.5,.05,.35,1),opacity .85s;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;color:#422006;background:linear-gradient(135deg,#f59e0b,#fbbf24);border:1.5px solid #fde047;box-shadow:0 4px 16px rgba(251,191,36,.5)}
+.topo-note{font-size:12px;color:#94a3b8;text-align:center;margin-top:8px;line-height:1.6}
+.topo-note b{color:#7dd3fc}
+
+/* ===== 第3课：RHD 范围条 ===== */
+.rngwrap{display:grid;grid-template-columns:max-content minmax(260px,1fr);gap:14px;min-width:780px;align-items:center;justify-content:center}
+.rngrows{display:flex;flex-direction:column;gap:8px}
+.rngrow{display:flex;align-items:center;gap:10px}
+.rnglab{flex:none;width:46px;font-size:13.5px;font-weight:800;color:#cbd5e1}
+.rngcells{display:flex;gap:5px}
+.rcell{width:60px;height:32px;border-radius:7px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);transition:.5s;display:flex;align-items:center;justify-content:center;font-size:10.5px;color:#64748b;font-weight:700}
+.rcell.own{background:rgba(56,189,248,.22);border-color:rgba(56,189,248,.55);color:#bae6fd}
+.rcell.done{background:linear-gradient(135deg,#f59e0b,#fbbf24);border-color:#fde047;color:#422006;box-shadow:0 0 10px rgba(251,191,36,.35)}
+.rnghead{display:flex;gap:10px;margin-bottom:6px;padding-left:56px}
+.rnghead span{width:60px;text-align:center;font-size:10.5px;color:#64748b;font-weight:700}
+
+/* ===== 第3课：α–β 天平 ===== */
+.abmix{min-width:720px}
+.abbars{display:flex;height:54px;border-radius:10px;overflow:hidden;margin:14px 0 8px;background:rgba(255,255,255,.04)}
+.abseg{display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;color:#fff;transition:width .45s;min-width:0;white-space:nowrap;overflow:hidden}
+.abseg.a{background:#7c3aed}
+.abseg.b{background:#2563eb}
+.abseg.g{background:#059669}
+.ablegend{display:flex;gap:18px;font-size:12.5px;color:#94a3b8;flex-wrap:wrap}
+.ablegend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.abconcl{margin-top:12px;background:rgba(255,255,255,.05);border:1px dashed rgba(255,255,255,.2);border-radius:10px;padding:10px 16px;font-size:14.5px;color:#e2e8f0;min-height:48px}
+.abconcl b{color:#fde047}
+.abnums{display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:#cbd5e1;margin-top:4px}
+.abnums b{color:#fff;font-variant-numeric:tabular-nums}
+
+/* ===== 第3课：计算器 ===== */
+.calc{display:grid;grid-template-columns:320px 1fr;gap:20px;min-width:780px}
+.cpanel{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:18px}
+.cfield{margin-bottom:14px}
+.cfield label{display:flex;justify-content:space-between;align-items:center;font-size:13.5px;color:#cbd5e1;margin-bottom:6px;font-weight:700}
+.cfield label output{color:#7dd3fc;font-weight:800;font-variant-numeric:tabular-nums}
+.cfield label output .pow2{font-size:10.5px;background:rgba(52,211,153,.16);border:1px solid rgba(52,211,153,.5);color:#6ee7b7;border-radius:6px;padding:0 6px;margin-left:6px}
+input[type=range]{width:100%;accent-color:#38bdf8;cursor:pointer}
+.cradio{display:flex;gap:10px;margin-bottom:14px}
+.cradio label{flex:1;cursor:pointer;border:1px solid rgba(255,255,255,.18);border-radius:8px;padding:8px 10px;font-size:13px;color:#cbd5e1;text-align:center;transition:.2s;font-weight:700}
+.cradio input{display:none}
+.cradio label.on{background:rgba(56,189,248,.18);border-color:#38bdf8;color:#7dd3fc}
+.ccheck{display:flex;align-items:center;gap:9px;font-size:13.5px;color:#cbd5e1;margin-bottom:10px;cursor:pointer;font-weight:700}
+.ccheck input{accent-color:#34d399;width:16px;height:16px;cursor:pointer}
+.presets{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;padding-top:14px;border-top:1px dashed rgba(255,255,255,.12)}
+.presets .ptitle{width:100%;font-size:12px;color:#94a3b8;font-weight:700;margin-bottom:2px}
+.pbtn{cursor:pointer;background:rgba(56,189,248,.12);color:#7dd3fc;border:1px solid rgba(56,189,248,.4);border-radius:8px;padding:5px 12px;font-size:12.5px;font-weight:700;font-family:inherit;transition:.2s}
+.pbtn:hover{background:rgba(56,189,248,.28)}
+.cres{display:flex;flex-direction:column;gap:11px;justify-content:center}
+.crow{display:grid;grid-template-columns:78px 1fr 118px;align-items:center;gap:12px}
+.cname{font-size:14.5px;font-weight:800;color:#e2e8f0}
+.cbarwrap{height:27px;background:rgba(255,255,255,.05);border-radius:999px;overflow:hidden;position:relative}
+.cbar{height:100%;border-radius:999px;transition:width .5s,background .3s;background:linear-gradient(90deg,#1d4ed8,#38bdf8)}
+.cval{font-size:13px;color:#cbd5e1;text-align:right;font-variant-numeric:tabular-nums}
+.crow.best .cname{color:#fde047}
+.crow.best .cbar{background:linear-gradient(90deg,#f59e0b,#fbbf24)}
+.crow.na .cname{color:#64748b}
+.crow.na .cbar{background:rgba(255,255,255,.06)}
+.crow.na .cval{color:#64748b}
+.cnote{font-size:13px;color:#94a3b8;margin-top:8px;min-height:44px;line-height:1.65}
+.cnote b{color:#fde047}
+
+/* ===== 代码块 ===== */
+.codebox{background:#0f172a;border-radius:12px;margin:18px 0;overflow:hidden;border:1px solid #1e293b}
+.codebox .bar{display:flex;align-items:center;gap:8px;background:#1e293b;padding:9px 16px;font-size:12.5px;color:#cbd5e1}
+.codebox .bar i{width:11px;height:11px;border-radius:50%;display:inline-block}
+.codebox .bar i:nth-child(1){background:#ef4444}.codebox .bar i:nth-child(2){background:#f59e0b}.codebox .bar i:nth-child(3){background:#22c55e}
+.codebox .copy-btn{margin-left:auto;cursor:pointer;background:rgba(255,255,255,.08);color:#cbd5e1;border:1px solid rgba(255,255,255,.18);border-radius:7px;padding:4px 10px;font-size:12px;font-weight:700;font-family:inherit;transition:background .2s,color .2s,border-color .2s;line-height:1.4}
+.codebox .copy-btn:hover{background:rgba(255,255,255,.16);color:#fff;border-color:rgba(255,255,255,.32)}
+.codebox .copy-btn.copied{background:rgba(16,185,129,.16);color:#6ee7b7;border-color:rgba(52,211,153,.45)}
+.codebox pre{padding:18px 20px;overflow-x:auto;font-size:13.5px;line-height:1.75;font-family:"Cascadia Code",Consolas,"Courier New",monospace;color:#e2e8f0}
+.kw{color:#c084fc}.fn{color:#7dd3fc}.cm{color:#8b9bb4;font-style:italic}.st{color:#fdba74}.num{color:#f472b6}.ty{color:#5eead4}
+.todo-mark{background:rgba(251,191,36,.18);border:1px dashed #fbbf24;border-radius:6px;padding:0 6px;color:#fde047;font-weight:700}
+
+/* ===== 表格 ===== */
+.tbl{width:100%;border-collapse:collapse;margin:18px 0;font-size:14.5px;min-width:620px}
+.tbl-wrap{overflow-x:auto}
+.tbl th{background:#1e40af;color:#fff;padding:12px 14px;text-align:left;font-weight:700}
+.tbl td{padding:11px 14px;border-bottom:1px solid var(--line);color:#334155;vertical-align:top}
+.tbl tr:nth-child(even) td{background:#f8fafc}
+.tbl td:first-child{font-weight:700;white-space:nowrap;color:var(--primary-dark)}
+.tbl td b{color:var(--ink)}
+
+/* ===== 公式块 ===== */
+.formula{background:#f8fafc;border:1px solid var(--line);border-left:5px solid var(--primary);border-radius:12px;padding:16px 22px;margin:16px 0;font-size:17px;text-align:center;font-family:"Cascadia Code",Consolas,"Courier New",monospace;color:var(--ink);overflow-x:auto}
+.formula .fx{color:var(--primary-dark);font-weight:800}
+.formula .note{display:block;font-size:13px;color:var(--ink-soft);margin-top:8px;font-family:inherit}
+
+/* ===== 练习题 ===== */
+.quiz{background:#f8fafc;border:1px solid var(--line);border-radius:14px;padding:22px 26px;margin-bottom:20px}
+.quiz .qtitle{font-weight:800;margin-bottom:14px;font-size:16px}
+.quiz .qtitle .qn{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:8px;background:var(--primary);color:#fff;font-size:14px;margin-right:10px;vertical-align:-4px}
+.opts{display:grid;gap:10px}
+.opt{cursor:pointer;background:#fff;border:1.5px solid #cbd5e1;border-radius:10px;padding:11px 16px;font-size:15px;transition:.2s;user-select:none}
+.opt:hover{border-color:var(--primary);background:#eff6ff}
+.opt .tag{display:inline-block;width:24px;font-weight:800;color:var(--primary)}
+.quiz.right .opt.correct{background:#ecfdf5;border-color:var(--green);font-weight:700}
+.quiz.wrong .opt.correct{background:#ecfdf5;border-color:var(--green)}
+.quiz.wrong .opt.incorrect{background:#fef2f2;border-color:#ef4444}
+.quiz.done .opt{cursor:default}
+.explain{display:none;margin-top:14px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:13px 16px;font-size:14.5px;color:#1e3a8a}
+.explain.show{display:block;animation:fadein .4s}
+.explain b{color:var(--primary-dark)}
+details.think{margin-top:14px}
+details.think summary{cursor:pointer;font-weight:700;color:var(--primary);padding:8px 0}
+details.think .explain{display:block}
+
+/* ===== 术语表 ===== */
+.glossary{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+.gitem{background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:13px 16px}
+.gitem b{color:var(--primary-dark)}
+.gitem .en{color:var(--ink-soft);font-size:13px;margin-right:6px}
+.gitem p{margin:4px 0 0;font-size:14px}
+
+/* 下节预告 & 页脚 */
+.next{background:linear-gradient(135deg,#1e3a8a,#2563eb);color:#fff;border-radius:var(--radius);padding:32px 40px;margin-bottom:36px}
+.next h2{color:#fff;margin-bottom:12px}
+.next p{color:#dbeafe}
+.next .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.next .chips span{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:3px 12px;font-size:13px}
+footer{text-align:center;color:var(--ink-soft);font-size:13px;padding-bottom:40px}
+
+/* 小结逻辑链 */
+.chain{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:10px;background:#f8fafc;border:1px solid var(--line);border-radius:14px;padding:22px 18px;margin:18px 0}
+.chain .ck{background:#fff;border:2px solid #bfdbfe;color:#1e40af;border-radius:10px;padding:10px 16px;font-weight:700;font-size:14.5px;box-shadow:0 2px 8px rgba(37,99,235,.08)}
+.chain .ca{color:#94a3b8;font-weight:800;font-size:18px}
+
+/* 概念对比三卡（原语/算法/拓扑） */
+.trio{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:18px 0}
+.trio .tcard{background:#f8fafc;border:1px solid var(--line);border-radius:14px;padding:18px 20px;transition:box-shadow .25s,transform .25s}
+.trio .tcard:hover{box-shadow:0 6px 20px rgba(37,99,235,.1);transform:translateY(-3px)}
+.trio .tcard .tt{font-size:17px;font-weight:800;color:var(--primary-dark);margin-bottom:6px}
+.trio .tcard .tq{font-size:13.5px;color:#7c3aed;font-weight:700;margin-bottom:8px}
+.trio .tcard p{font-size:13.5px;color:#475569;margin:0 0 8px}
+.trio .tcard .te{font-size:12.5px;color:var(--ink-soft);background:#eff6ff;border-radius:8px;padding:6px 10px}
+
+@media (max-width:760px){
+  .card{padding:26px 20px}
+  nav a{padding:12px 10px;font-size:13px}
+  .algowrap,.rngwrap,.calc{grid-template-columns:1fr}
+}
+</style>
+<link rel="stylesheet" href="../../assets/lesson.css">
+</head>
+<body>
+<div class="hc-bar" role="navigation" aria-label="站点导航">
+  <div class="hc-bar-in">
+    <a class="hc-brand" href="../../">📡 大话集合通信</a>
+    <div class="hc-links">
+      <a href="../../">首页</a>
+      <a class="hc-opt" href="../../#lessons">课程目录</a>
+      <a href="../../?focus=search">🔍 搜索</a>
+      <a class="hc-opt" href="https://github.com/chenyizhuohw/basic_hccl" target="_blank" rel="noopener">GitHub</a>
+    </div>
+    <div class="hc-pager"><a href="../02/" title="十大集合通信原语：谁是谁的谁">← 上一课</a><a href="../04/" title="HCCL全景架构——一张图看懂五层结构">下一课 →</a></div>
+  </div>
+</div>
+
+<!-- 公共 SVG marker 定义 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="mArr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#94a3b8"/></marker>
+    <marker id="mArrB" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#38bdf8"/></marker>
+    <marker id="mArrY" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#fbbf24"/></marker>
+    <marker id="mArrR" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#f87171"/></marker>
+    <marker id="mArrG" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#34d399"/></marker>
+    <marker id="mArrP" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#f472b6"/></marker>
+    <marker id="mArrO" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#fb923c"/></marker>
+    <marker id="mArrS" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#94a3b8"/></marker>
+  </defs>
+</svg>
+
+<!-- ============ 顶部 ============ -->
+<div class="hero">
+  <div class="hero-inner">
+    <span class="series">📡 大话集合通信系列 · 共 16 课</span>
+    <h1>第 3 课：经典算法：从 Ring 到 NHR AllReduce</h1>
+    <p class="sub">第 2 课选定了原语——它只规定了"做什么"；这一课回答"<b>怎样做才快</b>"。同一个 AllReduce，Tree 层层汇报、Ring 击鼓传花、Mesh 多路齐发、RHD 范围翻倍、NHR 层次多树——五条路线，孰快孰慢，用 α–β 模型一尺量清。</p>
+    <div class="meta">
+      <span>⏱ 时长：90 min（讲授 60 + 动手 30）</span>
+      <span>📚 分类：入门 · 算法</span>
+      <span>🧩 前置要求：第 1、2 课 + 知道 log₂ 是什么</span>
+    </div>
+  </div>
+</div>
+
+<nav>
+  <div class="nav-inner">
+    <a href="#goals">🎯 学习目标</a>
+    <a href="#bridge">🔄 原语到算法</a>
+    <a href="#model">📏 α–β 模型</a>
+    <a href="#tree">🌳 Tree</a>
+    <a href="#ring">💍 Ring</a>
+    <a href="#mesh">🔗 Mesh</a>
+    <a href="#rhd">✂️ RHD</a>
+    <a href="#nhr">🌲 NHR</a>
+    <a href="#select">🧭 全景与选型</a>
+    <a href="#summary">🧩 小结</a>
+    <a href="#exercises">✍️ 课后练习</a>
+    <a href="#lab">💻 动手实践</a>
+    <a href="#glossary">📔 术语表</a>
+  </div>
+</nav>
+
+<main>
+
+<!-- ============ 学习目标 ============ -->
+<section class="card" id="goals">
+  <span class="sec-tag">开课前 · 先明确靶心</span>
+  <h2>🎯 本课学习目标</h2>
+  <p>四条目标层层递进：<b>先分清（原语 vs 算法）→ 再拿尺（性能模型）→ 看路线（五种算法）→ 会选择（三步选型）</b>。</p>
+
+  <div class="goal-major">
+    <span class="gn">1</span>
+    <div class="gb">
+      <h3>🔄 区分三个基本概念</h3>
+      <p class="gq">能说明集合通信原语、集合通信算法与物理拓扑的区别——原语规定"做什么"，算法决定"怎样做"，拓扑提供链路基础。</p>
+      <p class="gref">对应章节：<a href="#bridge">🔄 原语到算法</a></p>
+    </div>
+  </div>
+
+  <div class="goal-major">
+    <span class="gn">2</span>
+    <div class="gb">
+      <h3>📏 读懂 α–β 性能模型</h3>
+      <p class="gq">理解 α、β、γ 分别表示什么，能从通信步数和关键路径数据量判断：当前场景主要在为"步数"还是"数据量"付费。</p>
+      <p class="gref">对应章节：<a href="#model">📏 α–β 模型</a></p>
+    </div>
+  </div>
+
+  <div class="goal-major">
+    <span class="gn">3</span>
+    <div class="gb">
+      <h3>🛣 理解五种经典算法</h3>
+      <p class="gq">说清 Tree、Ring、Mesh、RHD、NHR 的基本过程与核心特点：步数怎么涨、数据怎么切、依赖什么拓扑。</p>
+      <p class="gref">对应章节：<a href="#tree">🌳 Tree</a> · <a href="#ring">💍 Ring</a> · <a href="#mesh">🔗 Mesh</a> · <a href="#rhd">✂️ RHD</a> · <a href="#nhr">🌲 NHR</a></p>
+    </div>
+  </div>
+
+  <div class="goal-major">
+    <span class="gn">4</span>
+    <div class="gb">
+      <h3>🧭 完成选型与验证</h3>
+      <p class="gq">掌握"先看拓扑、再看性能矛盾、最后实测"三步法，并用 C++ 程序比较不同 AllReduce 算法的理论耗时。</p>
+      <p class="gref">对应章节：<a href="#select">🧭 全景与选型</a> · <a href="#lab">💻 动手实践</a></p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 一、承接：从原语到算法 ============ -->
+<section class="card" id="bridge">
+  <span class="sec-tag">承上启下 · 概念分层</span>
+  <h2>🔄 从"选原语"到"选算法"</h2>
+
+  <h3>1.1 原语定了"做什么"，但没定"怎么走"</h3>
+  <p>第 2 课用三个问题完成了原语选型。以数据并行的梯度同步为例，需求翻译成：</p>
+  <div class="keypoint"><span class="t">📋 需求描述</span>
+    所有 Rank 提供同形状梯度 → 逐元素求和 → 所有 Rank 都获得完整归约结果。对应的原语是 <b>AllReduce(SUM)</b>。
+  </div>
+  <p>选定 AllReduce 后，<b>语义</b>已经确定：输入、处理方式、输出都定了。但还剩一个关键问题：</p>
+  <div class="metaphor"><span class="t">🤔 核心问题</span>
+    这些数据<b>究竟按什么路线、经过哪些步骤</b>在 Rank 之间传递？——这就是<b>集合通信算法（Collective Communication Algorithm）</b>要回答的事。
+  </div>
+  <p>一种最直观的实现：所有 Rank 把数据发给 Rank 0，Rank 0 算完再发回给大家。能得到正确结果，但所有通信和计算都压在一个 Rank 身上——<b>中心瓶颈</b>。为了分摊负载、减少步数、提高链路利用率，工程师设计了不同的数据传递路线，这就是 Tree、Ring、Mesh、RHD、NHR 等经典算法的由来。</p>
+  <div class="keypoint"><span class="t">📌 一句话记住</span>
+    <b>集合通信原语规定"做什么"，集合通信算法决定"怎样做"。</b>同一个 AllReduce，可以由多种算法正确实现——结果相同，快慢不同。
+  </div>
+
+  <h3>1.2 三个容易混淆的概念：原语 · 算法 · 拓扑</h3>
+  <div class="trio">
+    <div class="tcard">
+      <div class="tt">📞 通信原语</div>
+      <div class="tq">解决：数据最终要怎样变化</div>
+      <p>规定输入、处理方式（复制/切分/拼接/归约/重排）和结果归属，是通信库对外承诺的"合同"。</p>
+      <div class="te">例：AllReduce、AllGather、Broadcast</div>
+    </div>
+    <div class="tcard">
+      <div class="tt">🛣 通信算法</div>
+      <div class="tq">解决：Rank 之间怎样组织通信</div>
+      <p>在不改变原语语义的前提下，规定数据按什么关系、经过哪些步骤传输和处理——是履约的"走法"。</p>
+      <div class="te">例：Tree、Ring、Mesh、RHD、NHR</div>
+    </div>
+    <div class="tcard">
+      <div class="tt">🔌 物理拓扑</div>
+      <div class="tq">解决：设备之间实际怎样连接</div>
+      <p>算法组织的是<b>逻辑</b>通信关系（如逻辑环），最终必须跑在<b>物理</b>链路上——不是所有算法都适配当前硬件。</p>
+      <div class="te">例：全连接、环形互联、星型、胖树</div>
+    </div>
+  </div>
+  <p>例如 Ring 算法给每个 Rank 指定逻辑上的上游和下游，组成一个<b>逻辑环</b>（Rank 0 → Rank 1 → Rank 2 → Rank 3 → Rank 0）。这个环描述的是算法里的通信关系，<b>并不要求物理布线真是环形</b>。三者的关系可以概括为：</p>
+  <div class="chain">
+    <span class="ck">原语：做什么</span><span class="ca">→</span>
+    <span class="ck">算法：怎样做</span><span class="ca">→</span>
+    <span class="ck">拓扑：在什么链路上跑</span>
+  </div>
+  <div class="warn"><span class="t">⚠️ 选算法前先过拓扑这一关</span>
+    一个算法理论上再好，当前硬件和通信库不支持也白搭。<b>拓扑先决定"能不能用"</b>：FullMesh 才能充分发挥 Mesh 的并发优势，Server 间算法还要能映射到实际网络。确认支持后，再比较性能。
+  </div>
+
+  <h3>1.3 本课主线：AllReduce 的两段式拆解</h3>
+  <p>本课以 AllReduce 为唯一主线。从数据变化过程看，多数 AllReduce 算法都可以拆成两个阶段：</p>
+  <ul>
+    <li><b>阶段一：归约</b>——对所有 Rank 的输入执行归约，形成完整结果或结果分片；</li>
+    <li><b>阶段二：分发</b>——把归约结果分发/拼接，使所有 Rank 拿到完整结果。</li>
+  </ul>
+  <p>不同算法的两阶段"走法"不同：</p>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>算法</th><th>阶段一（归约）</th><th>阶段二（分发）</th></tr>
+    <tr><td>Tree</td><td>沿树逐层向上 Reduce</td><td>从根逐层 Broadcast</td></tr>
+    <tr><td>Ring / Mesh / RHD / NHR</td><td>ReduceScatter（各得一个归约分片）</td><td>AllGather（分片拼回完整结果）</td></tr>
+  </table>
+  </div>
+  <p>还记得第 2 课的结论吗——<b>ReduceScatter + AllGather 的数据结果等价于 AllReduce</b>。本课你会亲眼看到这个等价式在四种算法里以四种姿势上演。要比较"哪种姿势快"，先得有一把统一的尺子——下一节的 α–β 模型。</p>
+</section>
+
+<style>
+/* ===== 第3课追加样式 ===== */
+.hlab{width:62px;text-align:center;font-size:12px;color:#7dd3fc;font-weight:800}
+.phaseflag{display:inline-block;font-size:13px;font-weight:800;color:#fbbf24;background:rgba(251,191,36,.12);border:1px solid rgba(251,191,36,.45);border-radius:999px;padding:2px 13px;margin-left:10px}
+.flylayer{position:absolute;inset:0;pointer-events:none;z-index:7}
+.tchip{fill:rgba(255,255,255,.05);stroke:rgba(255,255,255,.18);stroke-width:1.5;transition:fill .4s,stroke .4s}
+.tchip.send{stroke:#f87171;stroke-width:3}
+.tchip.recv{stroke:#34d399;stroke-width:3}
+.tchip.done{stroke:#fbbf24;stroke-width:2.5;fill:rgba(251,191,36,.16)}
+.tarrow{stroke:#38bdf8;stroke-width:2.5;fill:none;stroke-linecap:round;stroke-linejoin:round;transition:opacity .4s}
+.tarrow.bcast{stroke:#fbbf24;stroke-width:2.5}
+.dim{opacity:.22}
+.rnode{fill:rgba(56,189,248,.12);stroke:#38bdf8;stroke-width:2;transition:.4s}
+.rnode.recv{stroke:#34d399;stroke-width:3.5;fill:rgba(52,211,153,.18)}
+.rnode.send{stroke:#f87171;stroke-width:3.5;fill:rgba(248,113,113,.15)}
+.rlink{stroke:rgba(148,163,184,.32);stroke-width:2;fill:none;transition:stroke .4s}
+.rlink.on{stroke:#38bdf8;stroke-dasharray:7 6;animation:dash 1.2s linear infinite}
+.mlink{stroke:rgba(148,163,184,.3);stroke-width:2;transition:stroke .4s}
+.mlink.on{stroke:#38bdf8;stroke-dasharray:7 6;animation:dash 1.2s linear infinite}
+.rhdinfo{background:rgba(255,255,255,.05);border:1px dashed rgba(255,255,255,.22);border-radius:10px;padding:14px 12px;font-size:13px;color:#e2e8f0;line-height:1.9}
+.rhdinfo b{color:#7dd3fc}
+.rhdinfo .big{font-size:15px;color:#fde047;font-weight:800;display:block;margin-bottom:4px}
+.distrow{display:flex;align-items:center;gap:12px;margin-bottom:6px}
+.distrow .dlab{flex:none;width:150px;font-size:12.5px;color:#94a3b8;font-weight:700}
+.vsbox{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0}
+.vsbox .vcard{background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.vsbox .vcard h4{font-size:15.5px;margin-bottom:8px;color:var(--primary-dark)}
+.vsbox .vcard p{font-size:13.5px;margin-bottom:6px}
+.vsbox .win{color:var(--green);font-weight:800}
+.vsbox .lose{color:#ef4444;font-weight:800}
+.selpill{display:inline-block;font-size:12px;border-radius:999px;padding:2px 10px;font-weight:700;margin:0 4px 4px 0}
+.selpill.ok{background:#ecfdf5;border:1px solid #a7f3d0;color:#047857}
+.selpill.no{background:#fef2f2;border:1px solid #fecaca;color:#b91c1c}
+
+.tchip.ghost{fill:rgba(255,255,255,.03);stroke:rgba(148,163,184,.16)}
+.tchip.work{fill:rgba(56,189,248,.14);stroke:#38bdf8}
+.tchip.wait{fill:rgba(148,163,184,.08);stroke:#94a3b8;stroke-dasharray:6 4}
+.stage-note{display:flex;justify-content:center;gap:18px;flex-wrap:wrap;margin:10px 0 2px;font-size:12.5px;color:#94a3b8}
+.stage-note span{display:inline-flex;align-items:center;gap:6px}
+.stage-note i{display:inline-block;width:12px;height:12px;border-radius:3px;border:1px solid rgba(255,255,255,.18)}
+.stage-note .n1{background:rgba(56,189,248,.18);border-color:#38bdf8}
+.stage-note .n2{background:rgba(251,191,36,.16);border-color:#fbbf24}
+.stage-note .n3{background:rgba(148,163,184,.08);border-color:#94a3b8;border-style:dashed}
+.stage-note .n4{background:rgba(255,255,255,.03);border-color:rgba(148,163,184,.18)}
+</style>
+
+<!-- ============ 二、α–β 模型 ============ -->
+<section class="card" id="model">
+  <span class="sec-tag">性能模型 · 一把统一的尺子</span>
+  <h2>📏 用 α–β 模型估算通信耗时</h2>
+
+  <h3>2.1 一次通信要付哪些"费"</h3>
+  <p>第 2 课的原语动画里，数据块"嗖"地一下就飞到了对端。但真实世界里，一次通信从来不是瞬间的。Rank 发起一次数据传输，主要要付<b>三类费用</b>：</p>
+  <ul>
+    <li><b>启动费（固定）：</b>发起传输、下发通信任务、执行必要的同步——<span class="hl">与数据量无关</span>，每执行一步通信就付一次；</li>
+    <li><b>传输费（按量）：</b>数据要真实走过设备之间的链路，<span class="hl">传得越多，付得越久</span>；</li>
+    <li><b>归约费（按量）：</b>Reduce 类操作收到数据后还要求和、求最大值，归约的数据越多，计算耗时越长。</li>
+  </ul>
+  <div class="metaphor"><span class="t">🚕 打个比方</span>
+    通信就像打车：<b>起步价</b>——上车就付，和里程无关（对应 α）；<b>里程费</b>——跑得越远越贵（对应 β）；要是司机还<b>帮你在车上把账本算好</b>（归约），再加一笔算账费（对应 γ）。
+  </div>
+  <p>以实现 AllReduce 为例，假设现在有两种都能正确完成通信的候选算法 A 和 B，它们最终得到的结果相同，但优化思路不同：</p>
+  <ul>
+    <li>👣 <b>算法 A</b> 更在意“少走几步”，希望通过减少通信步数来降低固定启动开销；</li>
+    <li>📦 <b>算法 B</b> 更在意“少传数据”，通过分片减少关键路径上的传输量。</li>
+  </ul>
+  <p>两种方向各有取舍，而在同一套硬件上，消息大小一变，胜负就可能反转。</p>
+  <div class="vsbox">
+    <div class="vcard">
+      <h4>算法 A：4 步，每步传完整消息 n</h4>
+      <p>步数少 → 启动费付得少</p>
+      <p>但每步都传整个 n → 传输费高</p>
+      <p><span class="win">✅ 小消息时更快</span>（α 占大头，少付 10 次起步价）</p>
+      <p><span class="lose">❌ 大消息时更慢</span>（nβ 占大头，传输量吃亏）</p>
+    </div>
+    <div class="vcard">
+      <h4>算法 B：14 步，每步只传 n 的一小片</h4>
+      <p>步数多 → 启动费付得多</p>
+      <p>但关键路径总传输量小 → 传输费低</p>
+      <p><span class="lose">❌ 小消息时更慢</span>（重复付 14 次起步价）</p>
+      <p><span class="win">✅ 大消息时更快</span>（传输量优势碾压步数劣势）</p>
+    </div>
+  </div>
+  <div class="keypoint"><span class="t">📌 结论</span>
+    <b>步数少 ≠ 一定快，传输量小 ≠ 处处快。</b>只盯着单一因素比较，可能得出完全错误的结论——必须把三类成本放进同一个公式里一起算。本课用来比较这些算法主要性能矛盾的尺子，就是 α–β–γ 简化模型。
+  </div>
+
+  <h3>2.2 什么是 α–β 模型</h3>
+  <p><b>α–β 模型（Alpha-Beta Model）</b>是一种简化的通信性能模型：它不描述通信系统的所有细节，只保留影响性能的主要因素，专门用来<b>比较不同算法主要在优化哪一部分时间</b>。一步传输 n Byte 且执行归约的通信，理论耗时为：</p>
+  <div class="formula"><span class="fx">T(n) = α + n·β + n·γ</span><span class="note">一步通信 = 固定时延 + 传输耗时 + 归约耗时；若这一步不归约，去掉 γ 项</span></div>
+  <p>五个符号的含义一次说清：</p>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>符号</th><th>含义</th><th>单位示例</th><th>直观理解</th></tr>
+    <tr><td>α</td><td>一个通信步骤的固定时延</td><td>μs</td><td>启动通信、下发任务、同步等<b>固定成本</b>，走一步付一次</td></tr>
+    <tr><td>β</td><td>每 Byte 数据的传输耗时</td><td>μs/Byte</td><td>传输 1 Byte 要多久，反映链路的<b>有效传输能力</b></td></tr>
+    <tr><td>γ</td><td>每 Byte 数据的归约耗时</td><td>μs/Byte</td><td>对 1 Byte 执行求和/求最大等<b>归约计算</b>的时间</td></tr>
+    <tr><td>n</td><td>当前步骤传输/处理的数据量</td><td>Byte</td><td>由通信任务决定</td></tr>
+    <tr><td>p</td><td>通信域中的 Rank 数量</td><td>个</td><td>会影响算法需要多少通信步骤</td></tr>
+  </table>
+  </div>
+  <div class="warn"><span class="t">⚠️ α、β、γ 不是常数</span>
+    它们受硬件型号、链路类型、软件实现和系统运行状态影响——不同机器上量出来的值不同。模型的价值不在绝对数值，而在<b>同一环境下比较不同算法的相对开销</b>。
+  </div>
+
+  <h3>2.3 多步通信怎样算：盯住"关键路径"</h3>
+  <p>集合通信算法通常由多个步骤组成。假设关键路径上共有 <b>k</b> 个通信步骤，第 i 步传输 nᵢ Byte，用 rᵢ 标记该步是否归约（归约取 1，否则取 0），总耗时简化为：</p>
+  <div class="formula"><span class="fx">T<sub>total</sub> ≈ Σ ( α + nᵢ·β + rᵢ·nᵢ·γ )，i = 1 … k</span><span class="note">串行步骤逐项累加；α 付 k 次，β/γ 只算关键路径上真实流过的数据</span></div>
+  <p><b>关键路径（Critical Path）</b>可以简单理解为"决定整个通信什么时候结束的那条路径"。算总耗时只有两条规则：</p>
+  <ul>
+    <li><b>串行步骤 → 相加：</b>下一步必须等上一步完成（比如数据要依次经过几个 Rank），时间累加；</li>
+    <li><b>并行通信 → 取最长：</b>同一阶段多路通信互不依赖（比如树的同层多个 Rank 同时发送），只算耗时最长的那一路。</li>
+  </ul>
+  <div class="keypoint"><span class="t">📌 一句话记住</span>
+    算算法耗时，<b>累加的是关键路径上的串行步骤，而不是所有 Rank 的全部通信量</b>。但注意：并行能否兑现，最终取决于物理链路——多路通信若争用同一条链路，实际耗时仍会增加。
+  </div>
+
+  <h3>2.4 动手试试：α–β 天平</h3>
+  <p>Tree 和 Ring 是后面要讲的两种算法：Tree 步数少（对数级）但完整消息逐层传；Ring 步数多（线性级）但只传分片。拖动滑块，看消息大小和 Rank 数怎样让天平<b>倒向不同的一边</b>：</p>
+  <div class="stage" id="abStage">
+    <h4>⚖️ α–β 天平：谁在为这次通信买单？<span class="pill">交互 · 拖动滑块</span></h4>
+    <div class="abmix">
+      <div class="cfield">
+        <label>消息大小 n（每个 Rank 的输入）<output id="abNOut">1.0 MB</output></label>
+        <input type="range" id="abN" min="0" max="100" value="55.55555555555556" step="any">
+      </div>
+      <div class="cfield">
+        <label>Rank 数 p <output id="abPOut">8</output></label>
+        <input type="range" id="abP" min="1" max="5" value="3">
+      </div>
+      <div style="font-size:12.5px;color:#94a3b8;margin:2px 0 4px">固定参数：α = 5 μs/步 · 带宽 B = 25 GB/s（β = 4×10⁻⁵ μs/Byte）· γ = 2×10⁻⁵ μs/Byte</div>
+
+      <div style="font-size:14px;font-weight:800;color:#7dd3fc;margin-top:12px">🌳 Tree：2L 步，完整消息逐层传（L = ⌈log₂p⌉）</div>
+      <div class="abbars"><div class="abseg a" id="abTA"></div><div class="abseg b" id="abTB"></div><div class="abseg g" id="abTG"></div></div>
+      <div class="abnums" id="abTNums"></div>
+
+      <div style="font-size:14px;font-weight:800;color:#7dd3fc;margin-top:14px">💍 Ring：2(p−1) 步，每步只传 n/p 分片</div>
+      <div class="abbars"><div class="abseg a" id="abRA"></div><div class="abseg b" id="abRB"></div><div class="abseg g" id="abRG"></div></div>
+      <div class="abnums" id="abRNums"></div>
+
+      <div class="ablegend">
+        <span><i style="background:#7c3aed"></i>α × 步数（固定时延）</span>
+        <span><i style="background:#2563eb"></i>β × 数据量（传输）</span>
+        <span><i style="background:#059669"></i>γ × 数据量（归约）</span>
+      </div>
+      <div class="abconcl" id="abConcl"></div>
+    </div>
+  </div>
+
+  <h3>2.5 小消息与大消息，各关注什么</h3>
+  <p>拖动几次天平后你应该已经发现规律：消息大小决定了"谁在买单"。把它固化成一张表：</p>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>场景</th><th>占大头的时间项</th><th>更需要关注什么</th></tr>
+    <tr><td>小消息</td><td>α × 步数</td><td>通信步数、启动时延、调度与同步开销</td></tr>
+    <tr><td>大消息</td><td>n·β（和 n·γ）</td><td>关键路径数据量、有效带宽、链路并发能力</td></tr>
+    <tr><td>归约计算较重</td><td>n·γ</td><td>关键路径上参与归约的数据量</td></tr>
+  </table>
+  </div>
+  <div class="keypoint"><span class="t">📌 本课最常用的一句话</span>
+    拿到一个场景先问：<b>当前主要在为"多走几步"付费（α），还是在为"多传/多算一些数据"付费（nβ、nγ）？</b>——α–β 模型不能直接宣布谁最快，但能告诉你每种算法的钱花在了哪里。
+  </div>
+</section>
+
+<!-- ============ 三、算法：Tree ============ -->
+<section class="card" id="tree">
+  <span class="sec-tag">算法一 · 最直观的起点</span>
+  <h2>🌳 Tree：先向上汇聚，再向下广播</h2>
+  <p>Tree 是理解集合通信算法最直观的起点：把 8 个 Rank 组织成一棵<b>分层归约树</b>，整个过程分两个阶段——<b>阶段一 Reduce</b>：数据沿树逐层向上归约，直到根拿到完整结果；<b>阶段二 Broadcast</b>：根再把完整结果逐层向下广播。点"下一步"亲自走一遍：</p>
+
+  <div class="stage" id="treeStage">
+    <h4>🌳 Tree AllReduce：8 Rank 平衡二叉归约树<span class="pill">分步动画 · 共 6 步</span><span class="phaseflag" id="treePhase">初始状态</span></h4>
+    <svg viewBox="0 0 900 500" id="treeSvg" style="max-width:900px">
+      <text x="24" y="30" fill="#7dd3fc" font-size="13" font-weight="700">▲ 阶段一 Reduce：底层结果逐层向上汇总成根结果 A</text>
+      <text x="876" y="30" fill="#94a3b8" font-size="12" text-anchor="end">树高 L = log₂8 = 3</text>
+      <text x="24" y="482" fill="#fbbf24" font-size="13" font-weight="700">▼ 阶段二 Broadcast：根结果 A 再沿相同树结构逐层向下分发</text>
+      <g id="treeEdges"></g>
+      <g id="treeNodes"></g>
+    </svg>
+    <div class="stage-note">
+      <span><i class="n1"></i>蓝色：当前层刚汇总出的局部结果</span>
+      <span><i class="n2"></i>金色：完整结果 A</span>
+      <span><i class="n4"></i>浅灰：这一层的结果尚未生成</span>
+    </div>
+    <div class="topo-note">这次不再只看箭头：底部是 8 个原始数据块 a₀…a₇，中间两层是局部归约结果，最上层是根结果 A。每按一次“下一步”，都能明确看到“哪一层在动、哪几个节点合成了什么”。</div>
+    <div class="ctrl">
+      <button class="btn btn-play" id="treePlay">▶ 自动播放</button>
+      <button class="btn btn-ghost" id="treeNext">⏭ 下一步</button>
+      <button class="btn btn-ghost" id="treeReset">↺ 重置</button>
+      <div class="stepper" id="treeDots"></div>
+    </div>
+    <div class="narr" id="treeNarr"></div>
+  </div>
+
+  <h3>3.1 数一数 Tree 的步数</h3>
+  <p>8 个 Rank 的平衡二叉树，树高 log₂8 = 3：<b>Reduce 走 3 层，Broadcast 再走 3 层，总共 6 步</b>。最妙的是规模增长方式——Rank 数从 8 翻倍到 16，树高只从 3 涨到 4：</p>
+  <div class="formula"><span class="fx">步数 = 2·⌈log₂p⌉</span><span class="note">p=8 → 6 步；p=16 → 8 步；p=1024 → 也只要 20 步</span></div>
+  <div class="keypoint"><span class="t">📌 为什么小消息喜欢 Tree</span>
+    小消息场景 α×步数占大头，而 Tree 的步数是对数级的——p 翻倍只多走 1 层。这就是"分层并行减少通信步数"的价值。
+  </div>
+
+  <h3>3.2 Tree 的四个特点</h3>
+  <ul>
+    <li><b>步数对数级：</b>通信层数随 Rank 数按 log₂ 增长，小消息场景优势明显；</li>
+    <li><b>同层可并行：</b>同一层互不依赖的通信可以同时进行（动画里每步的多条蓝/琥珀箭头就是并行的）；</li>
+    <li><b>上层更忙：</b>基础树模型中，越靠近根的节点承担越多转发和归约工作——<b>负载不均</b>；</li>
+    <li><b>大消息吃亏：</b>完整消息要逐层传输，关键路径传输量约 2L·n，消息越大这笔账越疼。</li>
+  </ul>
+  <div class="formula"><span class="fx">T<sub>Tree</sub> ≈ 2L·α + 2L·n·β + L·n·γ</span><span class="note">L = ⌈log₂p⌉：α 项付 2L 次；完整消息两个阶段逐层传（2L·n·β）；只有 Reduce 阶段归约（L·n·γ）</span></div>
+  <div class="metaphor"><span class="t">🤔 一句话记住</span>
+    <b>Tree 用分层并行减少通信步数，但要接受上层热点和"完整消息过多层"的代价。</b>那能不能既少传数据、又把负载摊平？Ring 的答案：把数据切碎，沿环流动。
+  </div>
+</section>
+
+<!-- ============ 三、算法：Ring ============ -->
+<section class="card" id="ring">
+  <span class="sec-tag">算法二 · 大消息的主力</span>
+  <h2>💍 Ring：把大数据切成小块，沿环流动</h2>
+  <p>Tree 的痛点是完整消息逐层传。Ring 换一个思路：<b>不设根节点</b>，而是给每个 Rank 指定一个上游和一个下游，让所有 Rank 组成<b>逻辑环</b>（Rank 0 → Rank 1 → Rank 2 → Rank 3 → Rank 0）。每个 Rank 从上游收、向下游发。注意：逻辑环是<b>算法层面的通信关系</b>，并不要求物理布线真是环形。</p>
+  <p>为了避免每步都传完整消息，Ring 把每个 Rank 的 n Byte 输入均分成 <b>p 个分片</b>。以 4 个 Rank 为例，目标是把每一列的 4 个分片归约成一个完整块（A = A₀+A₁+A₂+A₃），再让所有 Rank 集齐 [A, B, C, D]。看动画：</p>
+
+  <div class="stage" id="ringStage">
+    <h4>💍 Ring AllReduce：4 Rank × 4 分片<span class="pill">分步动画 · 共 6 步</span><span class="phaseflag" id="ringPhase">初始状态</span></h4>
+    <div class="algowrap">
+      <div>
+        <div class="agrid" id="ringGrid">
+          <div class="arow" style="margin-bottom:4px">
+            <span class="alab" style="visibility:hidden">占</span>
+            <div class="ablks">
+              <span class="hlab">分片A</span><span class="hlab">分片B</span><span class="hlab">分片C</span><span class="hlab">分片D</span>
+            </div>
+          </div>
+          <div class="arow"><span class="alab">R0</span><div class="ablks">
+            <div class="rblk" id="rg-0-0">A₀</div><div class="rblk" id="rg-0-1">B₀</div><div class="rblk" id="rg-0-2">C₀</div><div class="rblk" id="rg-0-3">D₀</div>
+          </div></div>
+          <div class="arow"><span class="alab">R1</span><div class="ablks">
+            <div class="rblk" id="rg-1-0">A₁</div><div class="rblk" id="rg-1-1">B₁</div><div class="rblk" id="rg-1-2">C₁</div><div class="rblk" id="rg-1-3">D₁</div>
+          </div></div>
+          <div class="arow"><span class="alab">R2</span><div class="ablks">
+            <div class="rblk" id="rg-2-0">A₂</div><div class="rblk" id="rg-2-1">B₂</div><div class="rblk" id="rg-2-2">C₂</div><div class="rblk" id="rg-2-3">D₂</div>
+          </div></div>
+          <div class="arow"><span class="alab">R3</span><div class="ablks">
+            <div class="rblk" id="rg-3-0">A₃</div><div class="rblk" id="rg-3-1">B₃</div><div class="rblk" id="rg-3-2">C₃</div><div class="rblk" id="rg-3-3">D₃</div>
+          </div></div>
+        </div>
+        <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:#94a3b8;margin-top:10px">
+          <span><i style="display:inline-block;width:11px;height:11px;border-radius:3px;background:rgba(56,189,248,.5);margin-right:5px;vertical-align:-1px"></i>部分和（越深越接近完整）</span>
+          <span><i style="display:inline-block;width:11px;height:11px;border-radius:3px;background:linear-gradient(135deg,#f59e0b,#fbbf24);margin-right:5px;vertical-align:-1px"></i>完整归约分片</span>
+          <span><i style="display:inline-block;width:11px;height:11px;border-radius:3px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);margin-right:5px;vertical-align:-1px"></i>已让渡的过期副本</span>
+        </div>
+        <div class="topo-note">记号：A₀₁ = A₀+A₁ 的部分和；金色 A = 已归约完整的分片。发送方发出后，本地副本变灰（最新副本已随数据流动）。</div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px;align-items:center;padding-top:26px">
+        <svg viewBox="0 0 220 240" width="200" id="ringTopo">
+          <line class="rlink" id="rl0" x1="125.8" y1="58.1" x2="164.2" y2="101.9" marker-end="url(#mArrS)"/>
+          <line class="rlink" id="rl1" x1="164.2" y1="138.1" x2="125.8" y2="181.9" marker-end="url(#mArrS)"/>
+          <line class="rlink" id="rl2" x1="94.2" y1="181.9" x2="55.8" y2="138.1" marker-end="url(#mArrS)"/>
+          <line class="rlink" id="rl3" x1="55.8" y1="101.9" x2="94.2" y2="58.1" marker-end="url(#mArrS)"/>
+          <circle class="rnode" id="rn0" cx="110" cy="40" r="24"/><text x="110" y="45" text-anchor="middle" fill="#e2e8f0" font-size="14" font-weight="800">R0</text>
+          <circle class="rnode" id="rn1" cx="180" cy="120" r="24"/><text x="180" y="125" text-anchor="middle" fill="#e2e8f0" font-size="14" font-weight="800">R1</text>
+          <circle class="rnode" id="rn2" cx="110" cy="200" r="24"/><text x="110" y="205" text-anchor="middle" fill="#e2e8f0" font-size="14" font-weight="800">R2</text>
+          <circle class="rnode" id="rn3" cx="40" cy="120" r="24"/><text x="40" y="125" text-anchor="middle" fill="#e2e8f0" font-size="14" font-weight="800">R3</text>
+        </svg>
+        <div class="topo-note">逻辑环：每步 4 路<b>同时</b>收发<br>每个 Rank 只与相邻两 Rank 通信</div>
+      </div>
+    </div>
+    <div class="ctrl">
+      <button class="btn btn-play" id="ringPlay">▶ 自动播放</button>
+      <button class="btn btn-ghost" id="ringNext">⏭ 下一步</button>
+      <button class="btn btn-ghost" id="ringReset">↺ 重置</button>
+      <div class="stepper" id="ringDots"></div>
+    </div>
+    <div class="narr" id="ringNarr"></div>
+  </div>
+
+  <h3>3.3 Ring 的账本：步数多，但每步便宜</h3>
+  <p>动画里 4 个 Rank 走了 6 步——ReduceScatter 和 AllGather 各绕环一圈，每圈 p−1 = 3 步：</p>
+  <div class="formula"><span class="fx">步数 = 2(p−1)　　每步传输量 = n/p</span><span class="note">关键路径总传输量 ≈ 2·(p−1)/p·n → p 较大时趋近 2n，与树高无关！</span></div>
+  <div class="formula"><span class="fx">T<sub>Ring</sub> = 2(p−1)·α + 2·(p−1)/p·n·β + (p−1)/p·n·γ</span><span class="note">α 项随 Rank 数线性增长（2p−2 次起步价）；但 β 项被分片稳稳压在 ≈2n</span></div>
+  <ul>
+    <li><b>通信关系简单：</b>每个 Rank 主要和相邻的两个 Rank 打交道，逻辑环容易构造；</li>
+    <li><b>负载天然均衡：</b>没有根节点，没有热点，每步所有 Rank 都在收发；</li>
+    <li><b>大消息友好：</b>分片连续流动，链路利用率高，关键路径传输量 ≈ 2n 不随 p 涨；</li>
+    <li><b>步数线性增长：</b>2(p−1) 步——Rank 越多，重复支付的 α 越多，小消息场景吃亏。</li>
+  </ul>
+  <div class="metaphor"><span class="t">🤔 一句话记住</span>
+    <b>Ring 用"更多步骤"换取"分片传输"和"接近 2n 的传输量"。</b>回头看 α–β 天平：消息越大，Ring 的 β 项优势越能覆盖 α 项劣势——这就是"Ring 适合大消息"的真正含义。
+  </div>
+  <p>Ring 的问题也摆在明面上：步数随 Rank 数线性增长。如果物理拓扑能提供<b>更多直连链路</b>，能不能把步数也省下来？这就是 Mesh。</p>
+</section>
+
+<!-- ============ 三、算法：Mesh ============ -->
+<section class="card" id="mesh">
+  <span class="sec-tag">算法三 · 拓扑红利</span>
+  <h2>🔗 Mesh：利用全连接链路并发通信</h2>
+  <p>Ring 每步只能用相邻链路，数据要一圈圈绕。但如果 Server 内部是 <b>FullMesh 互联</b>——任意两个 NPU 之间都有直连链路——就完全没必要让数据排队绕环：<b>Mesh 用多路链路同时与多个对端交换分片</b>。对比一下：Ring 每个 Rank 主要和 2 个邻居说话，Mesh 可以同时和所有对端说话。</p>
+
+  <div class="stage" id="meshStage">
+    <h4>🔗 Mesh AllReduce：4 Rank FullMesh<span class="pill">分步动画 · 只要 2 步</span><span class="phaseflag" id="meshPhase">初始状态</span></h4>
+    <div class="algowrap">
+      <div>
+        <div class="agrid" id="meshGrid">
+          <div class="arow" style="margin-bottom:4px">
+            <span class="alab" style="visibility:hidden">占</span>
+            <div class="ablks">
+              <span class="hlab">分片A</span><span class="hlab">分片B</span><span class="hlab">分片C</span><span class="hlab">分片D</span>
+            </div>
+          </div>
+          <div class="arow"><span class="alab">R0</span><div class="ablks">
+            <div class="rblk" id="mg-0-0">A₀</div><div class="rblk" id="mg-0-1">B₀</div><div class="rblk" id="mg-0-2">C₀</div><div class="rblk" id="mg-0-3">D₀</div>
+          </div></div>
+          <div class="arow"><span class="alab">R1</span><div class="ablks">
+            <div class="rblk" id="mg-1-0">A₁</div><div class="rblk" id="mg-1-1">B₁</div><div class="rblk" id="mg-1-2">C₁</div><div class="rblk" id="mg-1-3">D₁</div>
+          </div></div>
+          <div class="arow"><span class="alab">R2</span><div class="ablks">
+            <div class="rblk" id="mg-2-0">A₂</div><div class="rblk" id="mg-2-1">B₂</div><div class="rblk" id="mg-2-2">C₂</div><div class="rblk" id="mg-2-3">D₂</div>
+          </div></div>
+          <div class="arow"><span class="alab">R3</span><div class="ablks">
+            <div class="rblk" id="mg-3-0">A₃</div><div class="rblk" id="mg-3-1">B₃</div><div class="rblk" id="mg-3-2">C₃</div><div class="rblk" id="mg-3-3">D₃</div>
+          </div></div>
+        </div>
+        <div class="topo-note">每个 Rank 负责归约一个目标分片：R0→A、R1→B、R2→C、R3→D（金色 = 完整归约分片）</div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px;align-items:center;padding-top:10px">
+        <svg viewBox="0 0 300 300" width="230" id="meshTopo">
+          <line class="mlink" id="ml01" x1="75" y1="75" x2="225" y2="75"/>
+          <line class="mlink" id="ml02" x1="75" y1="75" x2="75" y2="225"/>
+          <line class="mlink" id="ml03" x1="75" y1="75" x2="225" y2="225"/>
+          <line class="mlink" id="ml12" x1="225" y1="75" x2="75" y2="225"/>
+          <line class="mlink" id="ml13" x1="225" y1="75" x2="225" y2="225"/>
+          <line class="mlink" id="ml23" x1="75" y1="225" x2="225" y2="225"/>
+          <circle class="rnode" id="mn0" cx="75" cy="75" r="26"/><text x="75" y="80" text-anchor="middle" fill="#e2e8f0" font-size="14" font-weight="800">R0</text>
+          <circle class="rnode" id="mn1" cx="225" cy="75" r="26"/><text x="225" y="80" text-anchor="middle" fill="#e2e8f0" font-size="14" font-weight="800">R1</text>
+          <circle class="rnode" id="mn2" cx="75" cy="225" r="26"/><text x="75" y="230" text-anchor="middle" fill="#e2e8f0" font-size="14" font-weight="800">R2</text>
+          <circle class="rnode" id="mn3" cx="225" cy="225" r="26"/><text x="225" y="230" text-anchor="middle" fill="#e2e8f0" font-size="14" font-weight="800">R3</text>
+        </svg>
+        <div class="topo-note">FullMesh：4 个 Rank 之间<br>共有 6 条直连链路</div>
+      </div>
+    </div>
+    <div class="ctrl">
+      <button class="btn btn-play" id="meshPlay">▶ 自动播放</button>
+      <button class="btn btn-ghost" id="meshNext">⏭ 下一步</button>
+      <button class="btn btn-ghost" id="meshReset">↺ 重置</button>
+      <div class="stepper" id="meshDots"></div>
+    </div>
+    <div class="narr" id="meshNarr"></div>
+  </div>
+
+  <h3>3.4 Mesh 的账本：阶段最少，但吃拓扑</h3>
+  <p>理想 FullMesh 模型中，ReduceScatter 和 AllGather <b>各只是一个并发阶段</b>——上面 4 个 Rank 只花 2 步就完成了 Ring 需要 6 步的事：</p>
+  <div class="formula"><span class="fx">T<sub>Mesh</sub> = 2α + (2/p)·n·β + (p−1)/p·n·γ</span><span class="note">仅在 FullMesh 且多路通信能真正并发的条件下成立；p 个 Rank 需要 p(p−1)/2 条链路</span></div>
+  <ul>
+    <li><b>阶段最少：</b>理想模型下只要 2 个并发阶段，小消息场景 α 项优势碾压；</li>
+    <li><b>链路利用充分：</b>多路直连同时收发，2n/p 的传输量被 p 路链路分摊；</li>
+    <li><b>依赖物理拓扑：</b>这是 Mesh 最大的软肋——必须有 FullMesh 连接和足够的并发资源；</li>
+    <li><b>规模受限：</b>Rank 数增大时，全连接的链路数按 p² 增长，大规模 FullMesh 代价极高。</li>
+  </ul>
+  <div class="warn"><span class="t">⚠️ 理想 FullMesh 假设</span>
+    如果多个逻辑通信最终仍争用同一条物理链路，就不能按上面的并发效果理解——Mesh 公式<b>不能脱离 FullMesh 条件使用</b>。
+  </div>
+  <div class="metaphor"><span class="t">🤔 一句话记住</span>
+    <b>Mesh 用"更多物理链路 + 并发能力"换"更少的通信阶段"。</b>Server 内可以用，跨 Server 大规模组网就撑不住了——那 Ring 步数多、Mesh 又扩不大，大规模场景怎么办？先看 RHD。
+  </div>
+</section>
+
+<!-- ============ 三、算法：RHD ============ -->
+<section class="card" id="rhd">
+  <span class="sec-tag">算法四 · 范围翻倍</span>
+  <h2>✂️ RHD：每一步都让通信范围扩大一倍</h2>
+  <p>目前的三种算法各有遗憾：Tree 完整消息逐层传；Ring 步数线性涨；Mesh 扩大规模太贵。<b>RHD（Recursive Halving-Doubling，递归折半-递归加倍）</b>走出第四条路：每一轮仍与<b>一个指定伙伴</b>交换，但每轮之后当前数据所覆盖/汇聚的 Rank <b>范围扩大一倍</b>，最终用对数级轮数覆盖整个通信域。</p>
+  <p>以 8 个 Rank 为例，伙伴距离每步减半（ReduceScatter 阶段）：</p>
+
+  <svg viewBox="0 0 1040 130" style="max-width:960px;margin:6px auto 2px" id="rhdDist">
+    <g font-size="10.5" fill="#64748b" text-anchor="middle">
+      <text x="50" y="13">0</text><text x="150" y="13">1</text><text x="250" y="13">2</text><text x="350" y="13">3</text><text x="450" y="13">4</text><text x="550" y="13">5</text><text x="650" y="13">6</text><text x="750" y="13">7</text>
+    </g>
+    <g fill="#475569">
+      <circle cx="50" cy="30" r="5"/><circle cx="150" cy="30" r="5"/><circle cx="250" cy="30" r="5"/><circle cx="350" cy="30" r="5"/><circle cx="450" cy="30" r="5"/><circle cx="550" cy="30" r="5"/><circle cx="650" cy="30" r="5"/><circle cx="750" cy="30" r="5"/>
+      <circle cx="50" cy="70" r="5"/><circle cx="150" cy="70" r="5"/><circle cx="250" cy="70" r="5"/><circle cx="350" cy="70" r="5"/><circle cx="450" cy="70" r="5"/><circle cx="550" cy="70" r="5"/><circle cx="650" cy="70" r="5"/><circle cx="750" cy="70" r="5"/>
+      <circle cx="50" cy="110" r="5"/><circle cx="150" cy="110" r="5"/><circle cx="250" cy="110" r="5"/><circle cx="350" cy="110" r="5"/><circle cx="450" cy="110" r="5"/><circle cx="550" cy="110" r="5"/><circle cx="650" cy="110" r="5"/><circle cx="750" cy="110" r="5"/>
+    </g>
+    <line x1="52" y1="30" x2="448" y2="30" stroke="#38bdf8" stroke-width="2.5" marker-start="url(#mArrS)" marker-end="url(#mArrS)"/>
+    <line x1="52" y1="70" x2="248" y2="70" stroke="#38bdf8" stroke-width="2.5" marker-start="url(#mArrS)" marker-end="url(#mArrS)"/>
+    <line x1="52" y1="110" x2="148" y2="110" stroke="#38bdf8" stroke-width="2.5" marker-start="url(#mArrS)" marker-end="url(#mArrS)"/>
+    <g font-size="12" fill="#94a3b8">
+      <text x="1012" y="34" text-anchor="end">↔ 距离 4：交换一半数据（n/2）</text>
+      <text x="1012" y="74" text-anchor="end">↔ 距离 2：交换四分之一（n/4）</text>
+      <text x="1012" y="114" text-anchor="end">↔ 距离 1：交换八分之一（n/8）</text>
+    </g>
+    <text x="24" y="34" fill="#64748b" font-size="11" text-anchor="end"></text>
+  </svg>
+  <div class="topo-note" style="color:#94a3b8">以 Rank 0 为例（其余 Rank 同理）：ReduceScatter 与距离 4、2、1 的伙伴依次交换；AllGather 沿相反方向把距离再放大回去</div>
+
+  <div class="stage" id="rhdStage">
+    <h4>✂️ RHD AllReduce：8 Rank 范围条<span class="pill">分步动画 · 共 6 步</span><span class="phaseflag" id="rhdPhase">初始状态</span></h4>
+    <div class="rngwrap">
+      <div>
+        <div class="rnghead">
+          <span>块0</span><span>块1</span><span>块2</span><span>块3</span><span>块4</span><span>块5</span><span>块6</span><span>块7</span>
+        </div>
+        <div class="rngrows" id="rhdRows"></div>
+      </div>
+      <div class="rhdinfo" id="rhdInfo"></div>
+    </div>
+    <div class="ctrl">
+      <button class="btn btn-play" id="rhdPlay">▶ 自动播放</button>
+      <button class="btn btn-ghost" id="rhdNext">⏭ 下一步</button>
+      <button class="btn btn-ghost" id="rhdReset">↺ 重置</button>
+      <div class="stepper" id="rhdDots"></div>
+    </div>
+    <div class="narr" id="rhdNarr"></div>
+  </div>
+
+  <h3>3.5 RHD 的账本：对数级步数 + 接近 2n 传输量</h3>
+  <p>8 个 Rank 只用了 3 步完成 ReduceScatter、再 3 步完成 AllGather——<b>当 p = 2ᵏ 时，两个阶段各只需 log₂p 步</b>，且每步交换量逐级减半（n/2 → n/4 → n/8）：</p>
+  <div class="formula"><span class="fx">T<sub>RHD</sub> = 2·log₂p·α + 2·(p−1)/p·n·β + (p−1)/p·n·γ</span><span class="note">p 为 2 的整数次幂时成立：α 项对数级（像 Tree），β 项 ≈2n（像 Ring）——两头的好处都占</span></div>
+  <div class="keypoint"><span class="t">📌 RHD 最重要的两个结论</span>
+    <b>① 2 次幂 Rank 规模下，通信步骤是对数级的；② 非 2 次幂规模下，需要额外的数据合并与恢复过程。</b>例如 5 个 Rank 时，要先把部分 Rank 的数据合并，凑成规整的 4，再执行 RHD，最后把结果恢复给暂时退出的 Rank——额外通信量和额外步骤都来了。
+  </div>
+  <div class="metaphor"><span class="t">🤔 一句话记住</span>
+    <b>RHD 在 2 次幂规模下非常规整；跨出 2 次幂边界就要额外开销。</b>真实集群可不会贴心地永远给你 2 次幂张卡——非 2 次幂规模还能保持对数级步数的，是本课最后一位主角 NHR。
+  </div>
+</section>
+
+<!-- ============ 三、算法：NHR ============ -->
+<section class="card" id="nhr">
+  <span class="sec-tag">算法五 · 非均衡的层次多树</span>
+  <h2>🌲 NHR：非 2 次幂规模下的对数级坚持</h2>
+  <p><b>NHR（Nonuniform Hierarchical Ring，非均衡的层次环）</b>面向多 Rank 集合通信。本课按 <b>AllReduce</b> 讲：NHR 把一次 AllReduce 拆成 <b>ReduceScatter + AllGather</b> 两段，每段各 ⌈log₂N⌉ 轮，合计 <b>2⌈log₂N⌉</b> 轮；非 2 次幂时每轮的分片数由实际公式决定，而不是简单地按 2 倍扩张。<b>下面的动画把两段都走一遍</b>：先在 ReduceScatter 里把各 Rank 负责的分片归约满，再在 AllGather 里把这些分片扩散给所有 Rank；动画可在 4~9 个 Rank 间切换，默认 9 个。</p>
+
+  <div class="stage" id="nhrStage">
+    <h4>🌲 NHR AllReduce：<span id="nhrRankTitle">9 Rank</span><span class="pill" id="nhrRounds">分步动画 · 共 8 步</span><span class="phaseflag" id="nhrPhase" aria-live="polite">初始状态</span></h4>
+    <div class="ctrl" id="nhrOptions">
+      <label>Rank 数
+        <select id="nhrRank">
+          <option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option selected>9</option>
+        </select>
+      </label>
+    </div>
+    <svg viewBox="0 0 560 500" id="nhrSvg" role="img" aria-labelledby="nhrDiagramTitle">
+      <title id="nhrDiagramTitle">NHR AllReduce：先 ReduceScatter 归约，再 AllGather 扩散</title>
+      <circle cx="280" cy="250" r="174" fill="none" stroke="rgba(148,163,184,.24)" stroke-dasharray="4 6"/>
+      <g id="nhrEdges"></g>
+      <g id="nhrNodes"></g>
+      <g id="nhrSliceLabels"></g>
+    </svg>
+    <div class="stage-note">
+      <span><i class="n5"></i>橙色箭头：ReduceScatter 发送方向</span>
+      <span><i class="n1"></i>蓝色箭头：AllGather 发送方向</span>
+      <span><i class="n2"></i>金色节点：归约满 / 集齐全部分片</span>
+      <span><i class="n4"></i><span id="nhrOwnedLegend">节点外侧：ReduceScatter 贡献数 c/N</span></span>
+    </div>
+    <div class="topo-note">动画按 AllReduce 两阶段播放：<b>ReduceScatter</b>（橙色箭头）从 Rr 发往 R(r−Δ)，接收时归约；<b>AllGather</b>（蓝色箭头）从 Rr 发往 R(r+Δ)，把分片扩散出去。箭头旁的 <b>S{…}</b> 是本轮发送的 <code>txSliceIdxs</code>；节点外侧在 ReduceScatter 阶段是本 Rank 负责分片的累计贡献数 c/N，在 AllGather 阶段是已拥有分片集合。</div>
+    <div class="ctrl">
+      <button class="btn btn-play" id="nhrPlay">▶ 自动播放</button>
+      <button class="btn btn-ghost" id="nhrPrev">⏮ 上一步</button>
+      <button class="btn btn-ghost" id="nhrNext">⏭ 下一步</button>
+      <button class="btn btn-ghost" id="nhrReset">↺ 重置</button>
+      <div class="stepper" id="nhrDots"></div>
+    </div>
+    <div class="narr" id="nhrNarr"></div>
+    <div class="nhr-transfer-list" id="nhrTransfers"></div>
+  </div>
+  <style>
+    #nhrOptions{justify-content:center;gap:18px;flex-wrap:wrap;color:#cbd5e1;font-size:13px}
+    #nhrOptions label{display:inline-flex;align-items:center;gap:6px}
+    #nhrRank{font:inherit;color:#e2e8f0;background:#1e293b;border:1px solid #64748b;border-radius:6px;padding:3px 8px}
+    #nhrSvg{width:100%;max-width:620px;overflow:visible}
+    #nhrStage .stage-note .n5{background:rgba(251,146,60,.18);border-color:#fb923c}
+    #nhrSvg .nhr-edge{fill:none;stroke:#38bdf8;stroke-width:1.8;opacity:.9}
+    #nhrSvg .nhr-edge.rs{stroke:#fb923c}
+    #nhrSvg .nhr-edge-label{font-size:10px;fill:#bae6fd;text-anchor:middle;paint-order:stroke;stroke:#0b1220;stroke-width:3px;stroke-linejoin:round}
+    #nhrSvg .nhr-edge-label.rs{fill:#fdba74}
+    #nhrSvg .nhr-node{fill:#172554;stroke:#38bdf8;stroke-width:2}
+    #nhrSvg .nhr-node.rs{fill:#431407;stroke:#fb923c}
+    #nhrSvg .nhr-node.complete{fill:#854d0e;stroke:#fbbf24}
+    #nhrSvg .nhr-rank{fill:#e2e8f0;font-size:13px;font-weight:800;text-anchor:middle}
+    #nhrSvg .nhr-owned{fill:#7dd3fc;font-size:10px;font-weight:700;text-anchor:middle;paint-order:stroke;stroke:#0b1220;stroke-width:3px;stroke-linejoin:round}
+    #nhrSvg .nhr-owned.rs{fill:#fdba74}
+    #nhrSvg .nhr-owned.complete{fill:#fde68a}
+    #nhrSvg .nhr-node.complete + .nhr-rank + .nhr-count{fill:#fde68a}
+    #nhrNext:disabled,#nhrPrev:disabled{opacity:.5;cursor:default}
+    .nhr-transfer-list{margin-top:12px;padding:10px 14px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.12);border-radius:9px;color:#cbd5e1;font-size:12px;line-height:1.8;display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:2px 12px}
+    .nhr-transfer-list b{color:#7dd3fc}
+  </style>
+  <h3>3.6 NHR 的三个核心思路</h3>
+  <ul>
+    <li><b>为不同数据分片组织多棵生成树：</b>N 个节点可以构建 N 棵生成树，不同分片沿不同通信关系传递——不让所有数据挤同一棵树，<b>分散通信角色</b>；ReduceScatter 沿这些树向上归约、AllGather 沿树向下扩散，每轮只沿当前 Δ 对应的有向边收发；</li>
+    <li><b>通信深度保持对数级：</b>AllReduce 两阶段各 ⌈log₂N⌉ 轮，合计 2⌈log₂N⌉ 轮。从 8 个 Rank 加到 9 个，每阶段只多 1 轮；</li>
+    <li><b>结合数据分片与物理距离：</b>重排数据分片让可连续发送的数据聚合，让大流量更多发生在<b>物理位置较近</b>的节点之间，改善链路利用、减少流量冲突。</li>
+  </ul>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>Rank 数 N</th><th>NHR AllReduce 步数 2⌈log₂N⌉</th><th>Ring AllReduce 步数 2(N−1)</th><th>是否 2 次幂</th></tr>
+    <tr><td>4</td><td>4</td><td>6</td><td>✅ RHD 规整</td></tr>
+    <tr><td>5</td><td>6</td><td>8</td><td>❌ RHD 需合并/恢复</td></tr>
+    <tr><td>8</td><td>6</td><td>14</td><td>✅ RHD 规整</td></tr>
+    <tr><td>9</td><td>8</td><td>16</td><td>❌ 非 2 次幂；每阶段只多 1 轮</td></tr>
+    <tr><td>16</td><td>8</td><td>30</td><td>✅ RHD 规整</td></tr>
+  </table>
+  </div>
+  <p>同为 AllReduce：NHR 的步数是 2⌈log₂N⌉，随 N 对数增长；Ring 的步数是 2(N−1)，随 N 线性增长。跨过 2 次幂边界时，NHR 每阶段只多 1 轮。</p>
+  <p><b>两阶段的收发规律</b>（分别对应源码 <code>GetReduceScatterStepInfoList()</code> 与 <code>GetAllGatherStepInfoList()</code>，AllGather 版模板里是 <code>GetStepInfo()</code>）：ReduceScatter 第 k 轮（k=0,1,…,nSteps−1）令 <code>Δ = 2^k</code>，发送目标为 <code>(rank−Δ) mod N</code>，接收来源为 <code>(rank+Δ) mod N</code>；发送分片从 <code>(rank−Δ) mod N</code> 开始、接收分片从自身 Rank 编号开始，都按 <code>2Δ</code> 递减取模，收到后立即归约。AllGather 的第 k 轮把 Δ 序列倒过来（<code>Δ = 2^(nSteps−1−k)</code>），发送目标改成 <code>(rank+Δ) mod N</code>、接收来源改成 <code>(rank−Δ+N) mod N</code>，发送分片从自身 Rank 编号开始、接收分片从 <code>(rank−Δ+N) mod N</code> 开始。</p>
+  <p>两阶段的 <code>nSlices</code> 都由 <code>(N−1+Δ)/(2Δ)</code>（向下取整）决定，因此非 2 次幂时通信是有向的，不能理解成对称交换。以 9 Rank 为例，ReduceScatter 各轮 <code>nSlices</code> 是 4、2、1、1，AllGather 是 1、1、2、4；两段各发 N−1=8 片，合计 2(N−1)/N·n，正好对应公式里的 2(p−1)/p·n。</p>
+  <div class="formula"><span class="fx">T<sub>NHR</sub> ≈ 2⌈log₂p⌉·α + 2·(p−1)/p·n·β + (p−1)/p·n·γ</span><span class="note">两阶段拆开看：ReduceScatter ≈ ⌈log₂p⌉·α + (p−1)/p·n·(β+γ)，AllGather ≈ ⌈log₂p⌉·α + (p−1)/p·n·β，相加即上式；p=9 时两段各 4 轮，动画共 8 步。真实 HCCL NHR 的分片、通信树和链路组织以具体实现为准</span></div>
+  <p>对非 2 次幂规模，各轮 <code>nSlices</code> 的节奏不再整齐（9 Rank 的 AllGather 是 1、1、2、4，而不是 1、2、4、8），最后一轮要把缺口补齐——这正是 NHR 名字里 <b>“Nonuniform（非均衡）”</b> 的含义；真实的非均衡关系还与生成树构造、数据片重排和物理拓扑有关。</p>
+  <div class="metaphor"><span class="t">🤔 一句话记住</span>
+    <b>NHR 的重点不是"又一种环"，而是用层次化、多树和非均衡分片，在非 2 次幂规模下仍保持对数级通信。</b>至此五种算法集齐——该把它们放上天平，聊聊怎么选了。
+  </div>
+</section>
+
+<!-- ============ 四、全景与选型 ============ -->
+<section class="card orange" id="select">
+  <span class="sec-tag">全景与选型 · 没有脱离场景的最快算法</span>
+  <h2>🧭 没有脱离场景的"最快算法"</h2>
+
+  <h3>4.1 HCCL 算法全景：先见森林</h3>
+  <p>本课详细拆解的五种算法覆盖了经典思路，但 HCCL 的算法家族远不止这些。先建立全景印象（<b>详细讲解</b>的是本课五种，其余建立概念即可）：Tree 是用于建立“分层归约”思想的经典教学基线；Mesh、Ring、RHD、NHR 等则对应 HCCL 中实际存在的算法类型，不同产品形态和 CANN 版本支持的算法范围不同。</p>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>算法</th><th>主要使用范围</th><th>核心定位</th><th>本课深度</th></tr>
+    <tr><td>Tree</td><td>经典集合通信基线</td><td>分层汇聚与分发，帮助理解对数级通信</td><td>📖 详细讲解</td></tr>
+    <tr><td>Mesh</td><td>Server 内</td><td>利用 FullMesh 多路直连链路并发通信</td><td>📖 详细讲解</td></tr>
+    <tr><td>Ring</td><td>Server 内、Server 间</td><td>用简单环形关系和数据分片持续利用链路</td><td>📖 详细讲解</td></tr>
+    <tr><td>RHD</td><td>Server 间</td><td>递归折半与加倍；2 次幂规模最规整</td><td>📖 详细讲解</td></tr>
+    <tr><td>NHR</td><td>Server 间</td><td>层次化多树；兼顾对数级步数与非 2 次幂规模</td><td>📖 详细讲解</td></tr>
+    <tr><td>NB</td><td>Server 间</td><td>Nonuniform Bruck；用非均匀数据块组织对数级通信</td><td>👀 建立概念</td></tr>
+    <tr><td>AHC</td><td>Server 间、超节点间</td><td>面向多层、对称或非对称分布；层间带宽收敛时更有收益</td><td>👀 建立概念</td></tr>
+    <tr><td>Pipeline</td><td>多机多卡</td><td>并发使用 Server 内与 Server 间链路，适合大数据量</td><td>👀 建立概念</td></tr>
+    <tr><td>Star</td><td>Server 内</td><td>利用星型或全连接拓扑，一步完成带 root 操作</td><td>👀 建立概念</td></tr>
+    <tr><td>Pairwise</td><td>AllToAll 系列</td><td>Rank 两两交换，避免一个 Rank 同时向多个目标发送</td><td>👀 建立概念</td></tr>
+    <tr><td>Double-Ring</td><td>Server 内</td><td>Ring 的双环变体，由通信库结合产品拓扑自动选择</td><td>🔎 补充认识</td></tr>
+    <tr><td>分组 Full Mesh</td><td>超节点内、超节点间</td><td>面向特定产品的 AllToAll 系列，分组控制并发</td><td>🔎 补充认识</td></tr>
+    <tr><td>NHR-HCF</td><td>超节点间</td><td>面向超节点间 Server 数不一致的场景，按最大公约数重组逻辑拓扑</td><td>🔎 补充认识</td></tr>
+  </table>
+  </div>
+
+  <h3>4.2 五种基础算法同台对比</h3>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>算法</th><th>最核心的思路</th><th>通信步骤</th><th>关键路径传输量</th><th>最需要注意的条件</th></tr>
+    <tr><td>Tree</td><td>分层 Reduce + Broadcast</td><td>2⌈log₂p⌉ 对数级</td><td>≈ 2⌈log₂p⌉·n（偏大）</td><td>基础模型上层节点负载集中</td></tr>
+    <tr><td>Ring</td><td>分片沿环流动</td><td>2(p−1) 线性级</td><td>≈ 2(p−1)/p·n → 2n</td><td>Rank 增多后步骤增多</td></tr>
+    <tr><td>Mesh</td><td>多路直连并发</td><td>理想 FullMesh 下仅 2 阶段</td><td>2n/p（被并发分摊）</td><td>必须有 FullMesh 和足够并发能力</td></tr>
+    <tr><td>RHD</td><td>递归折半 + 递归加倍</td><td>2 次幂下 2log₂p 对数级</td><td>≈ 2(p−1)/p·n → 2n</td><td>非 2 次幂有额外开销</td></tr>
+    <tr><td>NHR</td><td>层次化多树 + 非均衡分片</td><td>本课简化模型：2⌈log₂p⌉ 对数级</td><td>≈ 2(p−1)/p·n → 2n</td><td>需结合物理拓扑组织通信</td></tr>
+  </table>
+  </div>
+  <p>五种算法的"交易策略"可以浓缩成五句话：</p>
+  <ul>
+    <li><b>Tree：</b>分层传，用对数级步数降低启动次数；</li>
+    <li><b>Ring：</b>切片绕环传，用分片流水获得接近 2n 的传输量；</li>
+    <li><b>Mesh：</b>多链路一起传，利用 FullMesh 并发减少阶段；</li>
+    <li><b>RHD：</b>每一步范围翻倍，2 次幂规模下兼顾对数级步数与接近 2n 的传输量；</li>
+    <li><b>NHR：</b>用多树和层次化关系组织通信，对非 2 次幂规模仍能保持对数级层次深度。</li>
+  </ul>
+
+  <h3>4.3 算法选型：只记三步</h3>
+  <div class="chain">
+    <span class="ck">① 先看拓扑<br><small style="font-weight:600;color:#64748b">能不能用</small></span><span class="ca">→</span>
+    <span class="ck">② 再看性能矛盾<br><small style="font-weight:600;color:#64748b">为什么值得试</small></span><span class="ca">→</span>
+    <span class="ck">③ 最后实测<br><small style="font-weight:600;color:#64748b">到底谁更快</small></span>
+  </div>
+
+  <p><b>第一步：先看拓扑——这个算法能不能用。</b>拓扑先决定"能不能用"，把不能用的排除掉：</p>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>观察到的条件</th><th>值得优先评估</th><th>原因</th></tr>
+    <tr><td>Server 内 FullMesh，具备多路并发收发能力</td><td>Mesh</td><td>直连链路并发完成分片交换</td></tr>
+    <tr><td>可以映射出稳定的逻辑环</td><td>Ring</td><td>通信关系简单，适合连续分片传输</td></tr>
+    <tr><td>星型/胖树等 Server 间网络，Rank 数为 2 的整数次幂</td><td>RHD</td><td>递归折半加倍结构规整，步数对数级</td></tr>
+    <tr><td>星型/胖树等 Server 间网络，规模较大</td><td>NHR 等层次化算法</td><td>对数级步骤组织多节点并感知物理距离</td></tr>
+    <tr><td>只能构造较通用的分层关系</td><td>Tree 类基线</td><td>不依赖 FullMesh，但需关注上层热点</td></tr>
+  </table>
+  </div>
+
+  <p><b>第二步：再看主要性能矛盾——为什么值得试。</b>用 α–β 模型做数量级比较：</p>
+  <ul>
+    <li><b>小消息</b>（α 占主导）→ 比步数：Mesh（常数级）&lt; Tree / RHD / NHR（对数级）&lt; Ring（线性级）；</li>
+    <li><b>大消息</b>（nβ 占主导）→ 比关键路径传输量：Ring / RHD / NHR ≈ 2n 优于 Tree 的 2L·n；Mesh 靠并发分摊但前提是拓扑支持；</li>
+    <li><b>Rank 数很多</b>→ 关注步数增长曲线：Ring 按 p−1 涨，Tree/RHD/NHR 按 ⌈log₂p⌉ 涨——大规模不能照搬小规模的最优算法。</li>
+  </ul>
+
+  <p><b>第三步：最后实测——实际到底谁更快。</b>α–β 模型是简化模型，没有覆盖内存读写、数据切片、调度开销、协议开销、链路争用、网络拥塞、系统抖动、通信与计算重叠等因素。最终结论必须来自<b>目标硬件、目标 Rank 规模、接近真实数据量</b>的基准测试——比较平均耗时、尾时延、带宽和稳定性，再用端到端训练/推理任务验证整体收益。</p>
+
+  <h3>4.4 三个常见误区</h3>
+  <div class="warn"><span class="t">❌ 误区一：通信步数越少，算法一定越快</span>
+    步数只影响 α 项。大消息场景还要比较关键路径传输量、链路并发和拥塞——别忘了算法 A 和算法 B 的对比。
+  </div>
+  <div class="warn"><span class="t">❌ 误区二：Ring 适合大消息，所以大消息永远选 Ring</span>
+    Ring 对大消息的分片流水有优势，但 NHR、Mesh、Pipeline 可能在特定拓扑和规模下更合适；算法集合也会随版本演进。
+  </div>
+  <div class="warn"><span class="t">❌ 误区三：公式最小，实际一定最快</span>
+    公式使用简化假设。若拓扑不支持、有效带宽不同或调度成本较高，实测排序可能与模型排序不同。<b>先满足拓扑约束，再用模型解释主要矛盾，最后让真实数据决定。</b>
+  </div>
+
+  <h3>4.5 动手试试：算法选型计算器</h3>
+  <p>下面这个交互把五种算法的简化公式装进了浏览器（和本课 C++ 实践完全同款）。拖动参数、切换拓扑、点预设场景，观察候选算法和排序怎样变化：</p>
+  <div class="stage" id="calcStage">
+    <h4>🧮 AllReduce 算法选型计算器<span class="pill">交互 · 与 C++ 实践同款模型</span></h4>
+    <div class="calc">
+      <div class="cpanel">
+        <div class="cfield">
+          <label>物理拓扑</label>
+          <div class="cradio" id="calcTopo">
+            <label class="on" data-v="general"><input type="radio" name="topo" value="general" checked>🌐 通用网络</label>
+            <label data-v="mesh"><input type="radio" name="topo" value="mesh">🔗 FullMesh</label>
+          </div>
+        </div>
+        <div class="cfield">
+          <label>Rank 数 p<output id="calcPOut">8</output></label>
+          <input type="range" id="calcP" min="2" max="32" value="8">
+        </div>
+        <div class="cfield">
+          <label>消息大小 n<output id="calcNOut">1.0 MB</output></label>
+          <input type="range" id="calcN" min="0" max="100" value="55.55555555555556" step="any">
+        </div>
+        <div class="cfield">
+          <label>固定时延 α（μs/步）<output id="calcAOut">5.0</output></label>
+          <input type="range" id="calcA" min="1" max="50" value="5" step="0.5">
+        </div>
+        <div class="cfield">
+          <label>有效带宽 B（GB/s）<output id="calcBOut">25</output></label>
+          <input type="range" id="calcB" min="5" max="100" value="25">
+        </div>
+        <label class="ccheck"><input type="checkbox" id="calcRhd" checked>允许 RHD（需要 Server 间网络支持）</label>
+        <label class="ccheck"><input type="checkbox" id="calcNhr" checked>允许 NHR（需要 Server 间网络支持）</label>
+        <div class="presets">
+          <span class="ptitle">预设场景（对应 C++ 实践的四个 Scenario）：</span>
+          <button class="pbtn" data-p="a">A：FullMesh+小消息</button>
+          <button class="pbtn" data-p="b">B：16 Rank+1MB</button>
+          <button class="pbtn" data-p="c">C：15 Rank+256MB</button>
+          <button class="pbtn" data-p="d">D：4 Rank+64MB</button>
+        </div>
+      </div>
+      <div class="cres">
+        <div class="crow" id="cr-Tree"><span class="cname">🌳 Tree</span><div class="cbarwrap"><div class="cbar"></div></div><span class="cval"></span></div>
+        <div class="crow" id="cr-Ring"><span class="cname">💍 Ring</span><div class="cbarwrap"><div class="cbar"></div></div><span class="cval"></span></div>
+        <div class="crow" id="cr-Mesh"><span class="cname">🔗 Mesh</span><div class="cbarwrap"><div class="cbar"></div></div><span class="cval"></span></div>
+        <div class="crow" id="cr-RHD"><span class="cname">✂️ RHD</span><div class="cbarwrap"><div class="cbar"></div></div><span class="cval"></span></div>
+        <div class="crow" id="cr-NHR"><span class="cname">🌲 NHR</span><div class="cbarwrap"><div class="cbar"></div></div><span class="cval"></span></div>
+        <div class="cnote" id="calcNote"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 五、本课小结 ============ -->
+<section class="card green" id="summary">
+  <span class="sec-tag">本课小结 · 四层关系</span>
+  <h2>🧩 把第 3 课装进四个抽屉</h2>
+  <div class="chain">
+    <span class="ck">AllReduce 语义</span><span class="ca">→</span>
+    <span class="ck">原语 vs 算法</span><span class="ca">→</span>
+    <span class="ck">α–β–γ 尺子</span><span class="ca">→</span>
+    <span class="ck">五种算法</span><span class="ca">→</span>
+    <span class="ck">三步选型</span>
+  </div>
+
+  <h3>抽屉一：原语和算法不是一回事</h3>
+  <p>AllReduce → 规定<b>"做什么"</b>（输入、归约方式、输出）；Tree / Ring / Mesh / RHD / NHR → 决定<b>"怎样做"</b>（数据按什么路线、经过哪些步骤流动）。物理拓扑则决定算法<b>"能不能跑、跑得顺不顺"</b>。</p>
+
+  <h3>抽屉二：判断性能先看三件事</h3>
+  <p><b>通信步数 + 关键路径数据量 + 物理拓扑。</b>其中：小消息更容易受 α（步数×固定时延）影响；大消息更容易受 n·β（传输量×带宽成本）影响；Rank 数增加后，要关注算法步数怎样增长（线性 or 对数）。</p>
+
+  <h3>抽屉三：五种算法各有一个关键词</h3>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>算法</th><th>核心关键词</th><th>一句话画像</th></tr>
+    <tr><td>Tree</td><td>分层</td><td>先沿树向根归约，再从根广播；步数 log₂ 级</td></tr>
+    <tr><td>Ring</td><td>分片 + 环</td><td>消息切 p 片，两圈完成；传输量 ≈2n，步数线性</td></tr>
+    <tr><td>Mesh</td><td>FullMesh + 并发</td><td>多路直连并发交换；阶段最少，但吃拓扑</td></tr>
+    <tr><td>RHD</td><td>折半 + 加倍</td><td>每步范围翻倍；2 次幂规整，非 2 次幂要额外开销</td></tr>
+    <tr><td>NHR</td><td>层次化 + 多树 + 非均衡</td><td>非 2 次幂规模仍保持对数级步数</td></tr>
+  </table>
+  </div>
+
+  <h3>抽屉四：没有脱离场景的"最快算法"</h3>
+  <p>同一个 AllReduce 可以由不同算法实现，结果相同、快慢不同。算法选择必须结合<b>物理拓扑（能不能用）+ 性能模型（为什么值得试）+ 实测验证（到底谁更快）</b>。下一节做几道题检验一下，然后进入 C++ 实践。</p>
+</section>
+
+<!-- ============ 课后练习 ============ -->
+<section class="card" id="exercises">
+  <span class="sec-tag">课后练习 · 即学即测</span>
+  <h2>✍️ 四道小题，检验吸收程度</h2>
+
+  <div class="quiz" id="quiz1">
+    <div class="qtitle"><span class="qn">1</span>AllReduce 和 Tree / Ring / NHR 的关系，下面哪句是对的？</div>
+    <div class="opts">
+      <div class="opt">A. AllReduce 是算法，Tree / Ring / NHR 是原语</div>
+      <div class="opt" data-ok="1">B. AllReduce 规定"做什么"，Tree / Ring / NHR 决定"怎样做"</div>
+      <div class="opt">C. 它们是同一个概念在不同厂商的不同叫法</div>
+      <div class="opt">D. AllReduce 只能由 Ring 算法实现</div>
+    </div>
+    <div class="explain"><b>解析：</b>原语规定输入、处理和输出的语义（做什么）；算法是在不改变语义的前提下组织数据传递路线的方法（怎样做）。同一个 AllReduce 可以由多种算法正确实现——结果相同，快慢不同。</div>
+  </div>
+
+  <div class="quiz" id="quiz2">
+    <div class="qtitle"><span class="qn">2</span>训练时每步梯度同步的消息高达几百 MB。按 α–β 模型，此时性能主要受什么支配？</div>
+    <div class="opts">
+      <div class="opt">A. α × 通信步数（固定时延）</div>
+      <div class="opt" data-ok="1">B. n·β 传输耗时（以及 n·γ 归约耗时）</div>
+      <div class="opt">C. CPU 主频和内存频率</div>
+      <div class="opt">D. 磁盘读写速度</div>
+    </div>
+    <div class="explain"><b>解析：</b>消息越大，n·β 和 n·γ 的占比越大，α 项相对变小——大消息要重点关注关键路径数据量、有效带宽和链路并发。这正是 Ring / RHD / NHR 这类"传输量 ≈2n"算法在大消息场景有吸引力的原因。</div>
+  </div>
+
+  <div class="quiz" id="quiz3">
+    <div class="qtitle"><span class="qn">3</span>4 个 Rank 执行 Ring AllReduce，一共需要多少个通信步骤？</div>
+    <div class="opts">
+      <div class="opt">A. 4 步</div>
+      <div class="opt">B. 5 步</div>
+      <div class="opt" data-ok="1">C. 6 步</div>
+      <div class="opt">D. 8 步</div>
+    </div>
+    <div class="explain"><b>解析：</b>Ring AllReduce = ReduceScatter（p−1 步）+ AllGather（p−1 步）= 2(p−1) = 2×3 = 6 步。回顾动画：数据绕环两圈，每圈 3 步。</div>
+  </div>
+
+  <div class="quiz" id="quiz4">
+    <div class="qtitle"><span class="qn">4</span>集群有 15 张卡（非 2 次幂）、消息很大、Server 间网络互联。按本课的简化模型，谁最值得优先验证？</div>
+    <div class="opts">
+      <div class="opt">A. Tree——步数最少</div>
+      <div class="opt">B. RHD——对数级步数</div>
+      <div class="opt" data-ok="1">C. NHR——非 2 次幂规模仍保持对数级步数</div>
+      <div class="opt">D. Mesh——并发阶段最少</div>
+    </div>
+    <div class="explain"><b>解析：</b>15 不是 2 的整数次幂，RHD 需要额外的数据合并与恢复；大消息下 Tree 的完整消息逐层传吃亏；Mesh 需要 FullMesh 而 Server 间网络不满足。按本课简化模型，NHR 传输量接近 Ring（≈2n），<b>单阶段树深</b>按 ⌈log₂15⌉=4 层估算，完整 AllReduce 两阶段总深度按 8 个通信阶段估算——这正是它在非 2 次幂场景值得优先验证的原因。当然，最终仍要实测决定。</div>
+  </div>
+</section>
+
+<!-- ============ 六、动手实践 ============ -->
+<section class="card orange" id="lab">
+  <span class="sec-tag">动手实践 · 30 分钟</span>
+  <h2>💻 用 C++ 比较简化的 AllReduce 模型</h2>
+
+  <p>前两课的实践关注"为什么需要集合通信"和"原语的数据怎样变化"。本课实践再往下走一层：<b>把五种算法的简化耗时公式变成可运行的 C++ 程序</b>，观察拓扑、数据量和 Rank 数变化时，模型推荐的算法为什么跟着变。程序做三件事：① 按公式计算各算法理论耗时；② 按场景条件排除不可用算法；③ 比较剩余候选，输出理论最优。</p>
+  <div class="warn"><span class="t">⚠️ 教学程序，不是 HCCL 真实选型器</span>
+    实际集合通信性能还受硬件拓扑、链路能力、数据切片、并发执行、调度开销和网络状态等影响——最终结论永远要靠真实环境测试。
+  </div>
+
+  <h3>6.1 输入参数与换算</h3>
+  <div class="keypoint"><span class="t">📌 数据量单位说明</span>
+    为与 HCCL 官方文档和 hccl_test 的工程习惯保持一致，本课数据量统一使用 <b>KB / MB / GB</b> 表示；示例代码中的容量换算仍按 1024 进制计算（1 KB = 1024 Byte，1 MB = 1024 KB）。带宽 <b>GB/s</b> 则继续按公式中的十进制换算关系计算。
+  </div>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>参数</th><th>含义</th><th>本实践取值</th></tr>
+    <tr><td>p</td><td>通信域中的 Rank 数量</td><td>4 / 8 / 15 / 16</td></tr>
+    <tr><td>n</td><td>每个 Rank 的输入数据量（Byte）</td><td>4 KB ~ 256 MB</td></tr>
+    <tr><td>α</td><td>一步通信的固定时延（μs）</td><td>5.0</td></tr>
+    <tr><td>B</td><td>有效带宽（GB/s）→ β = 1/(B×1000) μs/Byte</td><td>25（β = 4×10⁻⁵）</td></tr>
+    <tr><td>γ</td><td>归约耗时（μs/Byte）= reduceNsPerByte/1000</td><td>0.02 ns → 2×10⁻⁵</td></tr>
+  </table>
+  </div>
+  <p>候选条件（仅用于教学）：Tree、Ring 始终参与；Mesh 仅在 FullMesh 场景参与；RHD 需允许且 p 为 2 次幂（否则显示 N/A——不是不能跑，是非 2 次幂公式本课不展开）；NHR 需允许。</p>
+
+  <h3>6.2 练习代码：补全 7 个 TODO</h3>
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i>allreduce_algorithm_model.cpp</div>
+    <pre><span class="kw">#include</span> <span class="st">&lt;cmath&gt;</span>
+<span class="kw">#include</span> <span class="st">&lt;iomanip&gt;</span>
+<span class="kw">#include</span> <span class="st">&lt;iostream&gt;</span>
+<span class="kw">#include</span> <span class="st">&lt;limits&gt;</span>
+<span class="kw">#include</span> <span class="st">&lt;string&gt;</span>
+<span class="kw">#include</span> <span class="st">&lt;vector&gt;</span>
+
+<span class="kw">enum class</span> <span class="ty">Topology</span> {
+    General,
+    FullMesh
+};
+
+<span class="kw">struct</span> <span class="ty">Scenario</span> {
+    <span class="ty">std::string</span> name;
+
+    <span class="kw">int</span> ranks;
+    <span class="kw">double</span> bytes;
+
+    <span class="kw">double</span> alphaUs;
+    <span class="kw">double</span> bandwidthGBps;
+    <span class="kw">double</span> reduceNsPerByte;
+
+    <span class="ty">Topology</span> topology;
+
+    <span class="kw">bool</span> rhdAvailable;
+    <span class="kw">bool</span> nhrAvailable;
+};
+
+<span class="kw">struct</span> <span class="ty">Estimate</span> {
+    <span class="ty">std::string</span> algorithm;
+    <span class="kw">double</span> timeUs;
+    <span class="kw">bool</span> compatible;
+};
+
+<span class="kw">bool</span> <span class="fn">isPowerOfTwo</span>(<span class="kw">int</span> value)
+{
+    <span class="kw">return</span> value &gt; <span class="num">0</span> &amp;&amp; (value &amp; (value - <span class="num">1</span>)) == <span class="num">0</span>;
+}
+
+<span class="kw">double</span> <span class="fn">ceilLog2</span>(<span class="kw">int</span> value)
+{
+    <span class="kw">return</span> std::ceil(std::log2(<span class="kw">static_cast</span>&lt;<span class="kw">double</span>&gt;(value)));
+}
+
+<span class="kw">double</span> <span class="fn">betaUsPerByte</span>(<span class="kw">double</span> bandwidthGBps)
+{
+    <span class="cm">// <span class="todo-mark">TODO 1</span>：将 GB/s 转换为 μs/Byte（1 GB/s = 1000 Byte/μs）</span>
+    <span class="kw">return</span> <span class="num">0.0</span>;
+}
+
+<span class="kw">double</span> <span class="fn">gammaUsPerByte</span>(<span class="kw">double</span> reduceNsPerByte)
+{
+    <span class="cm">// 1 μs = 1000 ns</span>
+    <span class="kw">return</span> reduceNsPerByte / <span class="num">1000.0</span>;
+}
+
+<span class="kw">double</span> <span class="fn">estimateTree</span>(<span class="kw">const</span> <span class="ty">Scenario</span>&amp; s)
+{
+    <span class="kw">const</span> <span class="kw">double</span> levels = <span class="fn">ceilLog2</span>(s.ranks);
+    <span class="kw">const</span> <span class="kw">double</span> beta = <span class="fn">betaUsPerByte</span>(s.bandwidthGBps);
+    <span class="kw">const</span> <span class="kw">double</span> gamma = <span class="fn">gammaUsPerByte</span>(s.reduceNsPerByte);
+
+    <span class="cm">// <span class="todo-mark">TODO 2</span>：Tree = 2Lα + 2L·n·β + L·n·γ</span>
+    <span class="kw">return</span> <span class="num">0.0</span>;
+}
+
+<span class="kw">double</span> <span class="fn">estimateRing</span>(<span class="kw">const</span> <span class="ty">Scenario</span>&amp; s)
+{
+    <span class="kw">const</span> <span class="kw">double</span> p = <span class="kw">static_cast</span>&lt;<span class="kw">double</span>&gt;(s.ranks);
+    <span class="kw">const</span> <span class="kw">double</span> beta = <span class="fn">betaUsPerByte</span>(s.bandwidthGBps);
+    <span class="kw">const</span> <span class="kw">double</span> gamma = <span class="fn">gammaUsPerByte</span>(s.reduceNsPerByte);
+
+    <span class="cm">// <span class="todo-mark">TODO 3</span>：Ring = 2(p−1)α + 2(p−1)/p·n·β + (p−1)/p·n·γ</span>
+    <span class="kw">return</span> <span class="num">0.0</span>;
+}
+
+<span class="kw">double</span> <span class="fn">estimateMesh</span>(<span class="kw">const</span> <span class="ty">Scenario</span>&amp; s)
+{
+    <span class="kw">const</span> <span class="kw">double</span> p = <span class="kw">static_cast</span>&lt;<span class="kw">double</span>&gt;(s.ranks);
+    <span class="kw">const</span> <span class="kw">double</span> beta = <span class="fn">betaUsPerByte</span>(s.bandwidthGBps);
+    <span class="kw">const</span> <span class="kw">double</span> gamma = <span class="fn">gammaUsPerByte</span>(s.reduceNsPerByte);
+
+    <span class="cm">// <span class="todo-mark">TODO 4</span>：Mesh = 2α + 2n·β/p + (p−1)/p·n·γ（FullMesh 并发条件）</span>
+    <span class="kw">return</span> <span class="num">0.0</span>;
+}
+
+<span class="kw">double</span> <span class="fn">estimateRhd</span>(<span class="kw">const</span> <span class="ty">Scenario</span>&amp; s)
+{
+    <span class="kw">const</span> <span class="kw">double</span> p = <span class="kw">static_cast</span>&lt;<span class="kw">double</span>&gt;(s.ranks);
+    <span class="kw">const</span> <span class="kw">double</span> levels = <span class="fn">ceilLog2</span>(s.ranks);
+    <span class="kw">const</span> <span class="kw">double</span> beta = <span class="fn">betaUsPerByte</span>(s.bandwidthGBps);
+    <span class="kw">const</span> <span class="kw">double</span> gamma = <span class="fn">gammaUsPerByte</span>(s.reduceNsPerByte);
+
+    <span class="cm">// <span class="todo-mark">TODO 5</span>：仅在 ranks 为 2 的整数次幂时参与比较</span>
+    <span class="cm">// RHD = 2·log₂(p)·α + 2(p−1)/p·n·β + (p−1)/p·n·γ</span>
+    <span class="kw">return</span> <span class="num">0.0</span>;
+}
+
+<span class="kw">double</span> <span class="fn">estimateNhr</span>(<span class="kw">const</span> <span class="ty">Scenario</span>&amp; s)
+{
+    <span class="kw">const</span> <span class="kw">double</span> p = <span class="kw">static_cast</span>&lt;<span class="kw">double</span>&gt;(s.ranks);
+    <span class="kw">const</span> <span class="kw">double</span> levels = <span class="fn">ceilLog2</span>(s.ranks);
+    <span class="kw">const</span> <span class="kw">double</span> beta = <span class="fn">betaUsPerByte</span>(s.bandwidthGBps);
+    <span class="kw">const</span> <span class="kw">double</span> gamma = <span class="fn">gammaUsPerByte</span>(s.reduceNsPerByte);
+
+    <span class="cm">// <span class="todo-mark">TODO 6</span>：本课简化估算 NHR ≈ 2⌈log₂(p)⌉·α + 2(p−1)/p·n·β + (p−1)/p·n·γ</span>
+    <span class="kw">return</span> <span class="num">0.0</span>;
+}
+
+<span class="ty">std::vector</span>&lt;<span class="ty">Estimate</span>&gt; <span class="fn">estimateAll</span>(<span class="kw">const</span> <span class="ty">Scenario</span>&amp; s)
+{
+    <span class="kw">const</span> <span class="kw">bool</span> meshCompatible =
+        s.topology == <span class="ty">Topology</span>::FullMesh;
+
+    <span class="kw">const</span> <span class="kw">bool</span> rhdCompatible =
+        s.rhdAvailable &amp;&amp; <span class="fn">isPowerOfTwo</span>(s.ranks);
+
+    <span class="kw">return</span> {
+        {<span class="st">"Tree"</span>, <span class="fn">estimateTree</span>(s), <span class="kw">true</span>},
+        {<span class="st">"Ring"</span>, <span class="fn">estimateRing</span>(s), <span class="kw">true</span>},
+        {<span class="st">"Mesh"</span>, <span class="fn">estimateMesh</span>(s), meshCompatible},
+        {<span class="st">"RHD"</span>, <span class="fn">estimateRhd</span>(s), rhdCompatible},
+        {<span class="st">"NHR"</span>, <span class="fn">estimateNhr</span>(s), s.nhrAvailable}
+    };
+}
+
+<span class="ty">Estimate</span> <span class="fn">chooseBest</span>(<span class="kw">const</span> <span class="ty">std::vector</span>&lt;<span class="ty">Estimate</span>&gt;&amp; estimates)
+{
+    <span class="ty">Estimate</span> best{
+        <span class="st">"None"</span>,
+        std::numeric_limits&lt;<span class="kw">double</span>&gt;::infinity(),
+        <span class="kw">false</span>
+    };
+
+    <span class="cm">// <span class="todo-mark">TODO 7</span>：只比较 compatible == true 的算法，找出 timeUs 最小的一项</span>
+
+    <span class="kw">return</span> best;
+}
+
+<span class="kw">void</span> <span class="fn">printScenario</span>(<span class="kw">const</span> <span class="ty">Scenario</span>&amp; s)
+{
+    <span class="kw">const</span> <span class="ty">std::vector</span>&lt;<span class="ty">Estimate</span>&gt; estimates = <span class="fn">estimateAll</span>(s);
+    <span class="kw">const</span> <span class="ty">Estimate</span> best = <span class="fn">chooseBest</span>(estimates);
+
+    std::cout &lt;&lt; s.name &lt;&lt; <span class="st">'\n'</span>;
+    std::cout &lt;&lt; <span class="st">"ranks="</span> &lt;&lt; s.ranks
+              &lt;&lt; <span class="st">", bytes="</span> &lt;&lt; std::fixed
+              &lt;&lt; std::setprecision(<span class="num">0</span>) &lt;&lt; s.bytes &lt;&lt; <span class="st">'\n'</span>;
+
+    <span class="kw">for</span> (<span class="kw">const</span> <span class="ty">Estimate</span>&amp; estimate : estimates) {
+        std::cout &lt;&lt; <span class="st">"  "</span> &lt;&lt; std::left &lt;&lt; std::setw(<span class="num">5</span>)
+                  &lt;&lt; estimate.algorithm &lt;&lt; <span class="st">" : "</span>;
+
+        <span class="kw">if</span> (!estimate.compatible) {
+            std::cout &lt;&lt; <span class="st">"N/A\n"</span>;
+        } <span class="kw">else</span> {
+            std::cout &lt;&lt; std::right &lt;&lt; std::fixed
+                      &lt;&lt; std::setprecision(<span class="num">2</span>)
+                      &lt;&lt; estimate.timeUs &lt;&lt; <span class="st">" us\n"</span>;
+        }
+    }
+
+    std::cout &lt;&lt; <span class="st">"  predicted best: "</span> &lt;&lt; best.algorithm
+              &lt;&lt; <span class="st">"\n\n"</span>;
+}
+
+<span class="kw">int</span> <span class="fn">main</span>()
+{
+    <span class="kw">const</span> <span class="ty">std::vector</span>&lt;<span class="ty">Scenario</span>&gt; scenarios = {
+        {  <span class="cm">// A：FullMesh + 小消息 → 预测 Mesh</span>
+            <span class="st">"A. FullMesh, small message"</span>,
+            <span class="num">8</span>, <span class="num">4.0</span> * <span class="num">1024.0</span>,
+            <span class="num">5.0</span>, <span class="num">25.0</span>, <span class="num">0.02</span>,
+            <span class="ty">Topology</span>::FullMesh, <span class="kw">false</span>, <span class="kw">false</span>
+        },
+        {  <span class="cm">// B：通用网络 16 Rank（2⁴）→ 预测 RHD</span>
+            <span class="st">"B. General network, 16 ranks"</span>,
+            <span class="num">16</span>, <span class="num">1.0</span> * <span class="num">1024.0</span> * <span class="num">1024.0</span>,
+            <span class="num">5.0</span>, <span class="num">25.0</span>, <span class="num">0.02</span>,
+            <span class="ty">Topology</span>::General, <span class="kw">true</span>, <span class="kw">false</span>
+        },
+        {  <span class="cm">// C：通用网络 15 Rank（非 2 次幂）大消息 → 预测 NHR</span>
+            <span class="st">"C. General network, 15 ranks"</span>,
+            <span class="num">15</span>, <span class="num">256.0</span> * <span class="num">1024.0</span> * <span class="num">1024.0</span>,
+            <span class="num">5.0</span>, <span class="num">25.0</span>, <span class="num">0.02</span>,
+            <span class="ty">Topology</span>::General, <span class="kw">true</span>, <span class="kw">true</span>
+        },
+        {  <span class="cm">// D：通用网络 4 Rank 大消息 → 预测 Ring</span>
+            <span class="st">"D. General network, large message"</span>,
+            <span class="num">4</span>, <span class="num">64.0</span> * <span class="num">1024.0</span> * <span class="num">1024.0</span>,
+            <span class="num">5.0</span>, <span class="num">25.0</span>, <span class="num">0.02</span>,
+            <span class="ty">Topology</span>::General, <span class="kw">false</span>, <span class="kw">false</span>
+        }
+    };
+
+    <span class="kw">for</span> (<span class="kw">const</span> <span class="ty">Scenario</span>&amp; scenario : scenarios) {
+        <span class="fn">printScenario</span>(scenario);
+    }
+
+    <span class="kw">return</span> <span class="num">0</span>;
+}</pre>
+  </div>
+
+  <h3>6.3 编译并运行</h3>
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i>bash</div>
+    <pre>g++ -std=c++11 -O2 -Wall -Wextra -pedantic allreduce_algorithm_model.cpp -o allreduce_algorithm_model
+./allreduce_algorithm_model</pre>
+  </div>
+  <p>TODO 全部补全后，将得到（与浏览器版选型计算器对照）：</p>
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i>expected output</div>
+    <pre>A. FullMesh, small message
+ranks=8, bytes=4096
+  Tree  : 31.23 us
+  Ring  : 70.36 us
+  Mesh  : 10.11 us
+  RHD   : N/A
+  NHR   : N/A
+  predicted best: Mesh
+
+B. General network, 16 ranks
+ranks=16, bytes=1048576
+  Tree  : 459.43 us
+  Ring  : 248.30 us
+  Mesh  : N/A
+  RHD   : 138.30 us
+  NHR   : N/A
+  predicted best: RHD
+
+C. General network, 15 ranks
+ranks=15, bytes=268435456
+  Tree  : 107414.18 us
+  Ring  : 25193.98 us
+  Mesh  : N/A
+  RHD   : N/A
+  NHR   : 25093.98 us
+  predicted best: NHR
+
+D. General network, large message
+ranks=4, bytes=67108864
+  Tree  : 13441.77 us
+  Ring  : 5063.16 us
+  Mesh  : N/A
+  RHD   : N/A
+  NHR   : N/A
+  predicted best: Ring</pre>
+  </div>
+
+  <h3>6.4 从结果看懂算法为什么变</h3>
+  <div class="vsbox">
+    <div class="vcard">
+      <h4>A：FullMesh + 4KB 小消息 → Mesh</h4>
+      <p>小消息 α 项主导：Ring 要 2(8−1)=14 步，理想 Mesh 只要 2 个并发阶段——起步价少付 12 次。加上 FullMesh 拓扑才允许 Mesh 参选。</p>
+    </div>
+    <div class="vcard">
+      <h4>B：16 Rank（2⁴）→ RHD</h4>
+      <p>p=16 规整：Ring 启动项 2×15×α=30α，RHD 只要 2×log₂16×α=8α；两者传输量同级——步数少的 RHD 胜出。</p>
+    </div>
+    <div class="vcard">
+      <h4>C：15 Rank 大消息 → NHR</h4>
+      <p>15 非 2 次幂：RHD 显示 N/A（非 2 次幂要额外合并/恢复，本课公式不展开）；按本课简化模型，NHR 单阶段树深用 ⌈log₂15⌉=4 层估算，完整 AllReduce 两阶段总深度按 8 个通信阶段估算，传输量与 Ring 同级。</p>
+    </div>
+    <div class="vcard">
+      <h4>D：4 Rank + 64MB → Ring</h4>
+      <p>大消息 nβ 主导：Tree 完整消息过 2L 层（传输项 2L·n），Ring 分片后关键路径只有 2(p−1)/p·n≈1.5n——传输优势碾压步数劣势。</p>
+    </div>
+  </div>
+
+  <h3>6.5 改改参数再跑一次</h3>
+  <ol>
+    <li><b>大消息改小：</b>把场景 D 的 64MB 改成 1KB——Tree 和 Ring 谁快了？为什么 α 项的影响突然明显？</li>
+    <li><b>Rank 数拉大：</b>把场景 D 的 4 改成 64——观察 Ring 的 2(p−1)α 启动项怎样膨胀；</li>
+    <li><b>踩 2 次幂边界：</b>把场景 B 的 16 改成 15——RHD 为什么变 N/A？"不能运行"还是"简化公式不能直接算"？</li>
+    <li><b>降低带宽：</b>把 25.0 改成 10.0——β 变大，为什么消息越大影响越明显？</li>
+    <li><b>提高时延：</b>把 α 从 5 改成 20——为什么步数少的算法（Tree/RHD/NHR）优势进一步放大？</li>
+  </ol>
+
+  <details class="think">
+    <summary>🔑 点击查看 7 个 TODO 参考答案</summary>
+    <div class="codebox">
+      <div class="bar"><i></i><i></i><i></i>TODO 1：计算 β（GB/s → μs/Byte）</div>
+      <pre><span class="kw">return</span> <span class="num">1.0</span> / (bandwidthGBps * <span class="num">1000.0</span>);</pre>
+    </div>
+    <div class="codebox">
+      <div class="bar"><i></i><i></i><i></i>TODO 2：Tree</div>
+      <pre><span class="kw">return</span> <span class="num">2.0</span> * levels * s.alphaUs +
+       <span class="num">2.0</span> * levels * s.bytes * beta +
+       levels * s.bytes * gamma;</pre>
+    </div>
+    <div class="codebox">
+      <div class="bar"><i></i><i></i><i></i>TODO 3：Ring</div>
+      <pre><span class="kw">return</span> <span class="num">2.0</span> * (p - <span class="num">1.0</span>) * s.alphaUs +
+       <span class="num">2.0</span> * (p - <span class="num">1.0</span>) / p * s.bytes * beta +
+       (p - <span class="num">1.0</span>) / p * s.bytes * gamma;</pre>
+    </div>
+    <div class="codebox">
+      <div class="bar"><i></i><i></i><i></i>TODO 4：Mesh</div>
+      <pre><span class="kw">return</span> <span class="num">2.0</span> * s.alphaUs +
+       <span class="num">2.0</span> / p * s.bytes * beta +
+       (p - <span class="num">1.0</span>) / p * s.bytes * gamma;</pre>
+    </div>
+    <div class="codebox">
+      <div class="bar"><i></i><i></i><i></i>TODO 5：RHD（仅 2 次幂参与比较）</div>
+      <pre><span class="kw">return</span> <span class="num">2.0</span> * levels * s.alphaUs +
+       <span class="num">2.0</span> * (p - <span class="num">1.0</span>) / p * s.bytes * beta +
+       (p - <span class="num">1.0</span>) / p * s.bytes * gamma;</pre>
+    </div>
+    <div class="codebox">
+      <div class="bar"><i></i><i></i><i></i>TODO 6：NHR（本课教学近似：用 ⌈log₂p⌉ 估算非 2 次幂层次深度）</div>
+      <pre><span class="kw">return</span> <span class="num">2.0</span> * levels * s.alphaUs +
+       <span class="num">2.0</span> * (p - <span class="num">1.0</span>) / p * s.bytes * beta +
+       (p - <span class="num">1.0</span>) / p * s.bytes * gamma;</pre>
+    </div>
+    <div class="codebox">
+      <div class="bar"><i></i><i></i><i></i>TODO 7：选可用算法中的最小值</div>
+      <pre><span class="kw">for</span> (<span class="kw">const</span> <span class="ty">Estimate</span>&amp; estimate : estimates) {
+    <span class="kw">if</span> (estimate.compatible &amp;&amp;
+        estimate.timeUs &lt; best.timeUs) {
+        best = estimate;
+    }
+}</pre>
+    </div>
+  </details>
+</section>
+
+<!-- ============ 术语表 ============ -->
+<section class="card" id="glossary">
+  <span class="sec-tag">随身手册</span>
+  <h2>📔 本课术语速查表</h2>
+  <div class="glossary">
+    <div class="gitem"><b>集合通信算法</b><span class="en">Collective Communication Algorithm</span><p>通信原语的一种具体实现方法：在不改变语义的前提下，规定数据按什么通信关系、经过哪些步骤传输和处理。</p></div>
+    <div class="gitem"><b>物理拓扑</b><span class="en">Physical Topology</span><p>设备之间实际的连接方式（全连接、环形、星型、胖树等）。算法组织逻辑通信关系，最终必须跑在物理链路上。</p></div>
+    <div class="gitem"><b>α–β 模型</b><span class="en">Alpha-Beta Model</span><p>把一步通信耗时拆成固定时延 α、每 Byte 传输耗时 β（归约类再加 γ）的简化性能模型，用来比较不同算法的主要开销。</p></div>
+    <div class="gitem"><b>关键路径</b><span class="en">Critical Path</span><p>决定整个通信何时结束的那条路径。串行步骤耗时相加，并行通信取最长一路——而不是把所有 Rank 的通信量加总。</p></div>
+    <div class="gitem"><b>逻辑环</b><span class="en">Logical Ring</span><p>Ring 算法为每个 Rank 指定的上游/下游关系。是算法层面的通信关系，不要求物理布线为环形。</p></div>
+    <div class="gitem"><b>FullMesh 全互联</b><span class="en">Full Mesh</span><p>任意两个设备之间都有直连链路的拓扑。p 个节点需要 p(p−1)/2 条链路，是 Mesh 算法并发优势的前提。</p></div>
+    <div class="gitem"><b>RHD</b><span class="en">Recursive Halving-Doubling</span><p>递归折半-递归加倍：ReduceScatter 阶段与距离逐级减半的伙伴交换减半的数据，AllGather 反向加倍。p=2ᵏ 时两阶段各 log₂p 步。</p></div>
+    <div class="gitem"><b>NHR</b><span class="en">Nonuniform Hierarchical Ring</span><p>非均衡的层次环：用层次化多棵生成树和非均衡数据分片组织通信，使 AllReduce 两阶段各保持 ⌈log₂N⌉ 轮、非 2 次幂规模仍是对数级。</p></div>
+    <div class="gitem"><b>生成树</b><span class="en">Spanning Tree</span><p>连通所有节点且无环的树形结构。NHR 为不同数据分片组织多棵生成树，分散通信角色。</p></div>
+    <div class="gitem"><b>2 的整数次幂</b><span class="en">Power of Two</span><p>形如 2ᵏ 的 Rank 数。RHD 在此规模下结构最规整；非 2 次幂需要额外的数据合并与恢复过程。</p></div>
+    <div class="gitem"><b>对数级增长</b><span class="en">Logarithmic Growth</span><p>规模翻倍、步数只加一的增长方式（log₂p）。Tree/RHD/NHR 的步数是对数级，Ring 是线性级 2(p−1)。</p></div>
+    <div class="gitem"><b>基准测试</b><span class="en">Benchmark</span><p>在目标硬件、目标规模、真实数据量下测量平均耗时、尾时延、带宽与稳定性的验证方法——算法选型的最终裁判。</p></div>
+  </div>
+</section>
+
+<!-- ============ 下节预告 ============ -->
+<section class="next">
+  <h2>🔜 下一课预告：第 4 课 · HCCL 全景架构——一张图看懂五层结构</h2>
+  <p>三节课走完了"为什么需要集合通信 → 十大原语 → 经典算法"。你已经知道 AllReduce 可以由 Tree/Ring/Mesh/RHD/NHR 实现——但真实调用一次 <b style="color:#fde047">HcclAllReduce</b> 时，请求是怎样一层层穿过通信库、最终落到 NPU 和互联链路上的？下一课拆开 HCCL 的五层架构，建立整体心智模型。</p>
+  <div class="chips">
+    <span>五层架构</span><span>Public API</span><span>Framework</span><span>Algorithm</span><span>Platform</span><span>Device</span><span>调用链路</span>
+  </div>
+</section>
+
+<footer>大话集合通信系列 · 第 3 课：经典算法——从 Ring 到 NHR AllReduce ｜ 建议配合第 1、2 课复习食用 ｜ 下一课：HCCL 全景架构</footer>
+
+</main>
+<script>
+(function(){
+'use strict';
+function $(s,c){return (c||document).querySelector(s)}
+function $$(s,c){return Array.prototype.slice.call((c||document).querySelectorAll(s))}
+var SUBS=['₀','₁','₂','₃','₄','₅','₆','₇'];
+function fmtBytes(b){if(b>=1073741824)return (b/1073741824).toFixed(1)+' GB';if(b>=1048576)return (b/1048576).toFixed(1)+' MB';if(b>=1024)return (b/1024).toFixed(1)+' KB';return Math.round(b)+' B'}
+function fmtUs(t){if(t>=10000)return (t/1000).toFixed(1)+' ms';if(t>=100)return Math.round(t)+' μs';return t.toFixed(1)+' μs'}
+function nFromSlider(v){return Math.pow(2,10+v*0.18)}
+
+/* ============ 通用：代码复制 ============ */
+$$('.codebox').forEach(function(box){
+  var bar=$('.bar',box),pre=$('pre',box);
+  if(!bar||!pre)return;
+  var btn=document.createElement('button');
+  btn.type='button';
+  btn.className='copy-btn';
+  btn.textContent='复制';
+  btn.setAttribute('aria-label','复制代码');
+  btn.addEventListener('click',function(){
+    var code=pre.innerText;
+    function done(){
+      btn.textContent='✓ 已复制';
+      btn.classList.add('copied');
+      setTimeout(function(){btn.textContent='复制';btn.classList.remove('copied')},1400);
+    }
+    if(navigator.clipboard&&window.isSecureContext){
+      navigator.clipboard.writeText(code).then(done).catch(function(){fallbackCopy(code,done)});
+    }else{
+      fallbackCopy(code,done);
+    }
+  });
+  bar.appendChild(btn);
+});
+function fallbackCopy(text,done){
+  var ta=document.createElement('textarea');
+  ta.value=text;
+  ta.setAttribute('readonly','');
+  ta.style.position='fixed';
+  ta.style.opacity='0';
+  ta.style.pointerEvents='none';
+  document.body.appendChild(ta);
+  ta.select();
+  try{document.execCommand('copy');done()}catch(e){}
+  document.body.removeChild(ta);
+}
+
+/* ============ 通用：练习题 ============ */
+$$('.quiz').forEach(function(q){
+  var opts=$$('.opt',q);
+  opts.forEach(function(opt){
+    opt.addEventListener('click',function(){
+      if(q.classList.contains('done'))return;
+      var ok=opt.getAttribute('data-ok')==='1';
+      q.classList.add('done');
+      if(ok){q.classList.add('right');opt.classList.add('correct')}
+      else{
+        q.classList.add('wrong');opt.classList.add('incorrect');
+        opts.forEach(function(o){if(o.getAttribute('data-ok')==='1')o.classList.add('correct')});
+      }
+      $('.explain',q).classList.add('show');
+    });
+  });
+});
+
+/* ============ 通用：步进播放器 ============ */
+function makeDots(el,n){var s='';for(var i=0;i<n;i++)s+='<span class="dot"></span>';el.innerHTML=s;return $$('.dot',el)}
+function player(cfg){
+  var cur=0,timer=null,dots=makeDots(cfg.dots,cfg.n);
+  function render(){dots.forEach(function(d,i){d.classList.toggle('on',i<=cur)});cfg.apply(cur)}
+  function stop(){if(timer){clearInterval(timer);timer=null;cfg.play.textContent='▶ 自动播放'}}
+  cfg.play.addEventListener('click',function(){
+    if(timer){stop();return}
+    if(cur>=cfg.n-1){cur=0;render()}
+    cfg.play.textContent='⏸ 暂停';
+    timer=setInterval(function(){
+      if(cur>=cfg.n-1){stop();return}
+      cur++;render();
+      if(cur>=cfg.n-1)stop();
+    },cfg.interval||2200);
+  });
+  cfg.next.addEventListener('click',function(){stop();if(cur<cfg.n-1){cur++;render()}});
+  cfg.reset.addEventListener('click',function(){stop();cur=0;render()});
+  render();
+}
+
+/* ============ 通用：飞行动画块 ============ */
+function flyBlock(stage,fromEl,toEl,text,idx){
+  var layer=$('.flylayer',stage);
+  if(!layer){layer=document.createElement('div');layer.className='flylayer';stage.appendChild(layer)}
+  var f=fromEl.getBoundingClientRect(),t=toEl.getBoundingClientRect(),lr=layer.getBoundingClientRect();
+  var d=document.createElement('div');
+  d.className='blkfly';
+  d.style.width='54px';d.style.height='32px';d.style.fontSize='12px';
+  d.textContent=text;
+  var dx=((idx||0)%3-1)*9,dy=Math.floor((idx||0)/3)*9-4;
+  d.style.left=(f.left+f.width/2-27-lr.left+dx)+'px';
+  d.style.top=(f.top+f.height/2-16-lr.top+dy)+'px';
+  layer.appendChild(d);
+  var tx=(t.left+t.width/2)-(f.left+f.width/2)-dx,ty=(t.top+t.height/2)-(f.top+f.height/2)-dy;
+  setTimeout(function(){d.style.transform='translate('+tx+'px,'+ty+'px)'},30);
+  setTimeout(function(){d.style.opacity='0'},820);
+  setTimeout(function(){if(d.parentNode)layer.removeChild(d)},1400);
+}
+
+/* ============ α–β 天平 ============ */
+(function(){
+  var nEl=$('#abN'),pEl=$('#abP');if(!nEl)return;
+  var A=5,BW=25,G=2e-5;
+  function setBar(id,v,max,label){
+    var el=$('#'+id),w=max>0?v/max*100:0;
+    el.style.width=w+'%';
+    el.textContent=(label&&w>16)?label:'';
+  }
+  function update(){
+    var n=nFromSlider(+nEl.value),p=Math.pow(2,+pEl.value);
+    var L=Math.ceil(Math.log2(p)),beta=1/(BW*1000);
+    $('#abNOut').textContent=fmtBytes(n);
+    $('#abPOut').textContent=p;
+    var tA=2*L*A,tB=2*L*n*beta,tG=L*n*G;
+    var rA=2*(p-1)*A,rB=2*(p-1)/p*n*beta,rG=(p-1)/p*n*G;
+    var tT=tA+tB+tG,tR=rA+rB+rG,max=Math.max(tT,tR);
+    setBar('abTA',tA,max,'α×步数');setBar('abTB',tB,max,'β×数据量');setBar('abTG',tG,max,'γ×归约');
+    setBar('abRA',rA,max,'α×步数');setBar('abRB',rB,max,'β×数据量');setBar('abRG',rG,max,'γ×归约');
+    $('#abTNums').innerHTML='总耗时 ≈ <b>'+fmtUs(tT)+'</b>　（α项 '+fmtUs(tA)+' · β项 '+fmtUs(tB)+' · γ项 '+fmtUs(tG)+'）';
+    $('#abRNums').innerHTML='总耗时 ≈ <b>'+fmtUs(tR)+'</b>　（α项 '+fmtUs(rA)+' · β项 '+fmtUs(rB)+' · γ项 '+fmtUs(rG)+'）';
+    function dominant(a,b,g){
+      var items=[{k:'α',v:a,desc:'固定时延×步数'},{k:'β',v:b,desc:'传输量×每 Byte 传输耗时'},{k:'γ',v:g,desc:'归约量×每 Byte 归约耗时'}];
+      items.sort(function(x,y){return y.v-x.v});
+      var total=a+b+g,share=total>0?items[0].v/total:0;
+      if(share>=0.55)return '<b>'+items[0].k+' 项</b>占主导（'+items[0].desc+'）';
+      return '<b>'+items[0].k+' 与 '+items[1].k+' 项</b>共同主导';
+    }
+    var ratio=Math.max(tT,tR)/Math.min(tT,tR),verdict;
+    if(ratio<1.05)verdict='<b>两者非常接近</b>（差距小于 5%）';
+    else verdict='<b>'+(tT<tR?'Tree':'Ring')+' 更快</b>（约 '+ratio.toFixed(1)+' 倍）';
+    var reason='Tree 当前由 '+dominant(tA,tB,tG)+'；Ring 当前由 '+dominant(rA,rB,rG)+'。';
+    $('#abConcl').innerHTML='当前 n = '+fmtBytes(n)+'、p = '+p+' → Tree ≈ <b>'+fmtUs(tT)+'</b>，Ring ≈ <b>'+fmtUs(tR)+'</b>，模型预测 '+verdict+'。'+reason;
+  }
+  nEl.addEventListener('input',update);
+  pEl.addEventListener('input',update);
+  update();
+})();
+
+/* ============ Tree 动画 ============ */
+(function(){
+  var svg=$('#treeSvg');if(!svg)return;
+  var NS='http://www.w3.org/2000/svg',gE=$('#treeEdges'),gN=$('#treeNodes');
+  var nodes={},edges=[];
+  function addNode(id,x,y,label,value){
+    var w=84,h=46;
+    var r=document.createElementNS(NS,'rect');
+    r.setAttribute('x',x);r.setAttribute('y',y);r.setAttribute('width',w);r.setAttribute('height',h);r.setAttribute('rx',10);r.setAttribute('class','tchip ghost');
+    var t1=document.createElementNS(NS,'text');
+    t1.setAttribute('x',x+w/2);t1.setAttribute('y',y+16);t1.setAttribute('text-anchor','middle');
+    t1.setAttribute('fill','#94a3b8');t1.setAttribute('font-size','11');t1.textContent=label;
+    var t2=document.createElementNS(NS,'text');
+    t2.setAttribute('x',x+w/2);t2.setAttribute('y',y+37);t2.setAttribute('text-anchor','middle');
+    t2.setAttribute('fill','#e2e8f0');t2.setAttribute('font-size','14');t2.setAttribute('font-weight','800');t2.setAttribute('class','svgtext');t2.textContent=value;
+    gN.appendChild(r);gN.appendChild(t1);gN.appendChild(t2);
+    nodes[id]={rect:r,val:t2,cx:x+w/2,top:y,bottom:y+h};
+  }
+  function addLine(from,to,step,bcast){
+    var a=nodes[from],b=nodes[to];
+    var ln=document.createElementNS(NS,'line');
+    var down=a.top < b.top;
+    // 连线从源模块边缘出发，箭头端点直接落到目标模块边缘。
+    ln.setAttribute('x1',a.cx); ln.setAttribute('y1',down?a.bottom:a.top);
+    ln.setAttribute('x2',b.cx); ln.setAttribute('y2',down?b.top:b.bottom);
+    ln.setAttribute('class','tarrow hide'+(bcast?' bcast':''));
+    ln.setAttribute('data-step',step);
+    ln.setAttribute('data-bcast',bcast?'1':'0');
+    ln.setAttribute('marker-end',bcast?'url(#mArrY)':'url(#mArrB)');
+    gE.appendChild(ln); edges.push(ln);
+  }
+  var yLeaf=390,yP=285,yQ=180,yR=75;
+  [34,139,244,349,454,559,664,769].forEach(function(x,i){addNode('L'+i,x,yLeaf,'Rank '+i,'a'+SUBS[i]);});
+  addNode('P0',86,yP,'第1层结果','·');
+  addNode('P1',296,yP,'第1层结果','·');
+  addNode('P2',506,yP,'第1层结果','·');
+  addNode('P3',716,yP,'第1层结果','·');
+  addNode('Q0',191,yQ,'第2层结果','·');
+  addNode('Q1',611,yQ,'第2层结果','·');
+  addNode('R',401,yR,'根结果','·');
+
+  ['L1','L0'].forEach(function(id){ addLine(id,'P0',1,false); });
+  ['L3','L2'].forEach(function(id){ addLine(id,'P1',1,false); });
+  ['L5','L4'].forEach(function(id){ addLine(id,'P2',1,false); });
+  ['L7','L6'].forEach(function(id){ addLine(id,'P3',1,false); });
+  ['P1','P0'].forEach(function(id){ addLine(id,'Q0',2,false); });
+  ['P3','P2'].forEach(function(id){ addLine(id,'Q1',2,false); });
+  ['Q1','Q0'].forEach(function(id){ addLine(id,'R',3,false); });
+  addLine('R','Q0',4,true); addLine('R','Q1',4,true);
+  addLine('Q0','P0',5,true); addLine('Q0','P1',5,true); addLine('Q1','P2',5,true); addLine('Q1','P3',5,true);
+  addLine('P0','L0',6,true); addLine('P0','L1',6,true); addLine('P1','L2',6,true); addLine('P1','L3',6,true); addLine('P2','L4',6,true); addLine('P2','L5',6,true); addLine('P3','L6',6,true); addLine('P3','L7',6,true);
+
+  var STATE=[
+    {phase:'初始状态',vals:{},ghost:['P0','P1','P2','P3','Q0','Q1','R'],narr:'初始状态：底部 8 个叶子节点各自持有 a₀…a₇；中间两层和根节点都还没有结果。接下来先做 Reduce，再做 Broadcast。'},
+    {phase:'Reduce · 第 1/3 步',vals:{P0:'a₀+a₁',P1:'a₂+a₃',P2:'a₄+a₅',P3:'a₆+a₇'},work:['P0','P1','P2','P3'],recv:['P0','P1','P2','P3'],ghost:['Q0','Q1','R'],narr:'第 1 步：每两个叶子先在本层合并，形成 4 个“第 1 层结果”。也就是 a₀ 与 a₁ 合成 a₀+a₁，a₂ 与 a₃ 合成 a₂+a₃，依此类推。'},
+    {phase:'Reduce · 第 2/3 步',vals:{P0:'a₀+a₁',P1:'a₂+a₃',P2:'a₄+a₅',P3:'a₆+a₇',Q0:'Σ₀₋₃',Q1:'Σ₄₋₇'},work:['Q0','Q1'],recv:['Q0','Q1'],ghost:['R'],narr:'第 2 步：第 1 层结果继续向上合并。左半边得到 Σ₀₋₃，右半边得到 Σ₄₋₇。现在已经不是单个 Rank 的结果，而是两个更大范围的局部和。'},
+    {phase:'Reduce · 第 3/3 步',vals:{P0:'a₀+a₁',P1:'a₂+a₃',P2:'a₄+a₅',P3:'a₆+a₇',Q0:'Σ₀₋₃',Q1:'Σ₄₋₇',R:'A ✓'},recv:['R'],done:['R'],narr:'第 3 步：Σ₀₋₃ 与 Σ₄₋₇ 再向上汇总，根节点得到完整结果 A = a₀+a₁+…+a₇。Reduce 完成，正好走了 log₂8 = 3 层。'},
+    {phase:'Broadcast · 第 1/3 步',vals:{P0:'a₀+a₁',P1:'a₂+a₃',P2:'a₄+a₅',P3:'a₆+a₇',Q0:'A ✓',Q1:'A ✓',R:'A ✓'},recv:['Q0','Q1'],done:['R','Q0','Q1'],narr:'第 4 步：开始 Broadcast。根结果 A 先发回到第 2 层的两个节点，于是左右半边都拿到了完整答案。'},
+    {phase:'Broadcast · 第 2/3 步',vals:{P0:'A ✓',P1:'A ✓',P2:'A ✓',P3:'A ✓',Q0:'A ✓',Q1:'A ✓',R:'A ✓'},recv:['P0','P1','P2','P3'],done:['R','Q0','Q1','P0','P1','P2','P3'],narr:'第 5 步：完整结果继续向下传到第 1 层的 4 个节点。注意 Broadcast 与 Reduce 的树结构相同，只是方向正好反过来。'},
+    {phase:'Broadcast · 第 3/3 步',vals:{P0:'A ✓',P1:'A ✓',P2:'A ✓',P3:'A ✓',Q0:'A ✓',Q1:'A ✓',R:'A ✓',L0:'A ✓',L1:'A ✓',L2:'A ✓',L3:'A ✓',L4:'A ✓',L5:'A ✓',L6:'A ✓',L7:'A ✓'},recv:['L0','L1','L2','L3','L4','L5','L6','L7'],done:['R','Q0','Q1','P0','P1','P2','P3','L0','L1','L2','L3','L4','L5','L6','L7'],narr:'第 6 步：第 1 层的 4 个节点把 A 分发回各自的两个叶子。至此所有 Rank 都拿到 A，Tree AllReduce 完成，总步数是 2·log₂8 = 6。'}
+  ];
+  function defaultVal(id){ return id.indexOf('L')===0 ? ('a'+SUBS[+id.slice(1)]) : '·'; }
+  function apply(k){
+    var s=STATE[k];
+    edges.forEach(function(e){
+      var st=+e.getAttribute('data-step'),isB=e.getAttribute('data-bcast')==='1';
+      var samePhase=(k<=3&&!isB)||(k>=4&&isB);
+      var visible=k>0 && samePhase && st<=k;
+      e.classList.toggle('hide',!visible);
+      e.classList.toggle('dim',visible&&st<k);
+      e.classList.toggle('dashflow',visible&&st===k);
+    });
+    Object.keys(nodes).forEach(function(id){
+      var v=(s.vals[id]!==undefined)?s.vals[id]:defaultVal(id);
+      nodes[id].val.textContent=v;
+      var cls='tchip';
+      if((s.ghost||[]).indexOf(id)>=0) cls+=' ghost';
+      else if((s.done||[]).indexOf(id)>=0 || v.indexOf('A')===0) cls+=' done';
+      else if(v!=='·' && id.indexOf('L')!==0) cls+=' work';
+      if((s.recv||[]).indexOf(id)>=0) cls+=' recv';
+      nodes[id].rect.setAttribute('class',cls);
+      nodes[id].val.setAttribute('fill',v.indexOf('A')===0?'#fde047':(v==='·'?'#64748b':(id.indexOf('L')===0&&v.indexOf('A')===0?'#e2e8f0':'#7dd3fc')));
+    });
+    $('#treePhase').textContent=s.phase;
+    $('#treeNarr').innerHTML='<span class="step-no">'+(k===0?'起步':'第 '+k+' 步')+'</span>'+s.narr;
+  }
+  player({n:7,apply:apply,play:$('#treePlay'),next:$('#treeNext'),reset:$('#treeReset'),dots:$('#treeDots'),interval:2900});
+})();
+
+/* ============ Ring 动画 ============ */
+(function(){
+  if(!$('#ringGrid'))return;
+  var S1=['s1','s1','s1','s1'];
+  var ST=[
+    [[['A₀','s1'],['B₀','s1'],['C₀','s1'],['D₀','s1']],[['A₁','s1'],['B₁','s1'],['C₁','s1'],['D₁','s1']],[['A₂','s1'],['B₂','s1'],['C₂','s1'],['D₂','s1']],[['A₃','s1'],['B₃','s1'],['C₃','s1'],['D₃','s1']]],
+    [[['A₀','ghost'],['B₀','s1'],['C₀','s1'],['D₃₀','s2']],[['A₀₁','s2'],['B₁','ghost'],['C₁','s1'],['D₁','s1']],[['A₂','s1'],['B₁₂','s2'],['C₂','ghost'],['D₂','s1']],[['A₃','s1'],['B₃','s1'],['C₂₃','s2'],['D₃','ghost']]],
+    [[['A₀','ghost'],['B₀','s1'],['C₂₃₀','s3'],['D₃₀','ghost']],[['A₀₁','ghost'],['B₁','ghost'],['C₁','s1'],['D₃₀₁','s3']],[['A₀₁₂','s3'],['B₁₂','ghost'],['C₂','ghost'],['D₂','s1']],[['A₃','s1'],['B₁₂₃','s3'],['C₂₃','ghost'],['D₃','ghost']]],
+    [[['–','ghost'],['B','full'],['–','ghost'],['–','ghost']],[['–','ghost'],['–','ghost'],['C','full'],['–','ghost']],[['–','ghost'],['–','ghost'],['–','ghost'],['D','full']],[['A','full'],['–','ghost'],['–','ghost'],['–','ghost']]],
+    [[['A','full'],['B','full'],['–','ghost'],['–','ghost']],[['–','ghost'],['B','full'],['C','full'],['–','ghost']],[['–','ghost'],['–','ghost'],['C','full'],['D','full']],[['A','full'],['–','ghost'],['–','ghost'],['D','full']]],
+    [[['A','full'],['B','full'],['–','ghost'],['D','full']],[['A','full'],['B','full'],['C','full'],['–','ghost']],[['–','ghost'],['B','full'],['C','full'],['D','full']],[['A','full'],['–','ghost'],['C','full'],['D','full']]],
+    [[['A','full'],['B','full'],['C','full'],['D','full']],[['A','full'],['B','full'],['C','full'],['D','full']],[['A','full'],['B','full'],['C','full'],['D','full']],[['A','full'],['B','full'],['C','full'],['D','full']]]];
+  var FL=[null,
+    [[0,0,1,0,'A₀'],[1,1,2,1,'B₁'],[2,2,3,2,'C₂'],[3,3,0,3,'D₃']],
+    [[1,0,2,0,'A₀₁'],[2,1,3,1,'B₁₂'],[3,2,0,2,'C₂₃'],[0,3,1,3,'D₃₀']],
+    [[2,0,3,0,'A₀₁₂'],[3,1,0,1,'B₁₂₃'],[0,2,1,2,'C₂₃₀'],[1,3,2,3,'D₃₀₁']],
+    [[0,1,1,1,'B'],[1,2,2,2,'C'],[2,3,3,3,'D'],[3,0,0,0,'A']],
+    [[0,0,1,0,'A'],[1,1,2,1,'B'],[2,2,3,2,'C'],[3,3,0,3,'D']],
+    [[0,3,1,3,'D'],[1,0,2,0,'A'],[2,1,3,1,'B'],[3,2,0,2,'C']]];
+  var PHASE=['初始状态','ReduceScatter · 第 1/3 步','ReduceScatter · 第 2/3 步','ReduceScatter · 第 3/3 步','AllGather · 第 1/3 步','AllGather · 第 2/3 步','AllGather · 第 3/3 步'];
+  var NARR=[
+    '初始状态：每个 Rank 持有 4 个分片（A₀…D₃）。目标：人人集齐 4 个<b>完整归约分片</b> A、B、C、D。右侧逻辑环上，每个 Rank 从上游收、向下游发。',
+    'ReduceScatter 第 1 步（4 路并发）：R0→R1 发 A₀、R1→R2 发 B₁、R2→R3 发 C₂、R3→R0 发 D₃；接收方与本地对应分片归约——如 R1 得到 A₀+A₁=A₀₁。',
+    '第 2 步：部分和继续沿环流动——A₀₁→R2、B₁₂→R3、C₂₃→R0、D₃₀→R1，再各自归约。灰色块 = 已让渡出去的过期副本。',
+    '第 3 步：最后一轮归约完成——R3 集齐 A、R0 集齐 B、R1 集齐 C、R2 集齐 D。ReduceScatter 结束：每个 Rank 恰好持有 1 个完整归约分片（金色）。',
+    'AllGather 第 1 步：各 Rank 把自己的完整分片沿环发给下游——B→R1、C→R2、D→R3、A→R0。注意发送方<b>保留副本</b>。',
+    '第 2 步：继续转发刚收到的完整分片。',
+    '第 3 步：最后一批分片归位——所有 Rank 集齐 [A, B, C, D]，AllReduce 完成！总步数 2×(p−1) = <b>6 步</b>，每步只传 n/p。'];
+  var stage=$('#ringStage');
+  function apply(k){
+    var st=ST[k];
+    for(var r=0;r<4;r++)for(var c=0;c<4;c++){
+      var cell=$('#rg-'+r+'-'+c);
+      cell.textContent=st[r][c][0];
+      cell.className='rblk '+st[r][c][1];
+    }
+    for(var i=0;i<4;i++){$('#rl'+i).classList.toggle('on',k>=1)}
+    $('#ringPhase').textContent=PHASE[k];
+    $('#ringNarr').innerHTML='<span class="step-no">'+(k===0?'起步':('第 '+k+' 步'))+'</span>'+NARR[k];
+    if(FL[k]){
+      FL[k].forEach(function(f,idx){
+        flyBlock(stage,$('#rg-'+f[0]+'-'+f[1]),$('#rg-'+f[2]+'-'+f[3]),f[4],idx);
+      });
+    }
+  }
+  player({n:7,apply:apply,play:$('#ringPlay'),next:$('#ringNext'),reset:$('#ringReset'),dots:$('#ringDots'),interval:2400});
+})();
+
+/* ============ Mesh 动画 ============ */
+(function(){
+  if(!$('#meshGrid'))return;
+  var GHOST=['–','ghost'],FULL=['A','full'];
+  var LET=['A','B','C','D'];
+  var ST=[];
+  var s0=[];for(var r=0;r<4;r++){var row=[];for(var c=0;c<4;c++)row.push([LET[c]+SUBS[r],'s1']);s0.push(row)}
+  ST.push(s0);
+  var s1=[];for(var r2=0;r2<4;r2++){var row2=[];for(var c2=0;c2<4;c2++)row2.push(c2===r2?[LET[c2],'full']:GHOST);s1.push(row2)}
+  ST.push(s1);
+  var s2=[];for(var r3=0;r3<4;r3++){var row3=[];for(var c3=0;c3<4;c3++)row3.push([LET[c3],'full']);s2.push(row3)}
+  ST.push(s2);
+  var PHASE=['初始状态','ReduceScatter · 1 步并发','AllGather · 1 步并发'];
+  var NARR=[
+    '初始状态：Server 内 4 个 NPU 全连接（6 条直连链路）。数据同样切成 4 片——但这次不用绕环，每个 Rank 负责归约一个分片：R0→A、R1→B、R2→C、R3→D。',
+    'ReduceScatter（仅 1 个并发阶段）：<b>12 路同时发送</b>！R1/R2/R3 把 A 分片同时发向 R0，R0 一次收齐 3 份并归约出完整 A；B、C、D 在各自负责人处<b>同时</b>完成——每个 Rank 各得 1 个完整归约分片。',
+    'AllGather（再 1 个并发阶段）：每个 Rank 把完整分片同时发给其余 3 个 Rank——所有 Rank 集齐 [A,B,C,D]。总共 <b>2 步</b>，Ring 要 6 步——这就是多链路并发的威力。'];
+  var stage=$('#meshStage');
+  function apply(k){
+    var st=ST[k];
+    for(var r=0;r<4;r++)for(var c=0;c<4;c++){
+      var cell=$('#mg-'+r+'-'+c);
+      cell.textContent=st[r][c][0];
+      cell.className='rblk '+st[r][c][1];
+    }
+    ['ml01','ml02','ml03','ml12','ml13','ml23'].forEach(function(id){$('#'+id).classList.toggle('on',k>=1)});
+    $('#meshPhase').textContent=PHASE[k];
+    $('#meshNarr').innerHTML='<span class="step-no">'+(k===0?'起步':('第 '+k+' 步'))+'</span>'+NARR[k];
+    if(k>=1){
+      var idx=0;
+      for(var s=0;s<4;s++)for(var rc=0;rc<4;rc++){
+        if(s===rc)continue;
+        var text=k===1?LET[rc]+SUBS[s]:LET[s];
+        flyBlock(stage,$('#mn'+s),$('#mn'+rc),text,idx++);
+      }
+    }
+  }
+  player({n:3,apply:apply,play:$('#meshPlay'),next:$('#meshNext'),reset:$('#meshReset'),dots:$('#meshDots'),interval:3200});
+})();
+
+/* ============ RHD 动画 ============ */
+(function(){
+  var rows=$('#rhdRows');if(!rows)return;
+  for(var r=0;r<8;r++){
+    var row=document.createElement('div');row.className='rngrow';
+    var lab=document.createElement('span');lab.className='rnglab';lab.textContent='R'+r;
+    var cells=document.createElement('div');cells.className='rngcells';
+    for(var c=0;c<8;c++){
+      var cell=document.createElement('div');cell.className='rcell';cell.id='rh-'+r+'-'+c;
+      cells.appendChild(cell);
+    }
+    row.appendChild(lab);row.appendChild(cells);rows.appendChild(row);
+  }
+  var OWNS=[
+    [[0,7],[0,7],[0,7],[0,7],[0,7],[0,7],[0,7],[0,7]],
+    [[0,3],[0,3],[0,3],[0,3],[4,7],[4,7],[4,7],[4,7]],
+    [[0,1],[0,1],[2,3],[2,3],[4,5],[4,5],[6,7],[6,7]],
+    [[0,0],[1,1],[2,2],[3,3],[4,4],[5,5],[6,6],[7,7]],
+    [[0,1],[0,1],[2,3],[2,3],[4,5],[4,5],[6,7],[6,7]],
+    [[0,3],[0,3],[0,3],[0,3],[4,7],[4,7],[4,7],[4,7]],
+    [[0,7],[0,7],[0,7],[0,7],[0,7],[0,7],[0,7],[0,7]]];
+  var INFO=[
+    '<span class="big">初始：全员负责全部 8 块</span>每个 Rank 都持有全部 8 个分片的数据，蓝色 = 当前<b>负责归约</b>的范围。',
+    '<span class="big">折半 第 1 步</span>伙伴距离 <b>4</b>，交换 <b>n/2</b><br>范围减半：R0–R3 管前 4 块，R4–R7 管后 4 块',
+    '<span class="big">折半 第 2 步</span>伙伴距离 <b>2</b>，交换 <b>n/4</b><br>组内范围再次减半',
+    '<span class="big">折半 第 3 步</span>伙伴距离 <b>1</b>，交换 <b>n/8</b><br>每人恰好负责 1 块 → 归约分片完成（log₂8 = 3 步）',
+    '<span class="big">加倍 第 1 步</span>方向反转，距离 <b>1</b>，交换 <b>n/8</b><br>每个 Rank 已知范围 ×2',
+    '<span class="big">加倍 第 2 步</span>距离 <b>2</b>，交换 <b>n/4</b><br>每组已知 4 块',
+    '<span class="big">加倍 第 3 步</span>距离 <b>4</b>，交换 <b>n/2</b><br>全员集齐 8 块 → 完成！（共 6 步）'];
+  var PHASE=['初始状态','折半 · 第 1/3 步','折半 · 第 2/3 步','折半 · 第 3/3 步','加倍 · 第 1/3 步','加倍 · 第 2/3 步','加倍 · 第 3/3 步'];
+  var NARR=[
+    '初始状态：8 个 Rank，每个都要处理全部 8 个分片的数据。右侧信息栏实时显示伙伴距离和交换量。',
+    'ReduceScatter 第 1 步：与距离 4 的伙伴交换一半数据（n/2）。之后 R0–R3 只负责前一半分片、R4–R7 只负责后一半——<b>负责范围减半，已汇总范围翻倍</b>。',
+    '第 2 步：距离 2，交换 n/4——范围再次减半。',
+    '第 3 步：距离 1，交换 n/8——每个 Rank 恰好负责 1 个分片。ReduceScatter 完成，共 log₂8 = <b>3 步</b>。',
+    'AllGather 第 1 步：通信方向反转——距离 1 的伙伴互换归约分片（n/8），每个 Rank 已知范围 ×2。',
+    '第 2 步：距离 2（n/4）——每组已知 4 块。',
+    '第 3 步：距离 4（n/2）——所有 Rank 集齐全部 8 块！全程 2×log₂8 = <b>6 步</b>：折半阶段交换量递减，加倍阶段再逐级放大。'];
+  function apply(k){
+    for(var r=0;r<8;r++){
+      var rg=OWNS[k][r];
+      for(var c=0;c<8;c++){
+        var cell=$('#rh-'+r+'-'+c);
+        var owned=c>=rg[0]&&c<=rg[1];
+        if(owned){
+          cell.className='rcell own'+(k===6?' done':'');
+          cell.textContent=k===6?'✓':c;
+        }else{
+          cell.className='rcell';
+          cell.textContent='·';
+        }
+      }
+    }
+    $('#rhdInfo').innerHTML=INFO[k];
+    $('#rhdPhase').textContent=PHASE[k];
+    $('#rhdNarr').innerHTML='<span class="step-no">'+(k===0?'起步':('第 '+k+' 步'))+'</span>'+NARR[k];
+  }
+  player({n:7,apply:apply,play:$('#rhdPlay'),next:$('#rhdNext'),reset:$('#rhdReset'),dots:$('#rhdDots'),interval:2600});
+})();
+
+/* ============ NHR AllReduce 动画：ReduceScatter + AllGather，逐项对应
+   InsTempAllReduceNHR::GetReduceScatterStepInfoList / GetAllGatherStepInfoList ============ */
+(function(){
+  var svg=$('#nhrSvg');if(!svg)return;
+  var ns='http://www.w3.org/2000/svg';
+  var edges=$('#nhrEdges'),nodes=$('#nhrNodes'),sliceLabels=$('#nhrSliceLabels');
+  var rankInput=$('#nhrRank'),play=$('#nhrPlay'),prev=$('#nhrPrev'),next=$('#nhrNext');
+  var p,nSteps,total,rounds,positions,rsCount,agStates,step,dots,autoplay=null;
+  var timer=null;
+  function mod(x){return (x%p+p)%p}
+  function el(tag,attrs,text){
+    var e=document.createElementNS(ns,tag);
+    Object.keys(attrs||{}).forEach(function(k){e.setAttribute(k,attrs[k])});
+    if(text!==undefined)e.textContent=text;
+    return e;
+  }
+  // 与 C++ 一致：nSlices = (N - 1 + delta) / (2 * delta)，整数除法向下取整。
+  function slices(delta){return Math.floor((p-1+delta)/(2*delta))}
+  function build(){
+    nSteps=Math.ceil(Math.log2(p));
+    total=2*nSteps;
+    rounds=[];
+    rsCount=[Array.from({length:p},function(){return 1})];
+    // 阶段一 ReduceScatter：delta 递增，收到后立即归约。
+    for(var k=0;k<nSteps;k++){
+      var delta=Math.pow(2,k),sliceStep=2*delta,nSlices=slices(delta);
+      var sends=[];
+      for(var r=0;r<p;r++){
+        var tx=[],rx=[],txIdx=mod(r-delta),rxIdx=r;
+        for(var i=0;i<nSlices;i++){
+          tx.push(txIdx);rx.push(rxIdx);
+          txIdx=mod(txIdx-sliceStep);rxIdx=mod(rxIdx-sliceStep);
+        }
+        sends.push({from:r,to:mod(r-delta),recvFrom:mod(r+delta),tx:tx,rx:rx});
+      }
+      rounds.push({phase:'reduce',step:k,delta:delta,deltaSliceIndex:sliceStep,nSlices:nSlices,sends:sends});
+      // 每轮各 Rank 负责分片的贡献数翻倍，上限为 N。
+      var count=Math.min(Math.pow(2,k+1),p);
+      rsCount.push(Array.from({length:p},function(){return count}));
+    }
+    // 阶段二 AllGather：delta 递减，各 Rank 已持有自己那份归约分片。
+    var current=Array.from({length:p},function(_,r){return [r]});
+    agStates=[current.map(function(a){return a.slice()})];
+    for(var k2=0;k2<nSteps;k2++){
+      var d2=Math.pow(2,nSteps-1-k2),sliceStep2=2*d2,ns2=slices(d2);
+      var sends2=[],nextState=[];
+      for(var r2=0;r2<p;r2++){
+        var tx2=[],rx2=[],a=r2,b=mod(r2-d2);
+        for(var j=0;j<ns2;j++){
+          tx2.push(a);rx2.push(b);
+          a=mod(a-sliceStep2);b=mod(b-sliceStep2);
+        }
+        sends2.push({from:r2,to:mod(r2+d2),recvFrom:mod(r2-d2),tx:tx2,rx:rx2});
+        var owned=new Set(current[r2]);
+        rx2.forEach(function(idx){owned.add(idx)});
+        nextState.push(Array.from(owned).sort(function(x,y){return x-y}));
+      }
+      rounds.push({phase:'gather',step:k2,delta:d2,deltaSliceIndex:sliceStep2,nSlices:ns2,sends:sends2});
+      current=nextState;
+      agStates.push(current.map(function(x){return x.slice()}));
+    }
+  }
+  function makePositions(){
+    positions=Array.from({length:p},function(_,r){
+      var a=2*Math.PI*r/p-Math.PI/2;
+      return {x:280+174*Math.cos(a),y:250+174*Math.sin(a),a:a};
+    });
+  }
+  function nodeInfo(r){
+    if(step<=nSteps){
+      var c=rsCount[step][r];
+      return {text:c+'/'+p,complete:c===p};
+    }
+    var owned=agStates[step-nSteps][r];
+    return {text:'{'+owned.join(',')+'}',complete:owned.length===p};
+  }
+  function drawNodes(){
+    nodes.replaceChildren();sliceLabels.replaceChildren();
+    var rs=step<=nSteps;
+    positions.forEach(function(pos,r){
+      var info=nodeInfo(r);
+      var group=el('g',{transform:'translate('+pos.x+' '+pos.y+')'});
+      group.append(el('circle',{r:26,'class':'nhr-node'+(rs?' rs':'')+(info.complete?' complete':'')}));
+      group.append(el('text',{y:5,'class':'nhr-rank'},'R'+r));
+      nodes.append(group);
+      var lx=pos.x+Math.cos(pos.a)*45;
+      var ly=pos.y+Math.sin(pos.a)*45+4;
+      sliceLabels.append(el('text',{x:lx,y:ly,'class':'nhr-owned'+(rs?' rs':'')+(info.complete?' complete':'')},info.text));
+    });
+  }
+  function drawEdges(round){
+    edges.replaceChildren();
+    if(!round)return;
+    var rs=round.phase==='reduce';
+    round.sends.forEach(function(send){
+      var a=positions[send.from],b=positions[send.to];
+      var dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1;
+      // 控制点沿弦的法向偏移，令有向边与环形节点错开。
+      var sign=(send.from%2===0)?1:-1;
+      var bend=Math.min(32,len*.16)*sign;
+      var cx=(a.x+b.x)/2-dy/len*bend;
+      var cy=(a.y+b.y)/2+dx/len*bend;
+      var ux=(cx-a.x),uy=(cy-a.y),ul=Math.hypot(ux,uy)||1;
+      var vx=(cx-b.x),vy=(cy-b.y),vl=Math.hypot(vx,vy)||1;
+      var sx=a.x+ux*27/ul,sy=a.y+uy*27/ul;
+      var ex=b.x+vx*29/vl,ey=b.y+vy*29/vl;
+      var d='M '+sx+' '+sy+' Q '+cx+' '+cy+' '+ex+' '+ey;
+      edges.append(el('path',{d:d,'class':'nhr-edge'+(rs?' rs':''),'marker-end':'url(#'+(rs?'mArrO':'mArrB')+')'}));
+      var mx=.25*sx+.5*cx+.25*ex;
+      var my=.25*sy+.5*cy+.25*ey;
+      edges.append(el('text',{x:mx,y:my-5,'class':'nhr-edge-label'+(rs?' rs':'')},'S{'+send.tx.join(',')+'}'));
+    });
+  }
+  function transferDetails(round){
+    var box=$('#nhrTransfers');box.replaceChildren();
+    if(!round)return;
+    round.sends.forEach(function(send){
+      var line=document.createElement('div');
+      line.innerHTML='<b>R'+send.from+' → R'+send.to+'</b>：tx {'+send.tx.join(',')+'}';
+      box.append(line);
+    });
+  }
+  function update(){
+    edges.replaceChildren();
+    if(step>0){drawEdges(rounds[step-1]);transferDetails(rounds[step-1]);}
+    else{$('#nhrTransfers').textContent='初始状态：每个 Rank 持有全部输入的局部副本，先做 ReduceScatter。';}
+    drawNodes();
+    dots.forEach(function(d,i){d.classList.toggle('on',i===step)});
+    prev.disabled=step===0;
+    next.disabled=step===total;
+    $('#nhrRankTitle').textContent=p+' Rank';
+    $('#nhrRounds').textContent='分步动画 · 共 '+total+' 步';
+    $('#nhrOwnedLegend').textContent=step<=nSteps?'节点外侧：本 Rank 负责分片的累计贡献数 c/N':'节点外侧：当前持有的 Slice 编号';
+    if(step===0){
+      $('#nhrPhase').textContent='初始状态';
+      $('#nhrNarr').innerHTML='<span class="step-no">起步</span>每个 Rank 持有全部 '+p+' 份输入的局部副本，每个分片各有 1 份贡献。先执行 <b>ReduceScatter</b>，把各 Rank 负责的分片归约满。';
+      return;
+    }
+    var round=rounds[step-1];
+    var r0=round.sends[0],r0Recv=round.sends.find(function(x){return x.to===0});
+    var msg='本轮 <b>Δ='+round.delta+'</b>，发送间隔 <b>2Δ='+round.deltaSliceIndex+'</b>，每个 Rank 发送 <b>nSlices='+round.nSlices+'</b> 个分片。';
+    msg+=' 例如 R0 → R'+r0.to+' 发送 tx {'+r0.tx.join(',')+'}；R0 从 R'+r0Recv.from+' 接收 rx {'+r0Recv.tx.join(',')+'}。';
+    if(round.phase==='reduce'){
+      if(step===nSteps){
+        $('#nhrPhase').textContent='ReduceScatter 完成';
+        msg+=' <b>ReduceScatter 完成：每个 Rank 负责的分片都归约满 '+p+'/'+p+' 份，只保留自己那一份归约结果；接下来用 AllGather 把它扩散给所有 Rank。</b>';
+      }else{
+        $('#nhrPhase').textContent='ReduceScatter · '+step+'/'+nSteps+' · Δ='+round.delta;
+        msg+=' 本轮结束后，各 Rank 负责分片的累计贡献数变为 <b>'+rsCount[step][0]+'/'+p+'</b>。';
+      }
+      $('#nhrNarr').innerHTML='<span class="step-no">ReduceScatter '+step+' / '+nSteps+' 步</span>'+msg;
+    }else{
+      if(step===total){
+        $('#nhrPhase').textContent='AllReduce 完成';
+        msg+=' <b>AllGather 完成：每个 Rank 都拥有全部 '+p+' 个分片；ReduceScatter + AllGather 两段合起来就是完整的 NHR AllReduce。</b>';
+      }else{
+        $('#nhrPhase').textContent='AllGather · '+(step-nSteps)+'/'+nSteps+' · Δ='+round.delta;
+        msg+=' 本轮结束后，各 Rank 把接收分片并入已有集合，已拥有分片数从 '+(agStates[step-1-nSteps][0].length)+' 增加到 '+agStates[step-nSteps][0].length+'。';
+      }
+      $('#nhrNarr').innerHTML='<span class="step-no">AllGather '+(step-nSteps)+' / '+nSteps+' 步</span>'+msg;
+    }
+  }
+  function stop(){if(autoplay!==null)clearInterval(autoplay);autoplay=null;play.textContent='▶ 自动播放'}
+  function advance(){if(step>=total)return;step++;update();if(step===total)stop()}
+  function reset(){
+    stop();if(timer!==null)clearTimeout(timer);timer=null;
+    p=Number(rankInput.value);build();step=0;makePositions();
+    dots=makeDots($('#nhrDots'),total+1);update();
+  }
+  rankInput.addEventListener('change',reset);
+  $('#nhrReset').addEventListener('click',reset);
+  prev.addEventListener('click',function(){stop();if(step>0){step--;update()}});
+  next.addEventListener('click',function(){stop();advance()});
+  play.addEventListener('click',function(){
+    if(autoplay!==null){stop();return}
+    if(step===total){step=0;update()}
+    play.textContent='⏸ 暂停';
+    autoplay=setInterval(advance,2000);
+  });
+  reset();
+})();
+
+/* ============ 选型计算器 ============ */
+(function(){
+  var pEl=$('#calcP');if(!pEl)return;
+  var el={p:$('#calcP'),n:$('#calcN'),a:$('#calcA'),b:$('#calcB'),rhd:$('#calcRhd'),nhr:$('#calcNhr')};
+  var topo='general';
+  var KEYS=['Tree','Ring','Mesh','RHD','NHR'];
+  $$('#calcTopo label').forEach(function(l){
+    l.addEventListener('click',function(){
+      topo=l.getAttribute('data-v');
+      $$('#calcTopo label').forEach(function(x){x.classList.toggle('on',x===l)});
+      update();
+    });
+  });
+  function update(){
+    var p=+el.p.value,n=nFromSlider(+el.n.value),a=+el.a.value,bw=+el.b.value;
+    var pow2=p>0&&(p&(p-1))===0;
+    var beta=1/(bw*1000),gamma=2e-5,L=Math.ceil(Math.log2(p));
+    $('#calcPOut').innerHTML=p+(pow2?'<span class="pow2">2ᵏ</span>':'');
+    $('#calcNOut').textContent=fmtBytes(n);
+    $('#calcAOut').textContent=a.toFixed(1);
+    $('#calcBOut').textContent=bw;
+    var res={
+      Tree:{a:2*L*a,b:2*L*n*beta,g:L*n*gamma,ok:true},
+      Ring:{a:2*(p-1)*a,b:2*(p-1)/p*n*beta,g:(p-1)/p*n*gamma,ok:true},
+      Mesh:{a:2*a,b:2/p*n*beta,g:(p-1)/p*n*gamma,ok:topo==='mesh'},
+      RHD:{a:2*L*a,b:2*(p-1)/p*n*beta,g:(p-1)/p*n*gamma,ok:el.rhd.checked&&pow2},
+      NHR:{a:2*L*a,b:2*(p-1)/p*n*beta,g:(p-1)/p*n*gamma,ok:el.nhr.checked}
+    };
+    KEYS.forEach(function(k){res[k].v=res[k].a+res[k].b+res[k].g});
+    var bestV=Infinity,max=0;
+    KEYS.forEach(function(k){if(res[k].ok){if(res[k].v<bestV)bestV=res[k].v;if(res[k].v>max)max=res[k].v}});
+    var tieTol=Math.max(1e-9,bestV*1e-9);
+    var bests=KEYS.filter(function(k){return res[k].ok&&Math.abs(res[k].v-bestV)<=tieTol});
+    var cand=[];
+    KEYS.forEach(function(k){
+      var row=$('#cr-'+k),bar=$('.cbar',row),val=$('.cval',row);
+      if(res[k].ok)cand.push(k);
+      row.classList.toggle('na',!res[k].ok);
+      row.classList.toggle('best',bests.indexOf(k)>=0);
+      bar.style.width=res[k].ok?Math.max(2,res[k].v/max*100)+'%':'0%';
+      val.textContent=res[k].ok?fmtUs(res[k].v):'N/A';
+    });
+    function explainUnique(best){
+      var others=KEYS.filter(function(k){return res[k].ok&&k!==best}).sort(function(x,y){return res[x].v-res[y].v});
+      if(!others.length)return '当前只有一个可用候选。';
+      var second=others[0],adv=[
+        {k:'α',v:res[second].a-res[best].a,desc:'通信步数/固定时延'},
+        {k:'β',v:res[second].b-res[best].b,desc:'关键路径传输量'},
+        {k:'γ',v:res[second].g-res[best].g,desc:'关键路径归约量'}
+      ].sort(function(x,y){return y.v-x.v});
+      var main=adv[0];
+      var base='相对次优 '+second+'，'+best+' 当前总耗时少约 '+((res[second].v/res[best].v-1)*100).toFixed(1)+'%。';
+      if(main.v>tieTol)base+='主要优势来自 <b>'+main.k+' 项</b>（'+main.desc+'）：'+fmtUs(res[best][main.k==='α'?'a':main.k==='β'?'b':'g'])+' vs '+fmtUs(res[second][main.k==='α'?'a':main.k==='β'?'b':'g'])+'。';
+      else base+='各成本项非常接近，差异主要来自多项小幅累积。';
+      if(best==='NHR'&&!pow2)base+=' 当前 p='+p+' 为非 2 次幂，RHD 按本课规整公式不参与比较。';
+      if(best==='Mesh')base+=' Mesh 仅因当前选择了 FullMesh 拓扑才参与候选。';
+      return base;
+    }
+    var bestLabel,reason;
+    if(bests.length>1){
+      bestLabel=bests.join(' ≈ ');
+      if(bests.indexOf('RHD')>=0&&bests.indexOf('NHR')>=0){
+        reason='在本课简化模型下，RHD 与 NHR 的 α、β、γ 三项完全相同，因此这里是<b>并列最优</b>；真实 HCCL 实现仍需结合产品拓扑、具体算法实现和实测结果选择。';
+      }else{
+        reason='这些算法在当前简化模型下计算结果相同，因此判为<b>并列最优</b>。';
+      }
+    }else{
+      bestLabel=bests[0];reason=explainUnique(bests[0]);
+    }
+    $('#calcNote').innerHTML='当前候选：'+cand.join('、')+'　→　预测最优：<b>'+bestLabel+'</b><br>'+reason+'<br><span style="color:#64748b">模型只回答"为什么值得试"——最终以目标硬件实测为准。</span>';
+  }
+  [el.p,el.n,el.a,el.b].forEach(function(i){i.addEventListener('input',update)});
+  [el.rhd,el.nhr].forEach(function(i){i.addEventListener('change',update)});
+  var PRESETS={
+    a:{topo:'mesh',p:8,nv:(Math.log2(4*1024)-10)/0.18,a:5,b:25,rhd:false,nhr:false},
+    b:{topo:'general',p:16,nv:(Math.log2(1048576)-10)/0.18,a:5,b:25,rhd:true,nhr:false},
+    c:{topo:'general',p:15,nv:(Math.log2(268435456)-10)/0.18,a:5,b:25,rhd:true,nhr:true},
+    d:{topo:'general',p:4,nv:(Math.log2(67108864)-10)/0.18,a:5,b:25,rhd:false,nhr:false}};
+  $$('.pbtn').forEach(function(btn){
+    btn.addEventListener('click',function(){
+      var pr=PRESETS[btn.getAttribute('data-p')];
+      el.p.value=pr.p;el.n.value=pr.nv;el.a.value=pr.a;el.b.value=pr.b;
+      el.rhd.checked=pr.rhd;el.nhr.checked=pr.nhr;
+      topo=pr.topo;
+      $$('#calcTopo label').forEach(function(x){x.classList.toggle('on',x.getAttribute('data-v')===pr.topo)});
+      update();
+    });
+  });
+  update();
+})();
+})();
+</script>
+
+<div class="hc-footnav">
+  <a class="hc-fn prev" href="../02/"><span>← 上一课</span><b>十大集合通信原语：谁是谁的谁</b></a>
+  <a class="hc-fn next" href="../04/"><span>下一课 →</span><b>HCCL全景架构——一张图看懂五层结构</b></a>
+</div>
+</body>
+</html>

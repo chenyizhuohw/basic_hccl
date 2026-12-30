@@ -1,0 +1,118 @@
+/* 大话集合通信 · 课程页增强样式（由 scripts/build.mjs 注入） */
+:root{--hc-bar-h:44px}
+
+/* 顶部固定条占位，课程原有 sticky 导航下移 */
+body{padding-top:var(--hc-bar-h)!important}
+body > nav{top:var(--hc-bar-h)!important}
+section[id],div[id]{scroll-margin-top:112px}
+
+.hc-bar{
+  position:fixed;
+  top:0;
+  left:0;
+  right:0;
+  height:var(--hc-bar-h);
+  z-index:1000;
+  background:rgba(15,23,42,.96);
+  color:#e2e8f0;
+  font-family:"PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+  line-height:1.4;
+  box-shadow:0 4px 18px rgba(2,6,23,.18);
+  -webkit-backdrop-filter:blur(8px);
+  backdrop-filter:blur(8px);
+}
+.hc-bar-in{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  max-width:1100px;
+  height:100%;
+  margin:0 auto;
+  padding:0 14px;
+}
+.hc-brand{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  color:#fff;
+  font-size:14px;
+  font-weight:800;
+  text-decoration:none;
+  white-space:nowrap;
+}
+.hc-brand:hover{color:#7dd3fc}
+.hc-links{
+  display:flex;
+  align-items:center;
+  gap:2px;
+  margin-left:auto;
+}
+.hc-links a{
+  padding:6px 9px;
+  border-radius:8px;
+  color:#cbd5e1;
+  font-size:13px;
+  font-weight:600;
+  text-decoration:none;
+  white-space:nowrap;
+}
+.hc-links a:hover{color:#fff;background:rgba(255,255,255,.1)}
+.hc-pager{display:flex;align-items:center;gap:6px;margin-left:6px}
+.hc-pager a{
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  padding:6px 10px;
+  border:1px solid rgba(255,255,255,.2);
+  border-radius:999px;
+  color:#e2e8f0;
+  font-size:12px;
+  font-weight:700;
+  text-decoration:none;
+  white-space:nowrap;
+}
+.hc-pager a:hover{background:#fff;border-color:#fff;color:#0f172a}
+
+.hc-footnav{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:16px;
+  max-width:1100px;
+  margin:10px auto 60px;
+  padding:0 20px;
+  font-family:"PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+  line-height:1.5;
+}
+.hc-fn{
+  display:flex;
+  flex-direction:column;
+  gap:4px;
+  padding:16px 18px;
+  border:1px solid #e2e8f0;
+  border-radius:14px;
+  background:#fff;
+  color:#0f172a;
+  text-decoration:none;
+  box-shadow:0 6px 20px rgba(15,23,42,.05);
+  transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease;
+}
+.hc-fn span{color:#64748b;font-size:12px;font-weight:700}
+.hc-fn b{font-size:14px;line-height:1.5;font-weight:700}
+.hc-fn:hover{
+  transform:translateY(-2px);
+  border-color:#93c5fd;
+  box-shadow:0 12px 28px rgba(37,99,235,.12);
+}
+.hc-fn.next{text-align:right}
+.hc-fn-spacer{display:block}
+
+@media (max-width:720px){
+  .hc-links a.hc-opt{display:none}
+  .hc-pager{display:none}
+  .hc-footnav{grid-template-columns:1fr}
+}
+@media (max-width:480px){
+  .hc-brand{font-size:13px}
+  .hc-links a{padding:6px 7px;font-size:12px}
+  .hc-footnav{padding:0 14px}
+}

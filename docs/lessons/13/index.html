@@ -1,0 +1,1642 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>大话集合通信 · 第13课：AICPU Launch——算子如何跑在NPU上</title>
+<style>
+:root{
+  --primary:#2563eb; --primary-dark:#1e40af; --accent:#f59e0b; --green:#10b981;
+  --ink:#1e293b; --ink-soft:#475569; --bg:#f1f5f9; --card:#ffffff;
+  --canvas:#0b1220; --canvas-ink:#e2e8f0; --line:#e2e8f0;
+  --c0:#38bdf8; --c1:#34d399; --c2:#f472b6; --c3:#fbbf24;
+  --radius:16px;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{font-family:"PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);line-height:1.8}
+
+/* ===== 顶部横幅 ===== */
+.hero{background:linear-gradient(135deg,#1e3a8a 0%,#2563eb 55%,#0ea5e9 100%);color:#fff;padding:48px 24px 40px}
+.hero-inner{max-width:1100px;margin:0 auto}
+.series{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.3);padding:4px 14px;border-radius:999px;font-size:14px;letter-spacing:2px}
+.hero h1{font-size:clamp(26px,4vw,40px);margin:16px 0 8px;font-weight:800}
+.hero .sub{opacity:.92;font-size:16px;max-width:860px}
+.meta{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+.meta span{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.25);border-radius:8px;padding:4px 12px;font-size:13px}
+
+/* ===== 导航 ===== */
+nav{position:sticky;top:0;z-index:99;background:rgba(255,255,255,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);box-shadow:0 2px 10px rgba(15,23,42,.05)}
+nav .nav-inner{max-width:1100px;margin:0 auto;display:flex;gap:4px;overflow-x:auto;padding:0 12px}
+nav a{white-space:nowrap;padding:13px 14px;font-size:14px;color:var(--ink-soft);text-decoration:none;border-bottom:3px solid transparent;font-weight:600}
+nav a:hover{color:var(--primary);border-color:var(--primary)}
+
+/* ===== 布局 ===== */
+main{max-width:1100px;margin:0 auto;padding:32px 20px 80px}
+.card{background:var(--card);border-radius:var(--radius);box-shadow:0 4px 20px rgba(15,23,42,.06);padding:36px 40px;margin-bottom:36px;border-top:4px solid var(--primary)}
+.card.orange{border-top-color:var(--accent)}
+.card.green{border-top-color:var(--green)}
+.sec-tag{display:inline-block;background:#eff6ff;color:var(--primary);font-size:13px;font-weight:700;padding:3px 12px;border-radius:999px;letter-spacing:1px;margin-bottom:10px}
+.card h2{font-size:26px;margin-bottom:20px;display:flex;align-items:center;gap:10px}
+.card h3{font-size:19px;margin:26px 0 12px;color:var(--primary-dark)}
+.card h4{font-size:16px;margin:20px 0 8px;color:#334155}
+.card p{margin-bottom:14px;color:#334155}
+.card ul,.card ol{margin:0 0 16px 24px;color:#334155}
+.card li{margin-bottom:8px}
+b,strong{color:var(--ink)}
+.hero .sub b,.hero h1 b{color:#fff}
+.stage b{color:#fff}
+.next p b{color:#fff;font-weight:800}
+.hl{background:linear-gradient(transparent 62%,#fde68a 62%);font-weight:700}
+.term{border-bottom:2px dashed var(--accent);cursor:help;font-weight:600}
+
+/* 提示框 */
+.metaphor,.keypoint,.warn{border-radius:12px;padding:16px 20px;margin:18px 0;font-size:15px}
+.metaphor{background:#fffbeb;border:1px solid #fde68a;border-left:5px solid var(--accent)}
+.keypoint{background:#ecfdf5;border:1px solid #a7f3d0;border-left:5px solid var(--green)}
+.warn{background:#fef2f2;border:1px solid #fecaca;border-left:5px solid #ef4444}
+.metaphor .t,.keypoint .t,.warn .t{font-weight:800;display:block;margin-bottom:6px}
+
+/* 信息速览面板（图标 + 分行，用于密集概念的排版） */
+.infopanel{background:#fff;border:1px solid #bfdbfe;border-radius:12px;padding:12px 18px;margin:0 0 10px}
+.infopanel .pt{margin:0 0 6px;font-weight:800;color:var(--primary-dark);font-size:14.5px}
+.inforow{display:flex;gap:10px;align-items:flex-start;padding:4px 0}
+.inforow .ic{flex:none;font-size:16px;line-height:1.7}
+.inforow p{margin:0;font-size:14px;color:#334155}
+
+/* 学习目标卡片 */
+.goal-major{display:flex;gap:20px;background:#f8fafc;border:1px solid var(--line);border-left:5px solid var(--primary);border-radius:14px;padding:20px 24px;margin-bottom:16px;align-items:flex-start;transition:box-shadow .25s,transform .25s}
+.goal-major:hover{box-shadow:0 6px 20px rgba(37,99,235,.12);transform:translateX(3px)}
+.goal-major .gn{flex:none;width:52px;height:52px;border-radius:14px;background:linear-gradient(135deg,#2563eb,#0ea5e9);color:#fff;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800;box-shadow:0 4px 12px rgba(37,99,235,.35)}
+.goal-major .gb{flex:1;min-width:0}
+.goal-major h3{margin:2px 0 4px;font-size:17.5px;color:var(--primary-dark)}
+.goal-major .gq{font-size:15px;color:#475569;margin:0 0 10px;font-style:italic}
+.goal-major .gref{margin:10px 0 0;font-size:12.5px;color:var(--ink-soft)}
+.goal-major .gref a{color:var(--primary);text-decoration:none;border-bottom:1px dashed var(--primary);margin:0 2px}
+.goal-major .gref a:hover{border-bottom-style:solid}
+
+/* 开篇故事 */
+.story{background:linear-gradient(135deg,#fffbeb,#fff7ed);border:1px solid #fde68a;border-radius:12px;padding:24px 28px;margin:10px 0}
+.story p{margin-bottom:10px}
+.story .hero-name{color:#b45309;font-weight:800}
+
+/* ===== 动画画布通用 ===== */
+.stage{background:var(--canvas);border-radius:14px;padding:18px;margin:20px 0;color:var(--canvas-ink);overflow-x:auto}
+.stage h4{color:#93c5fd;font-size:15px;margin-bottom:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.stage h4 .pill{font-size:12px;background:rgba(56,189,248,.15);border:1px solid rgba(56,189,248,.4);color:#7dd3fc;border-radius:999px;padding:1px 10px;font-weight:600}
+.ctrl{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
+.btn{cursor:pointer;border:none;border-radius:8px;padding:9px 18px;font-size:14px;font-weight:700;font-family:inherit;transition:transform .1s,box-shadow .2s}
+.btn:active{transform:scale(.96)}
+.btn-play{background:var(--primary);color:#fff}
+.btn-play:hover{background:var(--primary-dark)}
+.btn-ghost{background:rgba(255,255,255,.08);color:#cbd5e1;border:1px solid rgba(255,255,255,.2)}
+.btn-ghost:hover{background:rgba(255,255,255,.16)}
+.stepper{display:flex;gap:6px;margin-left:auto;align-items:center}
+.dot{width:10px;height:10px;border-radius:50%;background:rgba(255,255,255,.18);transition:.3s}
+.dot.on{background:#38bdf8;box-shadow:0 0 8px #38bdf8}
+.narr{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:14px 18px;margin-top:14px;font-size:15px;min-height:74px;color:#e2e8f0}
+.narr .step-no{color:#7dd3fc;font-weight:800;margin-right:8px}
+.narr b{color:#ffffff}
+
+/* ===== SVG 动画通用 ===== */
+svg{display:block;margin:0 auto;max-width:100%}
+svg text{font-family:inherit}
+.svgtext{paint-order:stroke;stroke:#0b1220;stroke-width:3px;stroke-linejoin:round}
+.pblk{transition:transform 1.05s cubic-bezier(.55,.05,.35,1),opacity .5s ease}
+.hide{opacity:0;pointer-events:none}
+.spin{animation:spin 1.4s linear infinite;transform-box:fill-box;transform-origin:center}
+@keyframes spin{to{transform:rotate(360deg)}}
+.blink{animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:.25}}
+.pulse{animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:.55}50%{opacity:1}}
+.glow{filter:drop-shadow(0 0 8px rgba(56,189,248,.9))}
+.dashflow{stroke-dasharray:7 6;animation:dash 1.2s linear infinite}
+@keyframes dash{to{stroke-dashoffset:-26}}
+.breathe{animation:breathe 2.4s ease-in-out infinite}
+@keyframes breathe{0%,100%{opacity:.45}50%{opacity:1}}
+svg.snap .pblk{transition:none!important}
+
+/* ===== Tab 切换 ===== */
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.tab{cursor:pointer;background:rgba(255,255,255,.07);color:#cbd5e1;border:1px solid rgba(255,255,255,.18);border-radius:8px;padding:8px 16px;font-size:14px;font-weight:700;font-family:inherit}
+.tab.on{background:#2563eb;color:#fff;border-color:#2563eb}
+.tabpane{display:none}
+.tabpane.on{display:block;animation:fadein .5s}
+/* SVG 下方源码路径说明条（HTML 排版，自动换行不压线） */
+.srccap{margin-top:12px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);border-radius:9px;padding:8px 14px;font-size:12.5px;color:#94a3b8;display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline}
+.srccap b{color:#7dd3fc;font-weight:700}
+.srccap code{font-family:inherit;color:#7dd3fc;word-break:break-all}
+.srccap .sub{color:#64748b;font-size:11.5px}
+/* 内联 code 统一使用正文字体（与 Host / NPU / Device 等英文一致）；仅代码块 pre 保留 IDE 等宽深色风格 */
+.card code{font-family:inherit;background:#eff6ff;color:#1d4ed8;border-radius:5px;padding:0 6px;font-size:.92em;word-break:break-all}
+@keyframes fadein{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+/* ===== 步骤流（Device 六步 / 引擎分工） ===== */
+.flow-wrap{padding:6px 2px 2px;min-width:720px}
+.flow-steps{display:flex;align-items:stretch;justify-content:center;gap:0}
+.fstep{flex:1;min-width:118px;background:rgba(255,255,255,.05);border:1.5px solid rgba(255,255,255,.15);border-radius:12px;padding:14px 8px;text-align:center;transition:.45s;margin:0 3px}
+.fstep .ico{font-size:26px;display:block;margin-bottom:6px;filter:grayscale(1);opacity:.4;transition:.45s}
+.fstep b{display:block;color:#cbd5e1;font-size:13.5px;transition:.45s}
+.fstep span{display:block;color:#b6c4d9;font-size:11.5px;margin-top:4px;line-height:1.5}
+.fstep.lit{border-color:#f59e0b;background:rgba(245,158,11,.1);transform:translateY(-5px);box-shadow:0 6px 18px rgba(245,158,11,.18)}
+.fstep.lit .ico{filter:none;opacity:1}
+.fstep.lit b{color:#fbbf24}
+.fstep.lit span{color:#e2e8f0}
+.flow-arrow{align-self:center;color:#94a3b8;font-size:19px;transition:.4s;flex:none}
+.flow-arrow.lit{color:#f59e0b;text-shadow:0 0 8px rgba(245,158,11,.6)}
+.fstep.done{border-color:rgba(52,211,153,.55);background:rgba(52,211,153,.07)}
+.fstep.done .ico{filter:none;opacity:.85}
+.fstep.done b{color:#6ee7b7}
+
+/* ===== 缓存录像机 ===== */
+.recwrap{display:flex;flex-direction:column;gap:14px;min-width:660px}
+.recrow{border:1.5px dashed rgba(255,255,255,.2);border-radius:14px;padding:14px 18px;transition:.35s}
+.recrow.first{border-color:rgba(56,189,248,.4)}
+.recrow.second{border-color:rgba(52,211,153,.4)}
+.recrow.on{background:rgba(255,255,255,.045)}
+.recrow h5{font-size:14px;margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.recrow.first h5{color:#7dd3fc}
+.recrow.second h5{color:#6ee7b7}
+.recbadge{font-size:11px;font-weight:800;border-radius:999px;padding:1px 10px;letter-spacing:1px}
+.recbadge.rec{background:#7f1d1d;color:#fecaca;border:1px solid #ef4444}
+.recbadge.rec.blink{animation:blink 1s steps(2) infinite}
+.recbadge.play{background:#064e3b;color:#a7f3d0;border:1px solid #10b981}
+.recsteps{display:flex;gap:8px;flex-wrap:wrap}
+.recchip{border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.05);border-radius:9px;padding:8px 12px;font-size:12px;color:#94a3b8;transition:.4s;opacity:.45;transform:translateY(4px)}
+.recchip b{color:#e2e8f0}
+.recchip.show{opacity:1;transform:none;border-color:#fbbf24;background:rgba(251,191,36,.1);color:#fde68a}
+.recchip.show b{color:#fde047}
+.recchip.done{opacity:.85;border-color:#34d399;background:rgba(52,211,153,.08);color:#a7f3d0}
+.recchip.done b{color:#6ee7b7}
+.rectape{margin-top:10px;font-size:12.5px;color:#94a3b8}
+.rectape b{color:#fde047}
+
+/* ===== 代码块 ===== */
+.codebox{background:#0f172a;border-radius:12px;margin:18px 0;overflow:hidden;border:1px solid #1e293b}
+.codebox .bar{display:flex;align-items:center;gap:8px;background:#1e293b;padding:9px 16px;font-size:12.5px;color:#cbd5e1}
+.codebox .bar i{width:11px;height:11px;border-radius:50%;display:inline-block}
+.codebox .bar i:nth-child(1){background:#ef4444}.codebox .bar i:nth-child(2){background:#f59e0b}.codebox .bar i:nth-child(3){background:#22c55e}
+.codebox pre{padding:18px 20px;overflow-x:auto;font-size:13.5px;line-height:1.75;font-family:"Cascadia Code",Consolas,"Courier New",monospace;color:#e2e8f0}
+.kw{color:#c084fc}.fn{color:#7dd3fc}.cm{color:#8b9bb4;font-style:italic}.st{color:#fdba74}.num{color:#f472b6}.ty{color:#5eead4}
+.copy-btn{margin-left:auto;cursor:pointer;border:1px solid rgba(148,163,184,.35);background:rgba(255,255,255,.06);color:#cbd5e1;border-radius:7px;padding:4px 10px;font-size:12px;font-weight:700;font-family:inherit;line-height:1.4;transition:background .2s,border-color .2s,color .2s}
+.copy-btn:hover{background:rgba(56,189,248,.14);border-color:rgba(56,189,248,.55);color:#e0f2fe}
+.copy-btn.copied{background:rgba(52,211,153,.14);border-color:rgba(52,211,153,.55);color:#a7f3d0}
+
+/* ===== 表格 ===== */
+.tbl{width:100%;border-collapse:collapse;margin:18px 0;font-size:14.5px;min-width:620px}
+.tbl-wrap{overflow-x:auto}
+.tbl th{background:#1e40af;color:#fff;padding:12px 14px;text-align:left;font-weight:700}
+.tbl td{padding:11px 14px;border-bottom:1px solid var(--line);color:#334155;vertical-align:top}
+.tbl tr:nth-child(even) td{background:#f8fafc}
+.tbl td:first-child{font-weight:700;white-space:nowrap;color:var(--primary-dark)}
+
+/* ===== 练习题 ===== */
+.quiz{background:#f8fafc;border:1px solid var(--line);border-radius:14px;padding:22px 26px;margin-bottom:20px}
+.quiz .qtitle{font-weight:800;margin-bottom:14px;font-size:16px}
+.quiz .qtitle .qn{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:8px;background:var(--primary);color:#fff;font-size:14px;margin-right:10px;vertical-align:-4px}
+.opts{display:grid;gap:10px}
+.opt{cursor:pointer;background:#fff;border:1.5px solid #cbd5e1;border-radius:10px;padding:11px 16px;font-size:15px;transition:.2s;user-select:none}
+.opt:hover{border-color:var(--primary);background:#eff6ff}
+.opt .tag{display:inline-block;width:24px;font-weight:800;color:var(--primary)}
+.quiz.right .opt.correct{background:#ecfdf5;border-color:var(--green);font-weight:700}
+.quiz.wrong .opt.correct{background:#ecfdf5;border-color:var(--green)}
+.quiz.wrong .opt.incorrect{background:#fef2f2;border-color:#ef4444}
+.quiz.done .opt{cursor:default}
+.explain{display:none;margin-top:14px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:13px 16px;font-size:14.5px;color:#1e3a8a}
+.explain.show{display:block;animation:fadein .4s}
+.explain b{color:var(--primary-dark)}
+
+/* ===== 动手实践 ===== */
+.lab-step{border-left:4px solid #2563eb;background:#f8fafc;border-radius:0 12px 12px 0;padding:16px 20px;margin:16px 0}
+.lab-step > .num{display:inline-flex;width:28px;height:28px;border-radius:50%;background:#2563eb;color:#fff;align-items:center;justify-content:center;font-weight:800;margin-right:8px}
+.lab-step h4{display:inline;color:#1e40af}
+.lab-step p{margin:8px 0 0}
+.todo{background:#fffbeb;border:1px solid #fde68a;border-left:4px solid #f59e0b;border-radius:10px;padding:15px 18px;margin:14px 0}
+.todo .th{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:7px}
+.todo .th b{color:#92400e}
+.todo-copy{border:1px solid #f59e0b;background:#fff7ed;color:#92400e;border-radius:7px;padding:4px 10px;font-size:12px;font-family:inherit;cursor:pointer}
+.todo-copy.copied{background:#ecfdf5;border-color:#10b981;color:#047857}
+.checkline{display:flex;gap:8px;align-items:flex-start;margin:6px 0;color:#475569}
+.checkline input{margin-top:7px}
+
+/* ===== 术语表 ===== */
+.glossary{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+.gitem{background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:13px 16px}
+.gitem b{color:var(--primary-dark)}
+.gitem .en{color:var(--ink-soft);font-size:13px;margin-right:6px}
+.gitem p{margin:4px 0 0;font-size:14px}
+
+/* 下节预告 & 页脚 */
+.next{background:linear-gradient(135deg,#1e3a8a,#2563eb);color:#fff;border-radius:var(--radius);padding:32px 40px;margin-bottom:36px}
+.next h2{color:#fff;margin-bottom:12px}
+.next p{color:#dbeafe}
+.next .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.next .chips span{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:3px 12px;font-size:13px}
+footer{text-align:center;color:var(--ink-soft);font-size:13px;padding-bottom:40px}
+
+/* 小结 */
+.sumflow{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin:18px 0;min-width:720px}
+.sumflow-wrap{overflow-x:auto}
+.sumitem{border:1px solid var(--line);border-radius:12px;padding:15px 10px;background:#f8fafc;text-align:center}
+.sumitem .si{font-size:24px}
+.sumitem b{display:block;color:#1e40af;margin:3px 0}
+.sumitem span{font-size:12.5px;color:#64748b}
+
+@media (max-width:760px){
+  .card{padding:26px 20px}
+  nav a{padding:12px 10px;font-size:13px}
+  .sumflow{grid-template-columns:1fr 1fr;min-width:0}
+  .recwrap{min-width:0}
+  .flow-wrap{min-width:0}
+  .flow-steps{flex-wrap:wrap;gap:8px}
+  .fstep{min-width:44%}
+  .card{overflow-wrap:anywhere}
+  .glossary{grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr))}
+  .codebox .bar i,.copy-btn{flex:none}
+}
+@media print{nav,.ctrl,.copy-btn,.todo-copy{display:none!important}.card{box-shadow:none;break-inside:avoid}.stage{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}}
+</style>
+<link rel="stylesheet" href="../../assets/lesson.css">
+</head>
+<body>
+<div class="hc-bar" role="navigation" aria-label="站点导航">
+  <div class="hc-bar-in">
+    <a class="hc-brand" href="../../">📡 大话集合通信</a>
+    <div class="hc-links">
+      <a href="../../">首页</a>
+      <a class="hc-opt" href="../../#lessons">课程目录</a>
+      <a href="../../?focus=search">🔍 搜索</a>
+      <a class="hc-opt" href="https://github.com/chenyizhuohw/basic_hccl" target="_blank" rel="noopener">GitHub</a>
+    </div>
+    <div class="hc-pager"><a href="../12/" title="传输层揭秘：从 UB 到 RoCE">← 上一课</a><a href="../14/" title="排错工具箱——日志 / Profiling / Dump 三板斧">下一课 →</a></div>
+  </div>
+</div>
+
+<!-- ============ 顶部 ============ -->
+<div class="hero">
+  <div class="hero-inner">
+    <span class="series">📡 大话集合通信系列 · 共 16 课</span>
+    <h1>第 13 课：AICPU Launch——算子如何跑在 NPU 上</h1>
+    <p class="sub">你在代码里写下一行 <b>HcclAllReduce(...)</b>，它明明跑在 CPU 上，NPU 是怎么知道要干活、又怎么干起来的？这一课把这次"远程指挥"的全程走一遍：<b>下单 → 打包 → 过桥 → 拆单 → 施工 → 回执</b>。走完之后，"算子跑在 NPU 上"就不再是一句口号。</p>
+    <div class="meta">
+      <span>⏱ 学习用时：90分钟（阅读55分钟＋实践35分钟）</span>
+      <span>📚 分类：平台 · 执行</span>
+      <span>🧩 前置要求：第 1 ~ 12 课</span>
+    </div>
+  </div>
+</div>
+
+<nav>
+  <div class="nav-inner">
+    <a href="#goals">🎯 学习目标</a>
+    <a href="#story">📖 开篇故事</a>
+    <a href="#journey">🧭 全景之旅</a>
+    <a href="#luggage">📦 两件行李</a>
+    <a href="#device">⚙️ 到站开工</a>
+    <a href="#engine">🔥 调度与施工</a>
+    <a href="#cache">📼 录一次放多次</a>
+    <a href="#source">🗂 源码导航</a>
+    <a href="#exercises">✍️ 课后练习</a>
+    <a href="#lab">💻 动手实践</a>
+    <a href="#glossary">📔 术语表</a>
+  </div>
+</nav>
+
+<main>
+
+<!-- ============ 学习目标 ============ -->
+<section class="card" id="goals">
+  <span class="sec-tag">开课前 · 先明确靶心</span>
+  <h2>🎯 本课学习目标</h2>
+  <p>三条目标层层递进：<b>先看懂全程（全景）→ 再分清角色（谁搬谁干）→ 最后动手验（源码）</b>。</p>
+
+  <div class="goal-major">
+    <span class="gn">1</span>
+    <div class="gb">
+      <h3>🧭 看懂一次下发的全程</h3>
+      <p class="gq">能按顺序讲出从 HcclAllReduce 到 NPU 执行的六个站点，说清 Host 和 Device 各干什么。</p>
+      <p class="gref">对应章节：<a href="#journey">🧭 全景之旅</a></p>
+    </div>
+  </div>
+
+  <div class="goal-major">
+    <span class="gn">2</span>
+    <div class="gb">
+      <h3>📦 分清两件行李、三条引擎路径</h3>
+      <p class="gq">知道 OpParam 和 resCtx 分别装什么、怎么过桥。分清 AICPU、AIV、CCU 三条路径中，编排在哪完成、任务由谁执行。</p>
+      <p class="gref">对应章节：<a href="#luggage">📦 两件行李</a> · <a href="#engine">🔥 三条引擎路径</a></p>
+    </div>
+  </div>
+
+  <div class="goal-major">
+    <span class="gn">3</span>
+    <div class="gb">
+      <h3>📼 理解"录一次、放多次"</h3>
+      <p class="gq">明白 Task Cache 为什么能让重复下发直接重放，并能在真实仓库里找到这条链路的关键代码。</p>
+      <p class="gref">对应章节：<a href="#cache">📼 录一次放多次</a> · <a href="#lab">💻 动手实践</a></p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 开篇故事 ============ -->
+<section class="card orange" id="story">
+  <span class="sec-tag">用故事开个头</span>
+  <h2>📖 开篇故事：小明的快递站</h2>
+  <div class="story">
+    <p><span class="hero-name">小明</span>在工位上写下一行 <b>HcclAllReduce</b>，点了运行。</p>
+    <p>导师不紧不慢地问："这一行代码在本机 CPU 上执行，本机的 NPU <b>怎么知道</b>你要干活？包裹是谁打的包？货是谁装的车？到了 NPU 那边，又是谁拆的包、谁搬的货？"</p>
+    <p>小明愣住了：路是通了，可他从来没见过<b>货车出发的那一刻</b>。</p>
+    <p>导师笑了："今天带你走一趟快递站。记住六个动作——<b>下单、打包、装车、拆单、施工、回执</b>。这趟走完，你就真正见过'算子跑在 NPU 上'了。"</p>
+  </div>
+  <div class="keypoint"><span class="t">📌 划重点</span>
+    本机 Host 到 NPU 的<b>桥</b>，负责下发参数和任务；各 Rank 之间的<b>路</b>，负责传输通信数据。两者在"施工"那一刻汇合。
+  </div>
+</section>
+
+<!-- ============ 全景之旅 ============ -->
+<section class="card" id="journey">
+  <span class="sec-tag">概念 01 · 先看全程再进细节</span>
+  <h2>🧭 全景：一次下发的六站旅程</h2>
+  <p>先不进任何细节，把全程连起来看一遍。蓝框是你写代码的 <b>Host（CPU 进程）</b>，紫框是 <b>NPU 上的 AICPU 和通信任务</b>。上方的桥传下发参数，下方单独画出 NPU 用户流上的 Wait。本例的 HCOMM 版本不低于 9.0.0，设备类型是 <code>DEV_TYPE_950</code> 或 <code>DEV_TYPE_960</code>。一次多 Rank 的 AllReduce 单算子调用走 <code>COMM_ENGINE_AICPU_TS</code>，选中 <code>AicpuAllReduceSoleMeshTwoShot</code>，首次下发要准备资源。</p>
+
+  <div class="stage">
+    <h4>🖥 动画：一次集合通信的完整下发 <span class="pill">建议先自动播放，再逐步细看</span></h4>
+    <svg id="animA" viewBox="0 0 960 530" width="960" height="530" aria-label="下发全旅程动画"></svg>
+    <div class="ctrl">
+      <button class="btn btn-play" id="btnAPlay">▶ 自动播放</button>
+      <button class="btn btn-ghost" id="btnANext">下一步 ▶</button>
+      <button class="btn btn-ghost" id="btnAReset">↺ 重置</button>
+      <div class="stepper" id="stepperA"></div>
+    </div>
+    <div class="narr" id="narrA"><span class="step-no">Step 0/7</span>初始状态：左边 Host 进程里，用户代码刚刚调用 HcclAllReduce；右边 NPU 一片安静——AICPU 调度中心和施工队都在待命。</div>
+  </div>
+
+  <div class="keypoint"><span class="t">📌 划重点</span>
+    六个站点一条线：<b>① 下单</b>（API 调用）→ <b>② 打包</b>（Host 准备参数）→ <b>③ 装车过桥</b>（参数搬运到 Device）→ <b>④ 拆单</b>（AICPU 接收并展开）→ <b>⑤ 施工</b>（执行通信任务）→ <b>⑥ 回执</b>（通知用户 stream 可以继续）。<b>①②③在 Host，④⑤⑥在 NPU。</b>
+  </div>
+</section>
+
+<!-- ============ 两件行李 ============ -->
+<section class="card orange" id="luggage">
+  <span class="sec-tag">概念 02 · 站点②③放大</span>
+  <h2>📦 两件行李：随身包与大宗货</h2>
+  <p>回看全景动画的第 ①② 步：用户调用 <b>HcclAllReduce</b>（下单）之后、货车发车（第 ③ 步）之前，Host 侧要先完成两件准备工作——</p>
+
+  <div class="stage">
+    <h4>🖥 Host 侧函数链：从下单到发车 <span class="pill">先混个脸熟，动手实践再逐一细看</span></h4>
+    <div class="flow-wrap">
+      <div class="flow-steps">
+        <div class="fstep done"><span class="ico">🧑</span><b>HcclAllReduce</b><span>用户下单</span></div>
+        <div class="flow-arrow">➜</div>
+        <div class="fstep done"><span class="ico">✅</span><b>参数校验</b><span>AllReduceInitAndCheck</span></div>
+        <div class="flow-arrow">➜</div>
+        <div class="fstep done"><span class="ico">🧳</span><b>AllReduceOutPlace</b><span>填参数 · 选算法 · 调 HcclExecOp</span></div>
+        <div class="flow-arrow">➜</div>
+        <div class="fstep done"><span class="ico">🚚</span><b>AicpuKernelLaunch</b><span>发车过桥</span></div>
+      </div>
+    </div>
+    <div class="srccap"><span>📂 <b>函数链落点</b>：<code>src/ops/all_reduce/all_reduce.cc</code>（入口、校验、填参和选型）→ <code>src/ops/op_common/op_common.cc</code>（准备资源并下发）</span></div>
+  </div>
+  <ul>
+    <li><b>整理"这一次调用"的参数</b>：数据在哪、算多少、用什么算法……全部装进一个参数结构体——这就是<b>随身包 OpParam</b>；</li>
+    <li><b>准备"这个算法 + 通信域"的资源</b>：线程表、Notify 编号、CCL buffer 地址……首次准备好后<b>提前写入 Device 入库</b>——这就是<b>大宗货 resCtx</b>，之后资源命中时可以复用，不必重搬。</li>
+  </ul>
+  <p>下发要用的行李就这两件——一件每次随车过桥，一件提前入库。点击下面的标签，分别看看它们装了什么。</p>
+
+  <div class="stage">
+    <h4>🖥 动画：两件行李对比 <span class="pill">点击标签切换</span></h4>
+    <div class="tabs">
+      <button class="tab on" data-pane="paneOp">🎒 随身包 OpParam（每次都带）</button>
+      <button class="tab" data-pane="paneRes">🗃 大宗货 resCtx（入库可复用）</button>
+    </div>
+
+    <div class="tabpane on" id="paneOp">
+      <svg viewBox="0 0 880 260" width="880" height="260">
+        <rect x="30" y="30" width="820" height="220" rx="14" fill="rgba(56,189,248,.05)" stroke="#38bdf8" stroke-width="2"/>
+        <text x="440" y="66" text-anchor="middle" fill="#7dd3fc" font-size="16" font-weight="800" class="svgtext">OpParam = 描述"这一次调用"的随身包</text>
+        <rect x="70" y="100" width="360" height="130" rx="10" fill="#111c2e" stroke="#475569" stroke-width="1.5"/>
+        <text x="250" y="128" text-anchor="middle" fill="#94a3b8" font-size="12.5" font-weight="700" class="svgtext">装了什么</text>
+        <text x="90" y="152" fill="#e2e8f0" font-size="12.5" class="svgtext">· inputPtr / outputPtr（数据在哪）</text>
+        <text x="90" y="174" fill="#e2e8f0" font-size="12.5" class="svgtext">· count / dataType / op（算多少、怎么算）</text>
+        <text x="90" y="196" fill="#e2e8f0" font-size="12.5" class="svgtext">· 算法名（Selector 选好的）</text>
+        <text x="90" y="218" fill="#e2e8f0" font-size="12.5" class="svgtext">· resCtx 提货单（大宗货的取货凭证）</text>
+        <rect x="470" y="100" width="340" height="130" rx="10" fill="#111c2e" stroke="#475569" stroke-width="1.5"/>
+        <text x="640" y="128" text-anchor="middle" fill="#94a3b8" font-size="12.5" font-weight="700" class="svgtext">怎么过桥</text>
+        <text x="490" y="152" fill="#e2e8f0" font-size="12.5" class="svgtext">Kernel 下发时由 Runtime 整体拷贝</text>
+        <text x="490" y="174" fill="#e2e8f0" font-size="12.5" class="svgtext">（连尾部变长数据一起），</text>
+        <text x="490" y="196" fill="#e2e8f0" font-size="12.5" class="svgtext">每次调用都带一份新的——</text>
+        <text x="490" y="218" fill="#fbbf24" font-size="12.5" font-weight="700" class="svgtext">像随身行李，上车就走。</text>
+      </svg>
+      <div class="srccap"><span>📂 <b>OpParam 定义</b>：<code>src/ops/op_common/inc/alg_param.h</code></span><span class="sub">OpParam 结构体 · 尾部可挂变长数据</span></div>
+      <div class="narr" style="margin-top:10px"><span class="step-no">🎒</span>OpParam 描述<b>"这一次"</b>：数据在哪、算多少、用哪个算法。注意 inputPtr 本来就是 <b>Device 上的地址</b>——它不需要搬运，只需要"告知"。</div>
+    </div>
+
+    <div class="tabpane" id="paneRes">
+      <svg viewBox="0 0 880 260" width="880" height="260">
+        <rect x="30" y="30" width="820" height="220" rx="14" fill="rgba(251,191,36,.05)" stroke="#fbbf24" stroke-width="2"/>
+        <text x="440" y="66" text-anchor="middle" fill="#fde047" font-size="16" font-weight="800" class="svgtext">resCtx = 描述"这个算法+通信域"的大宗货</text>
+        <rect x="70" y="100" width="360" height="130" rx="10" fill="#111c2e" stroke="#475569" stroke-width="1.5"/>
+        <text x="250" y="128" text-anchor="middle" fill="#94a3b8" font-size="12.5" font-weight="700" class="svgtext">装了什么</text>
+        <text x="90" y="152" fill="#e2e8f0" font-size="12.5" class="svgtext">· 线程表（谁负责干活）</text>
+        <text x="90" y="174" fill="#e2e8f0" font-size="12.5" class="svgtext">· Notify 编号（怎么打招呼）</text>
+        <text x="90" y="196" fill="#e2e8f0" font-size="12.5" class="svgtext">· CCL buffer 地址（在哪卸货）</text>
+        <text x="90" y="218" fill="#e2e8f0" font-size="12.5" class="svgtext">· 拓扑、端口等通信资源信息</text>
+        <rect x="470" y="100" width="340" height="130" rx="10" fill="#111c2e" stroke="#475569" stroke-width="1.5"/>
+        <text x="640" y="128" text-anchor="middle" fill="#94a3b8" font-size="12.5" font-weight="700" class="svgtext">怎么过桥</text>
+        <text x="490" y="152" fill="#e2e8f0" font-size="12.5" class="svgtext">首次准备时：Host 上填好 → 序列化 →</text>
+        <text x="490" y="174" fill="#e2e8f0" font-size="12.5" class="svgtext">在 Device 开一块内存写进去（入库）。</text>
+        <text x="490" y="196" fill="#fbbf24" font-size="12.5" font-weight="700" class="svgtext">之后资源命中时复用，不再重搬——</text>
+        <text x="490" y="218" fill="#fbbf24" font-size="12.5" font-weight="700" class="svgtext">像大宗货物入仓，凭提货单取用。</text>
+      </svg>
+      <div class="srccap"><span>📂 <b>序列化入库</b>：<code>src/ops/op_common/op_common.cc</code></span><span class="sub">GetAlgResAICPU → Serialize → HcclMemcpyCtxHostToDevice</span></div>
+      <div class="narr" style="margin-top:10px"><span class="step-no">🗃</span>resCtx 描述<b>"长期资源"</b>：首次入库后，OpParam 里只带一张<b>提货单</b>（指针 + 大小），Device 拿单取货、反序列化即可还原全部资源。这里的"序列化"，就是把 C++ 结构体按格式压成一段<b>可整块搬运的字节流</b>；"反序列化"就是照着格式把它还原回来。</div>
+    </div>
+  </div>
+
+  <div class="keypoint"><span class="t">📌 划重点</span>
+    <p style="margin:0 0 8px">两件行李各有一份固定的装箱说明：<b>OpParam</b> 按结构体和尾部变长区整体拷贝。</p>
+    <p style="margin:0"><b>resCtx</b> 按约定顺序把字段写成字节流，变长数据会带长度。Device 侧照着同一套顺序拆包。这就是本课的 <b>H2D 参数传递</b>。
+  </div>
+
+  <h3>过桥的瞬间：谁在搬、谁在等</h3>
+  <p>发车前后还要打招呼。Host 在用户流上排入开工 Record 和完成 Wait。下面用 Notify（通知信号量）把<b>开工、完成两组依赖</b>连起来：</p>
+
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i> src/ops/op_common/op_common.cc · 开工 Record 与完成 Wait（调用摘录）<button class="copy-btn">复制</button></div>
+<pre><span class="cm">// ① 出发前：Host 通知 Device"可以开工了"</span>
+<span class="fn">HcommThreadNotifyRecordOnThread</span>(cpuTsThread, exportedCpuTsThread, notifyNumOnMainThread - 1);
+
+<span class="cm">// ② 返回前：Host 在用户 stream 上排入 Wait，等 Device 的"干完了"回执</span>
+<span class="fn">HcclThreadNotifyWaitOnThreadDefault</span>(cpuTsThread, param.aicpuRecordCpuIdx, hostNotifyWaitTime);</pre>
+  </div>
+
+  <div class="stage">
+    <h4>🖥 双向 Notify：开工与完成 <span class="pill">Record = 发信号 · Wait = 等信号</span></h4>
+    <svg viewBox="0 0 880 190" width="880" height="190">
+      <defs>
+        <marker id="mkA" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="#7dd3fc"/>
+        </marker>
+        <marker id="mkB" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="#6ee7b7"/>
+        </marker>
+      </defs>
+      <rect x="20" y="30" width="180" height="130" rx="12" fill="#111c2e" stroke="#38bdf8" stroke-width="2"/>
+      <text x="110" y="85" text-anchor="middle" fill="#7dd3fc" font-size="15" font-weight="800" class="svgtext">用户流（NPU）</text>
+      <text x="110" y="112" text-anchor="middle" fill="#94a3b8" font-size="12" class="svgtext">开工 Record · 完成 Wait</text>
+      <rect x="680" y="30" width="180" height="130" rx="12" fill="#111c2e" stroke="#c084fc" stroke-width="2"/>
+      <text x="770" y="85" text-anchor="middle" fill="#c084fc" font-size="15" font-weight="800" class="svgtext">通信主线程（NPU）</text>
+      <text x="770" y="112" text-anchor="middle" fill="#94a3b8" font-size="12" class="svgtext">开工 Wait · 完成 Record</text>
+      <line x1="210" y1="62" x2="670" y2="62" stroke="#7dd3fc" stroke-width="2.5" marker-end="url(#mkA)" class="dashflow"/>
+      <text x="440" y="50" text-anchor="middle" fill="#7dd3fc" font-size="13" font-weight="700" class="svgtext">① 开工信号：Record（"该干活了"）</text>
+      <line x1="670" y1="132" x2="210" y2="132" stroke="#6ee7b7" stroke-width="2.5" marker-end="url(#mkB)" class="dashflow"/>
+      <text x="440" y="158" text-anchor="middle" fill="#6ee7b7" font-size="13" font-weight="700" class="svgtext">② 完成回执：Record → 用户流上的 Wait 放行</text>
+      <circle cx="440" cy="97" r="16" fill="#0b1220" stroke="#fbbf24" stroke-width="2"/>
+      <text x="440" y="103" text-anchor="middle" fill="#fde047" font-size="15" font-weight="800" class="svgtext">⇄</text>
+    </svg>
+  </div>
+
+  <p>Wait 排在用户 stream 上，回执到了，同一条 stream 后面的任务才往下走。<code>HcclAllReduce</code> 返回成功时，Device 上可能还在干活。要在 CPU 上读结果，先用 <code>aclrtSynchronizeStream(stream)</code> 等这条 stream 完成，再把输出回读到 Host。</p>
+
+  <div class="warn"><span class="t">⚠️ 新手最常踩的坑</span>
+    以为"数据要从 Host 搬到 NPU 才能通信"。<b>错。</b>梯度等业务数据<b>从头到尾都在 NPU 内存里</b>；过桥的两件行李是：<b>OpParam 参数包</b>和<b>resCtx 资源货（需要入库时）</b>。数据通信全程不绕 Host——这正是第 1 课说过的"数据面不绕 Host"。
+  </div>
+</section>
+
+<!-- ============ Device 六步 ============ -->
+<section class="card" id="device">
+  <span class="sec-tag">概念 03 · 站点④⑤⑥放大</span>
+  <h2>⚙️ 到站开工：AICPU 的六个动作</h2>
+  <p>包裹过桥抵达 NPU，<b>AICPU 调度中心</b>开始上班。它在 Device 侧的入口函数叫 <b>HcclLaunchAicpuKernel</b>（真实代码在 kernel_launch.cc，654 行起）——这类由 so 注册、在 AI CPU 上执行的任务，CANN 里有个名字：<b>KFC Task</b>，速览如下：</p>
+  <div class="infopanel" style="margin:14px 0 16px">
+      <p class="pt">📋 KFC Task 速览</p>
+      <div class="inforow"><span class="ic">📁</span><p><b>文件形态</b>：so 装 Kernel 本体，ini 是构建时的登记表，构建生成 json，Runtime 按 json 加载。</p></div>
+      <div class="inforow"><span class="ic">📖</span><p><b>定义</b>：CANN 中由"so 名 + kernel 函数名"注册、在 AI CPU 上执行的任务。在本课的 ini 里，对应 <code>kernelSo</code> 和 <code>functionName</code>。</p></div>
+      <div class="inforow"><span class="ic">💬</span><p><b>口语叫法</b>："后台 KFC"——因它在控制核上跑、不占 AI Core；本课的 <code>libhccl_aicpu_kernel.so + HcclLaunchAicpuKernel</code> 就是一个标准的 KFC Task。</p></div>
+    </div>
+  <p style="margin:0 0 6px">顺着入口往下看，拆单派工、通信任务执行和回执是怎么接上的：</p>
+
+  <div class="stage">
+    <h4>🖥 动画：HcclLaunchAicpuKernel 六步拆解 <span class="pill">逐步点亮</span></h4>
+    <div class="flow-wrap">
+      <div class="flow-steps" id="devSteps">
+        <div class="fstep"><span class="ico">🔐</span><b>① 拿通行证</b><span>获取通信域引用<br>（出错也要干净退场）</span></div>
+        <div class="flow-arrow">➜</div>
+        <div class="fstep"><span class="ico">🧾</span><b>② 排队保序</b><span>需要时发保序通知<br>与 Host 侧配合</span></div>
+        <div class="flow-arrow">➜</div>
+        <div class="fstep"><span class="ico">📦</span><b>③ 拆包读图纸</b><span>反序列化 resCtx<br>（缓存有效就复用）</span></div>
+        <div class="flow-arrow">➜</div>
+        <div class="fstep"><span class="ico">⚙️</span><b>④ 拆单派工</b><span>Orchestrate 调用模板<br>展开并提交 task</span></div>
+        <div class="flow-arrow">➜</div>
+        <div class="fstep"><span class="ico">🔥</span><b>⑤ 施工队干活</b><span>按线程上的依赖执行<br>搬运和规约任务</span></div>
+        <div class="flow-arrow">➜</div>
+        <div class="fstep"><span class="ico">📮</span><b>⑥ 回执收尾</b><span>Device 主线程排入回执<br>释放通信域引用</span></div>
+      </div>
+    </div>
+    <div class="ctrl">
+      <button class="btn btn-play" id="btnDPlay">▶ 自动播放</button>
+      <button class="btn btn-ghost" id="btnDNext">下一步 ▶</button>
+      <button class="btn btn-ghost" id="btnDReset">↺ 重置</button>
+      <div class="stepper" id="stepperD"></div>
+    </div>
+    <div class="narr" id="narrD"><span class="step-no">Step 0/6</span>入口函数 HcclLaunchAicpuKernel 一进来，先用 sched_setscheduler 把自己调成普通调度策略，然后开始六个动作。</div>
+  </div>
+
+  <h3>先看地图：六个动作分布在代码的哪些位置</h3>
+  <p>入口函数从 L654 到 L860 约 200 行。先记住这张地图，再逐个动作看代码，就不会迷路：</p>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>动作</th><th>位置</th><th>关键调用</th></tr>
+    <tr><td>铺垫</td><td>入口开头 L656~L662</td><td>sched_setscheduler——把自己调成普通调度</td></tr>
+    <tr><td>① 拿通行证</td><td>L673~L677</td><td>HcommAcquireComm + CommRefGuard 守卫</td></tr>
+    <tr><td>② 排队保序</td><td>L679~L680</td><td>HcclOrderLaunchNotifyRecord</td></tr>
+    <tr><td>③ 拆包读图纸</td><td>L693~L701</td><td>GetResCtxWithCache / DeserializeResCtx</td></tr>
+    <tr><td>④ 拆单派工</td><td>调用独立函数 OpOrchestrate（L276~L323）</td><td>executor-&gt;Orchestrate</td></tr>
+    <tr><td>⑤ 施工队干活</td><td>任务由 ④ 调用的 AICPU 模板提交</td><td>KernelRun → 搬运、规约与同步（见实践 6）</td></tr>
+    <tr><td>⑥ 回执收尾</td><td>函数尾声 L828~L860</td><td>Notify Record / Profiling / ReleaseCommAndLogSuccess</td></tr>
+  </table>
+  </div>
+  <p><b>④ 的入口是 OpOrchestrate</b>。它调用执行器，执行器再调用模板的 <code>KernelRun</code>，把 ⑤ 要执行的通信任务排进去。下面逐个动作看代码（均为连续节选，行号以本地分支为准）。</p>
+
+  <h4>① 拿通行证：拿通信域引用，上好"出错保险"</h4>
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i> 真实代码 · kernel_launch.cc · L673~L677（连续节选）<button class="copy-btn">复制</button></div>
+<pre>    <span class="kw">if</span> (<span class="fn">HcommAcquireComm</span>(param-&gt;commName) != HCCL_SUCCESS) {
+        <span class="fn">HCCL_ERROR</span>(<span class="st">"%s HcommAcquireComm fail, commName[%s]"</span>, __func__, param-&gt;commName);
+        <span class="kw">return</span> <span class="num">1</span>;
+    }
+    <span class="fn">CommRefGuard</span> commGuard(param-&gt;commName);</pre>
+  </div>
+  <p>前两行按通信域名字拿到引用；最后一行的 <code>CommRefGuard</code> 是 C++ 的 RAII 守卫——后面<b>任何一步</b>失败提前 return，守卫析构时也会释放引用，保证"出错也干净退场"。</p>
+
+  <h4>② 排队保序：给保序线程发通知</h4>
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i> 真实代码 · kernel_launch.cc · L679~L680（连续节选）<button class="copy-btn">复制</button></div>
+<pre>    <span class="cm">// AICPU 按序下发</span>
+    <span class="fn">CHK_RET</span>(<span class="fn">HcclOrderLaunchNotifyRecord</span>(param));</pre>
+  </div>
+  <p>只有一行调用：两个保序线程句柄都有值时，Device 给 Host 的保序线程发通知，配合 <code>OrderLaunch</code> 的两段保序流程。没有句柄就跳过。这张"排队票"和前面的开工、完成回执各走各的。</p>
+
+  <h4>③ 拆包读图纸：凭提货单还原 resCtx</h4>
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i> 真实代码 · kernel_launch.cc · L693~L701（连续节选）<button class="copy-btn">复制</button></div>
+<pre>        std::shared_ptr&lt;<span class="kw">const</span> <span class="ty">AlgResourceCtxSerializable</span>&gt; cachedResCtxHolder;
+        std::unique_ptr&lt;<span class="ty">AlgResourceCtxSerializable</span>&gt; resCtx;
+        <span class="kw">const</span> <span class="ty">AlgResourceCtxSerializable</span>* resCtxPtr{<span class="kw">nullptr</span>};
+        <span class="kw">if</span> (param-&gt;opType != HcclCMDType::HCCL_CMD_BATCH_SEND_RECV) {
+            resCtxPtr = <span class="fn">GetResCtxWithCache</span>(param, cachedResCtxHolder, resCtx);
+        } <span class="kw">else</span> {
+            resCtx = <span class="fn">DeserializeResCtx</span>(param);
+            resCtxPtr = resCtx.get();
+        }</pre>
+  </div>
+  <p>上一节说过：大宗货已提前入库，OpParam 里只带提货单。这一步就是<b>凭单取货</b>——<code>GetResCtxWithCache</code> 自带缓存，按 algTag 查找，命中后还要确认缓存有效、通信域句柄匹配，才能省下拆包；这里的批量收发分支（BATCH_SEND_RECV）直接反序列化。</p>
+
+  <h4>④ 拆单派工：本课高光，细节在 OpOrchestrate 函数里</h4>
+  <p>入口函数执行到中段，把展开的具体工作交给一个专门的函数——<b>OpOrchestrate（拆单派工本尊）</b>，完整函数如下：</p>
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i> 真实代码 · kernel_launch.cc · 完整函数 OpOrchestrate L276~L323<button class="copy-btn">复制</button></div>
+<pre><span class="kw">inline</span> <span class="ty">HcclResult</span>
+<span class="fn">OpOrchestrate</span>(<span class="ty">OpParam</span>* param, <span class="kw">const</span> <span class="ty">AlgResourceCtxSerializable</span>* resCtxPtr, <span class="ty">ThreadHandle</span> thread, std::string&amp; algName)
+{
+    <span class="cm">// RTSQ等待时间: 与算子展开无关, 但resCtx固定该设置不会再变更</span>
+    <span class="kw">if</span> (<span class="fn">HcommIsSupportHcommThreadResAcquireTimeOut</span>()) {
+        <span class="fn">CHK_RET</span>(<span class="fn">HcclThreadResAcquireTimeOut</span>(resCtxPtr-&gt;fullTimeout));
+    }
+
+    <span class="cm">// NotifyWait等待时间: 只在算子展开过程中使用</span>
+    <span class="kw">if</span> (<span class="fn">HcommIsSupportHcommSetNotifyWaitTimeOut</span>()) {
+        <span class="fn">CHK_RET</span>(<span class="fn">HcclSetNotifyWaitTimeOut</span>(resCtxPtr-&gt;waitTimeout));
+    }
+
+    <span class="cm">// 主thread等待Host stream的通知</span>
+    <span class="ty">u32</span> maxNotifyNum = resCtxPtr-&gt;notifyNumOnMainThread;
+    <span class="kw">if</span> (!resCtxPtr-&gt;isHcclThreadAcquireWithConfigSupported) {
+        <span class="kw">for</span> (<span class="ty">u32</span> i = <span class="num">0</span>; i &lt; resCtxPtr-&gt;notifyNumPerThread.size(); i++) {
+            <span class="kw">if</span> (resCtxPtr-&gt;notifyNumPerThread[i] &gt; maxNotifyNum) {
+                maxNotifyNum = resCtxPtr-&gt;notifyNumPerThread[i];
+            }
+        }
+    }
+    <span class="fn">HCCL_DEBUG</span>(
+        <span class="st">"[%s]Notify wait on thread[%llu], maxNotifyNum[%u], timeout[%u] s"</span>, __func__, thread, maxNotifyNum,
+        resCtxPtr-&gt;waitTimeout);
+    <span class="fn">CHK_RET</span>(<span class="fn">HcclThreadNotifyWaitOnThreadDefault</span>(thread, maxNotifyNum, resCtxPtr-&gt;waitTimeout));
+
+    <span class="cm">// 设置执行超时时间: 用于NotifyWait, 只在算子展开过程中使用</span>
+    <span class="fn">ExecTimeoutManager::Instance().SetExecTimeout</span>(param-&gt;opConfig.execTimeout);
+
+    <span class="cm">// 设置BatchTransfer是否可行: 只在算子展开过程中使用</span>
+    <span class="fn">CHK_RET</span>(<span class="fn">InitHcommBatchTransferOnThreadSupported</span>(resCtxPtr-&gt;isHcommBatchTransferOnThreadSupported));
+
+    <span class="cm">// 根据算法名字获取executor: 只用于算子展开</span>
+    std::shared_ptr&lt;<span class="ty">InsCollAlgBase</span>&gt; executor = <span class="fn">CollAlgExecRegistryV2::Instance().GetAlgExec</span>(param-&gt;opType, algName);
+    <span class="kw">if</span> (executor.get() == <span class="kw">nullptr</span>) {
+        <span class="fn">HCCL_ERROR</span>(<span class="st">"Fail to find executor for algName[%s]"</span>, algName.c_str());
+        <span class="kw">return</span> HCCL_E_INTERNAL;
+    }
+
+    <span class="cm">// 执行算法编排: 只用于算子展开</span>
+    <span class="kw">if</span> (executor-&gt;<span class="fn">Orchestrate</span>(*param, *resCtxPtr) != HCCL_SUCCESS) {
+        <span class="fn">HCCL_ERROR</span>(<span class="st">"orchestrate failed for alg:%s"</span>, param-&gt;algName);
+        <span class="kw">return</span> HCCL_E_INTERNAL;
+    }
+
+    <span class="kw">return</span> HCCL_SUCCESS;
+}</pre>
+  </div>
+  <p>这个 48 行的函数可以分成<b>三段</b>来读：</p>
+  <ul>
+    <li><b>第一段 · 展开前的配置</b>（开头两个 if + for 循环）：设置资源申请与 Notify 等待的超时，算出开工信号的 Notify 编号。</li>
+    <li><b>第二段 · 等开工信号</b>（中间的 Wait）：<code>HcclThreadNotifyWaitOnThreadDefault</code> 先在 Device 主线程上排入 Wait，对应前面的开工依赖。信号到了，排在 Wait 后面的任务才能执行。</li>
+    <li><b>第三段 · 拆单派工</b>（最后几块）：先设执行超时与批量传输开关，再按"算子类型 + 算法名"从注册表 <code>CollAlgExecRegistryV2</code> 拿到 executor（执行器）。<code>Orchestrate</code> 经 <code>OrchestrateLoop</code> 调用模板的 <code>KernelRun</code>，展开并提交通信任务。</li>
+  </ul>
+
+  <div class="metaphor"><span class="t">🌰 打个比方</span>
+    Host 下了一单："来一份 AllReduce，数据在这儿，按 Mesh TwoShot 做。"AICPU 收到后照着模板<b>拆单</b>：先 ReduceScatter，把数据分片并规约；再 AllGather，让各 Rank 收齐规约后的切片。搬运、规约和同步的<b>施工任务条</b>（task），就这样通过 HCOMM 排到相应的线程上。
+  </div>
+
+  <h4>⑤ 施工队干活：任务怎么落到搬运和规约上</h4>
+  <p><code>ins_temp_all_reduce_mesh_1D_two_shot.cc</code> 里的 <code>KernelRun</code> 就在 ④ 的编排调用链上。它通过 <b>HCOMM</b> 接口提交搬运、规约和同步任务，任务按线程上的依赖执行。遇到 INT64、UINT64、FP64 或乘积规约，<code>LocalReduce</code> 会走 AICPU 本地计算。实践 6 从执行器一路跟到这里。</p>
+
+  <h4>⑥ 回执收尾：通知 Host、上报、释放</h4>
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i> 真实代码 · kernel_launch.cc · 函数尾声 L828~L851（连续节选）<button class="copy-btn">复制</button></div>
+<pre>        <span class="kw">constexpr</span> <span class="ty">u32</span> DEFAULT_NOTIFY_IDX = <span class="num">0</span>;
+        <span class="fn">HCCL_DEBUG</span>(
+            <span class="st">"[%s]Notify record on srcThread[%llu], dstThread[%llu], notifyIdx[%u]"</span>, __func__, thread,
+            exportedAicpuTsThread, DEFAULT_NOTIFY_IDX);
+        <span class="fn">CHK_RET</span>(<span class="kw">static_cast</span>&lt;<span class="ty">HcclResult</span>&gt;(
+            <span class="fn">HcommThreadNotifyRecordOnThread</span>(thread, exportedAicpuTsThread, DEFAULT_NOTIFY_IDX)));
+
+        <span class="cm">// 上报mainstream数据,最后一个任务</span>
+        <span class="kw">if</span> (<span class="fn">HcommProfilingReportKernelEndTask</span>(thread, param-&gt;commName) != HCCL_SUCCESS) {
+            <span class="fn">HCCL_ERROR</span>(
+                <span class="st">"%s failed to report MainStream And LastTask, thread %lu, param-&gt;commName %s."</span>, __func__, thread,
+                param-&gt;commName);
+            <span class="kw">return</span> <span class="num">1</span>;
+        }
+
+        <span class="kw">if</span> (<span class="fn">HcommProfilingReportDeviceOp</span>(param-&gt;commName) != HCCL_SUCCESS) {
+            <span class="fn">HCCL_ERROR</span>(<span class="st">"%s HcommProfilingReportDeviceOp fail, commName[%s]"</span>, __func__, param-&gt;commName);
+            <span class="kw">return</span> <span class="num">1</span>;
+        }
+
+        <span class="kw">if</span> (<span class="fn">HcommBatchModeEnd</span>(param-&gt;algTag) != HCCL_SUCCESS) {
+            <span class="fn">HCCL_ERROR</span>(<span class="st">"failed set eager mode, tag is %s."</span>, param-&gt;algTag);
+            <span class="kw">return</span> <span class="num">1</span>;
+        }</pre>
+  </div>
+  <p>这段尾声按顺序做四件事：在 Device 主线程上排入<b>完成回执</b>（<code>HcommThreadNotifyRecordOnThread</code>）→ 上报 Profiling → <code>HcommBatchModeEnd</code> 结束攒批 → 释放通信域引用并记录 success。等排在前面的通信任务完成，回执任务才发出信号，用户 stream 上的 Wait 收到后才放行。这里的 success 日志记录的是下发收尾。</p>
+
+  <div class="keypoint"><span class="t">📌 划重点</span>
+    这就是"Device 侧展开"的含义：<b>Host 选好算法、备好资源，AICPU 照着模板拆单派工。</b>符合缓存条件的任务可以录下来，命中时直接重放。
+  </div>
+</section>
+
+<!-- ============ 引擎分工 ============ -->
+<section class="card orange" id="engine">
+  <span class="sec-tag">概念 04 · 三条执行路径</span>
+  <h2>🔥 同一算子，三条引擎路径：AICPU、AIV、CCU</h2>
+  <p>同一份 AllReduce，源码里备了<b>三套引擎模板</b>。一次调用按选型结果走其中一条路径。下面看每条路径的编排在哪完成、任务交给谁执行。</p>
+
+  <div class="stage">
+    <h4>🖥 动画：三条路径轮流亮牌 <span class="pill">看编排在哪、执行靠谁</span></h4>
+    <div class="flow-wrap">
+      <div class="flow-steps" id="engSteps">
+        <div class="fstep"><span class="ico">⚙️</span><b>AICPU · 运行期编排</b><span>编排代码跑在 AICPU 核上，<br>运行期算步骤、拆 task、逐步下发</span></div>
+        <div class="flow-arrow" style="visibility:hidden">➜</div>
+        <div class="fstep"><span class="ico">🔥</span><b>AIV · 程序固化</b><span>Host 填参并启动 Kernel，<br>算法在预编译的 AIV 二进制里</span></div>
+        <div class="flow-arrow" style="visibility:hidden">➜</div>
+        <div class="fstep"><span class="ico">🏗️</span><b>CCU · 硬件执行</b><span>Host 注册 Kernel、准备参数并下发，<br>CCU 硬件按已注册的程序搬算</span></div>
+      </div>
+    </div>
+    <div class="ctrl">
+      <button class="btn btn-play" id="btnEPlay">▶ 自动播放</button>
+      <button class="btn btn-ghost" id="btnENext">下一个 ▶</button>
+      <button class="btn btn-ghost" id="btnEReset">↺ 重置</button>
+      <div class="stepper" id="stepperE"></div>
+    </div>
+    <div class="narr" id="narrE"><span class="step-no">引子</span>一次 AllReduce 走选中的引擎路径。</div>
+  </div>
+
+  <div class="metaphor"><span class="t">🌰 打个比方：三种干活的承包方式</span>
+    <b>AICPU 是现场调度员</b>——人就在工地上，边看边拆单、逐步派活；<b>AIV 是自带图纸的整包施工队</b>——图纸已经在 Kernel 里，Host 交来参数，向量核照图干活；<b>CCU 是专用流水线承包商</b>——Host 注册程序、提交任务，专用硬件按程序干活。
+  </div>
+
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>维度</th><th>AICPU</th><th>AIV</th><th>CCU</th></tr>
+    <tr><td>模板代码在哪执行</td><td>AICPU kernel（libhccl_aicpu_kernel.so），<b>在 AICPU 核上</b></td><td>Host 侧准备参数并下发，向量核运行预编译的 AIV Kernel</td><td>Host 侧注册 CCU Kernel、准备参数并下发，CCU 执行已注册的程序</td></tr>
+    <tr><td>谁算切片/步骤</td><td><b>运行期在 AICPU 上算</b>，例如 Mesh TwoShot 的切片和任务序列</td><td>Host 预算 slice / stride / repeat / numBlocks</td><td>Host 准备切片和任务参数，例如部分模板的 goSize / loop 参数</td></tr>
+    <tr><td>下发方式</td><td>细粒度 task/指令流，主从线程 + Notify</td><td>模板调用 ExecuteKernelLaunch，执行器可分轮下发</td><td>调用 HcommCcuKernelLaunch，部分算法支持 FastLaunch</td></tr>
+    <tr><td>资源申请</td><td>slaveThreadNum + 每线程 Notify + channels</td><td>aivCommInfoPtr + channels，线程需求随算法而定</td><td>ccuKernelInfos + channels，线程和 Notify 按算法申请</td></tr>
+    <tr><td>主要约束</td><td>task 级下发有开销，Task Cache 命中可跳过编排</td><td>本仓 AIV AllReduce 的 Mesh 模板限制 PROD、UINT64/FP64，保序和 CCL buffer 条件按算法检查</td><td>数据类型、Rank 数和数据量等限制按算法检查，还需满足 CCU 资源要求</td></tr>
+  </table>
+  </div>
+
+  <div class="infopanel" style="margin:14px 0 16px">
+    <p class="pt">🧭 怎么选</p>
+    <div class="inforow"><span class="ic">📏</span><p>Selector 结合展开模式、拓扑、数据量和 Rank 数等条件选型。</p></div>
+    <div class="inforow"><span class="ic">↩️</span><p>部分 CCU Kernel 资源不足时，源码会打印 <code>ccu resource insufficient, fallback to AICPU</code>。实际按配置和能力回退，可能先试 CCU_SCHED，也可能走 AICPU_TS。仅允许 CCU 时会返回错误。</p></div>
+  </div>
+
+  <div class="warn"><span class="t">⚠️ 最常见的误解</span>
+    AIV/CCU 模板是与 AICPU <b>并列的实现</b>。AICPU 通过 HCOMM 提交搬运和规约任务，部分规约也会在 AICPU 上计算，例如本课的 Mesh TwoShot 处理 INT64、UINT64、FP64 或乘积规约时。
+  </div>
+
+  <div class="keypoint"><span class="t">📌 划重点</span>
+    源码证据：AICPU 模板被编进 <b>libhccl_aicpu_kernel.so</b>，例如 NHR 模板会在 AICPU 上计算 step list。AIV 先读通信域配置的核数上限，单算子路径上没有有效上限时，用 <b>aclrtGetResInCurrentThread(ACL_RT_DEV_RES_VECTOR_CORE, ...)</b> 查询。CCU 在 Host 侧准备资源，通过 <b>HcommCcuKernelRegister</b> 注册 Kernel。
+  </div>
+</section>
+
+<!-- ============ Task Cache ============ -->
+<section class="card green" id="cache">
+  <span class="sec-tag">概念 05 · 复用的魔法</span>
+  <h2>📼 录一次，放多次：Task Cache 与图模式</h2>
+  <p>到这里，一次下发的旅程已经走通：AICPU 拆单、提交任务、发回执。但真实训练是<b>成千上万次重复</b>同样的通信——每次都让 AICPU 从头拆一遍单、再派一遍工？太浪费了。HCCL 的答案是：<b>符合缓存条件时，把拆单结果录下来，命中就重放</b>——正是"到站开工"一节结尾埋下的那个预告。</p>
+
+  <div class="stage">
+    <h4>🖥 动画：录像机模式 <span class="pill">本例：第一次录制 · 第二次命中</span></h4>
+    <div class="recwrap">
+      <div class="recrow first" id="recFirst">
+        <h5>🆕 第一次执行 <span class="recbadge rec" id="recBadge">● REC</span></h5>
+        <div class="recsteps">
+          <div class="recchip" data-r="0"><b>1. 开始录制</b>：通知缓存系统记下接下来的 task</div>
+          <div class="recchip" data-r="1"><b>2. 正常拆单</b>：Orchestrate 展开算法，生成一串 task</div>
+          <div class="recchip" data-r="2"><b>3. 落袋入库</b>：task 序列按 cacheTag 存好</div>
+        </div>
+      </div>
+      <div class="recrow second" id="recSecond">
+        <h5>🔁 第二次执行（同一 cacheTag，且缓存命中）<span class="recbadge play" id="playBadge">▶ PLAY</span></h5>
+        <div class="recsteps">
+          <div class="recchip" data-p="0"><b>1. 查录像</b>：按 cacheTag 查询——命中！</div>
+          <div class="recchip" data-p="1"><b>2. 直接重放</b>：用本次参数刷新任务，跳过拆单</div>
+        </div>
+        <div class="rectape" id="recTape">💡 像录像带：录像时费点事，回放时一按就播。</div>
+      </div>
+    </div>
+    <div class="ctrl">
+      <button class="btn btn-play" id="btnRPlay">▶ 自动播放</button>
+      <button class="btn btn-ghost" id="btnRNext">下一步 ▶</button>
+      <button class="btn btn-ghost" id="btnRReset">↺ 重置</button>
+      <div class="stepper" id="stepperR"></div>
+    </div>
+    <div class="narr" id="narrR"><span class="step-no">Step 0/6</span>缓存开关可用 <b>HCOMM_AICPU_TASK_CACHE_ENABLE</b> 设置。打开后还要过准入检查，录像机演示的是一次未命中、下一次命中的情形。</div>
+  </div>
+
+  <div class="keypoint"><span class="t">📌 划重点</span>
+    源码里的四个缓存接口贯穿这盘录像带：<b>HcommAicpuTsTaskCacheStart</b>（开始录制）→ Orchestrate（拆单）→ <b>HcommAicpuTsTaskCacheEnd</b>（入库）；下次 <b>HcommAicpuTsTaskCacheLookup</b>（查录像）→ <b>HcommAicpuTsTaskCacheExecute</b>（直接重放）。
+  </div>
+
+  <h3>图模式：计算图里的"施工计划"</h3>
+  <p>除了运行期的录像机，还有一条路：<b>图模式</b>。框架（如 GE）把通信算子放进计算图统一安排。<code>HcclAllReduceGraphMode</code> 按 group 找通信域，把额外的 stream 和临时内存装进资源包。下面这几行是图模式内部转入 <code>OFFLOAD</code> 的真实代码：</p>
+
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i> src/ops/all_reduce/all_reduce.cc · 图模式转入 OFFLOAD · L294~L303<button class="copy-btn">复制</button></div>
+<pre><span class="ty">HcclResult</span> AllReduceOutPlaceGraphMode(
+    <span class="ty">void</span>* sendBuf, <span class="ty">void</span>* recvBuf, <span class="ty">uint64_t</span> count, HcclDataType dataType, HcclReduceOp op, <span class="ty">HcclComm</span> comm,
+    aclrtStream stream, <span class="kw">const</span> ResPackGraphMode&amp; resPack, <span class="ty">OpParam</span>&amp; param)
+{
+    HCCL_INFO(<span class="st">"Start to execute AllReduceOutPlaceGraphMode"</span>);
+    CHK_RET(
+        AllReduceOutPlaceCommon(sendBuf, recvBuf, count, dataType, op, comm, stream, OpMode::OFFLOAD, resPack, param));
+    HCCL_INFO(<span class="st">"Execute AllReduceOutPlaceGraphMode success."</span>);
+    <span class="kw">return</span> HCCL_SUCCESS;
+}</pre>
+  </div>
+
+  <div class="metaphor"><span class="t">🌰 打个比方</span>
+    <b>Task Cache</b> 是"先干一遍、随手录下来，下次照着放"；<b>图模式</b> 是"把通信这道工序排进整张施工图"。录像机在 AICPU 单算子路径上复用已录的任务，图模式按框架交来的资源包排工。
+  </div>
+</section>
+
+<!-- ============ 源码导航 ============ -->
+<section class="card" id="source">
+  <span class="sec-tag">源码导航 · 按故事顺序读</span>
+  <h2>🗂 源码导航：把故事对回代码</h2>
+  <p>本课每个情节都能在仓库里找到出处。按阅读顺序整理如下（路径相对 HCCL 仓根目录，行号以本地实际代码为准）：</p>
+
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>故事情节</th><th>看哪里</th><th>重点</th></tr>
+    <tr><td>📞 下单</td><td><code>src/ops/all_reduce/all_reduce.cc</code></td><td>HcclAllReduce（23 行起）：分流、校验、查身份，再转填参和选型</td></tr>
+    <tr><td>📦 打包随身包</td><td><code>src/ops/op_common/inc/alg_param.h</code></td><td>OpParam 结构（673 行起）：inputPtr / resCtx / varMemSize</td></tr>
+    <tr><td>🗃 大宗货入库</td><td><code>src/ops/op_common/op_common.cc</code></td><td>GetAlgResAICPU → Serialize → HcclMemcpyCtxHostToDevice</td></tr>
+    <tr><td>🚚 装车过桥</td><td><code>src/ops/op_common/op_common.cc</code></td><td>AicpuKernelLaunch（1360 行）：aclrtLaunchKernelWithHostArgs，参数由 Runtime 拷贝</td></tr>
+    <tr><td>💡 Kernel 是什么文件</td><td><code>src/ops/scatter/hccl_aicpu_kernel.ini</code> + <code>src/hccl_aicpu_kernel.map</code></td><td>ini：4 个入口（主线为 KFCKernel，A3 入口为 AICPUKernel）；map：符号白名单</td></tr>
+    <tr><td>⚙️ 到站拆单</td><td><code>src/ops/op_common/algorithm/template/aicpu/kernel_launch.cc</code></td><td>HcclLaunchAicpuKernel（654 行）：六步全流程 + Orchestrate</td></tr>
+    <tr><td>📼 录像机</td><td>同上 + <code>src/common/alg_env_config.cc</code></td><td>缓存分支 + HCOMM_AICPU_TASK_CACHE_ENABLE，cacheTag 见 aicpu_task_cache_key.cc</td></tr>
+    <tr><td>🖼 图模式</td><td><code>src/ops/all_reduce/all_reduce.cc</code></td><td>HcclAllReduceGraphMode、ResPackGraphMode、OpMode::OFFLOAD</td></tr>
+  </table>
+  </div>
+
+  <div class="keypoint"><span class="t">📌 一个真实的历史痕迹</span>
+    ini 文件放在 <code>src/ops/scatter/</code> 目录下，却登记着供多个算子共用的 Kernel 入口——源码注释如实解释了原因："目前开源HCCL加载AICPU kernel……只实现了scatter的，先共用scatter的"。开源代码里这类"目录名与实际职责不完全对齐"的历史痕迹并不少见；判断真实行为时，<b>代码和注释本身就是最可靠的依据</b>。
+  </div>
+</section>
+
+<!-- ============ 小结 ============ -->
+<section class="card green" id="summary">
+  <span class="sec-tag">小结 · 一图带走</span>
+  <h2>🧩 小结：六站旅程一张图</h2>
+  <div class="sumflow-wrap">
+  <div class="sumflow">
+    <div class="sumitem"><span class="si">📞</span><b>下单</b><span>HcclAllReduce<br>Host 校验参数</span></div>
+    <div class="sumitem"><span class="si">📦</span><b>打包</b><span>填 OpParam、选算法<br>准备 resCtx</span></div>
+    <div class="sumitem"><span class="si">🚚</span><b>过桥</b><span>Runtime 拷贝参数<br>用户流排开工信号</span></div>
+    <div class="sumitem"><span class="si">⚙️</span><b>拆单</b><span>AICPU 接单<br>Orchestrate 展开</span></div>
+    <div class="sumitem"><span class="si">🔥</span><b>施工</b><span>HCOMM 通信任务<br>搬数据做规约</span></div>
+    <div class="sumitem"><span class="si">📮</span><b>回执</b><span>Notify 回执<br>用户 stream 放行</span></div>
+  </div>
+  </div>
+  <p style="margin:6px 0 0">对照全景动画的七步："拆包"与"拆单派工"两步同属这里的<b>"拆单"一站</b>——动画看得细，地图记得牢。</p>
+  <div class="keypoint"><span class="t">📌 三句话带走本课</span>
+    ① Host 带<b>两件行李</b>：随身包 OpParam（随 Kernel 下发）+ 大宗货 resCtx（需要时入库，凭提货单取用）。② <b>AICPU 照着模板拆单</b>——编排时通过 HCOMM 接口排入通信任务。AIV、CCU 各有自己的下发路径。③ Task Cache 按条件录制任务，命中时<b>照着重放</b>。
+  </div>
+</section>
+
+<!-- ============ 课后练习 ============ -->
+<section class="card" id="exercises">
+  <span class="sec-tag">课后练习 · 5 道选择题</span>
+  <h2>✍️ 课后练习：检验你有没有走通全程</h2>
+
+  <div class="quiz">
+    <div class="qtitle"><span class="qn">1</span>按本课的 AICPU 路径，从 Host 调用 HcclAllReduce 到通信完成，下列哪一步<b>发生在 NPU 上</b>？</div>
+    <div class="opts">
+      <div class="opt"><span class="tag">A</span>Selector 根据拓扑和数据量选出算法名</div>
+      <div class="opt"><span class="tag">B</span>resCtx 序列化并写入 Device 的引擎上下文</div>
+      <div class="opt" data-ok="1"><span class="tag">C</span>Orchestrate 把算法步骤展开成一串 task</div>
+      <div class="opt"><span class="tag">D</span>aclrtLaunchKernelWithHostArgs 启动 Kernel</div>
+    </div>
+    <div class="explain"><b>解析：</b>Orchestrate 在 Device 侧的 HcclLaunchAicpuKernel 里执行（kernel_launch.cc）——这正是"Device 侧展开"。A、B、D 都是 Host 侧动作。</div>
+  </div>
+
+  <div class="quiz">
+    <div class="qtitle"><span class="qn">2</span>关于"两件行李"，哪个说法是对的？</div>
+    <div class="opts">
+      <div class="opt"><span class="tag">A</span>OpParam 和 resCtx 都每次由 HCCL 手写 memcpy 搬到 Device</div>
+      <div class="opt" data-ok="1"><span class="tag">B</span>OpParam 每次随 Kernel 下发被 Runtime 拷贝；resCtx 入库后，资源命中时可复用</div>
+      <div class="opt"><span class="tag">C</span>梯度等业务数据每次都要从 Host 搬到 Device</div>
+      <div class="opt"><span class="tag">D</span>resCtx 记录的是"这一次调用的 count 和数据类型"</div>
+    </div>
+    <div class="explain"><b>解析：</b>OpParam 的搬运由 Runtime 在 aclrtLaunchKernelWithHostArgs 里完成；resCtx 是资源信息，序列化入库后可以按条件复用。C 错：业务数据一直在 Device 上；D 错：count/dataType 是 OpParam 的内容。</div>
+  </div>
+
+  <div class="quiz">
+    <div class="qtitle"><span class="qn">3</span>"AllReduce 跑在 AICPU 上"最准确的理解是？</div>
+    <div class="opts">
+      <div class="opt"><span class="tag">A</span>AICPU 亲自搬运并计算了所有数据</div>
+      <div class="opt" data-ok="1"><span class="tag">B</span>AICPU 负责拆单派工（编排），通过 HCOMM 接口提交搬运和规约任务</div>
+      <div class="opt"><span class="tag">C</span>AICPU 和 AIV 各搬一半数据</div>
+      <div class="opt"><span class="tag">D</span>AICPU 只在图模式下工作</div>
+    </div>
+    <div class="explain"><b>解析：</b>AICPU 解析参数、读图纸、用 Orchestrate 展开 task，再通过 HCOMM 接口派工。AIV 和 CCU 是另外的引擎路径。</div>
+  </div>
+
+  <div class="quiz">
+    <div class="qtitle"><span class="qn">4</span>Host 和 Device 之间的两次 Notify 握手，顺序是？</div>
+    <div class="opts">
+      <div class="opt"><span class="tag">A</span>Device 先发回执，Host 再发开工信号</div>
+      <div class="opt" data-ok="1"><span class="tag">B</span>用户流先发开工信号，Device 主线程上的回执任务随后发出完成信号，用户流的 Wait 收到后放行</div>
+      <div class="opt"><span class="tag">C</span>只握手一次：用户流上的任务无需等完成回执</div>
+      <div class="opt"><span class="tag">D</span>两边各发各的，互不等待</div>
+    </div>
+    <div class="explain"><b>解析：</b>用户流先排开工 Record，Device 主线程排开工 Wait、通信任务和完成 Record。通信任务完成后，回执才发出信号。用户 stream 上的 Wait 收到信号后放行后续任务，Host 只需把 Wait 排入 stream 就能继续返回。</div>
+  </div>
+
+  <div class="quiz">
+    <div class="qtitle"><span class="qn">5</span>AICPU Task Cache 命中时，跳过的是哪个环节？</div>
+    <div class="opts">
+      <div class="opt"><span class="tag">A</span>获取通信域引用</div>
+      <div class="opt"><span class="tag">B</span>Kernel 加载</div>
+      <div class="opt" data-ok="1"><span class="tag">C</span>Orchestrate 拆单——用本次参数刷新并重放缓存的 task 序列</div>
+      <div class="opt"><span class="tag">D</span>向 Host 发回执</div>
+    </div>
+    <div class="explain"><b>解析：</b>已启用缓存、查找未命中时才走录制流程；hit 时 Lookup 之后直接 Execute 重放。通信域获取、回执每次都要正常执行；Kernel 二进制句柄有自己的复用机制，和这里的任务缓存是两回事。</div>
+  </div>
+</section>
+
+<!-- ============ 动手实践 ============ -->
+<section class="card green" id="lab">
+  <span class="sec-tag">动手实践 · 35 分钟</span>
+  <h2>💻 动手实践：在真实仓库里走一遍旅程</h2>
+  <p>不改代码，顺着源码走一遍。每个实践分三步：<b>① 自己用 git grep 检索 → ② 对照真实代码 → ③ 顺着"怎么读"逐段核对</b>。实践 2~7 依次走完六站的 <b>①下单 → ②打包 → ③过桥 → ④拆单 → ⑤施工 → ⑥回执</b>，实践 8 是复用彩蛋——走完即全程闭环。所有片段摘自真实仓库，且均为<b>连续节选</b>——首行到末行之间没有任何省略（非整函数的片段会在标题注明起止行号）；课程标注的是 770af06f 的行号，其他版本用函数名定位。</p>
+
+  <div class="lab-step"><span class="num">1</span><h4>确认仓库与基线</h4>
+    <div class="codebox"><div class="bar"><i></i><i></i><i></i> Shell · 基线确认<button class="copy-btn">复制</button></div>
+<pre><span class="fn">cd</span> /path/to/hccl  <span class="cm"># 换成你本机的 HCCL 仓库路径</span>
+git show -s --oneline 770af06f</pre></div>
+    <p>看到提交 <code>770af06f</code> 后就可以继续。下面的 <code>git grep</code> 都直接读取这个提交，留在当前练习分支也能对上行号。</p>
+  </div>
+
+  <div class="lab-step"><span class="num">2</span><h4>Host 侧 · 下单：HcclAllReduce 入口全貌</h4>
+    <div class="codebox"><div class="bar"><i></i><i></i><i></i> Shell · 动手检索<button class="copy-btn">复制</button></div>
+<pre><span class="fn">git</span> grep -n -E <span class="st">"HcclResult HcclAllReduce\(|AllReduceInitAndCheck|Selector\(comm"</span> 770af06f -- src/ops/all_reduce/all_reduce.cc</pre></div>
+    <div class="codebox"><div class="bar"><i></i><i></i><i></i> 真实代码 · src/ops/all_reduce/all_reduce.cc · 完整函数 L23~L56<button class="copy-btn">复制</button></div>
+<pre><span class="ty">HcclResult</span> <span class="fn">HcclAllReduce</span>(
+    <span class="ty">void</span>* sendBuf, <span class="ty">void</span>* recvBuf, <span class="ty">uint64_t</span> count, <span class="ty">HcclDataType</span> dataType, <span class="ty">HcclReduceOp</span> op, <span class="ty">HcclComm</span> comm,
+    <span class="ty">aclrtStream</span> stream)
+{
+    <span class="fn">HCCL_INFO</span>(<span class="st">"Start to run execute HcclAllReduce"</span>);
+    <span class="kw">if</span> (<span class="fn">GetHcommVersion</span>() &lt; CANN_VERSION(<span class="num">9</span>, <span class="num">0</span>, <span class="num">0</span>)) { <span class="cm">// compat handle</span>
+        <span class="kw">return</span> <span class="fn">HcclAllReduceInner</span>(sendBuf, recvBuf, count, dataType, op, comm, stream);
+    }
+
+    <span class="ty">bool</span> isOutPlace = <span class="kw">false</span>;
+    <span class="fn">CHK_RET</span>(<span class="fn">IsOutPlaceDevice</span>(isOutPlace));
+    <span class="kw">if</span> (!isOutPlace) {
+<span class="kw">#ifdef</span> ENABLE_EXPERIMENTAL
+        <span class="kw">return</span> ops_hccl_experimental::<span class="fn">AllReduceExperimental</span>(sendBuf, recvBuf, count, dataType, op, comm, stream);
+<span class="kw">#else</span>
+        <span class="kw">return</span> <span class="fn">HcclAllReduceInner</span>(sendBuf, recvBuf, count, dataType, op, comm, stream);
+<span class="kw">#endif</span>
+    }
+    <span class="fn">CHK_PRT_RET</span>(count == <span class="num">0</span>, <span class="fn">HCCL_WARNING</span>(<span class="st">"input count is 0, return all reduce success"</span>), HCCL_SUCCESS);
+
+    <span class="ty">HcclUs</span> startut = <span class="fn">TIME_NOW</span>(); <span class="cm">// 走老流程的判断时间不统计在内</span>
+    <span class="ty">OpParam</span> param;
+    <span class="fn">CHK_RET</span>(<span class="fn">AllReduceInitAndCheck</span>(comm, sendBuf, recvBuf, count, dataType, op, stream, param));
+
+    <span class="cm">/* 接口交互信息日志 */</span>
+    <span class="fn">CHK_RET</span>(<span class="fn">AllReduceEntryLog</span>(sendBuf, recvBuf, count, dataType, op, stream, param.tag, <span class="st">"HcclAllReduce"</span>));
+
+    <span class="cm">// 执行AllReduce</span>
+    <span class="fn">CHK_RET_AND_PRINT_IDE</span>(<span class="fn">AllReduceOutPlace</span>(sendBuf, recvBuf, count, dataType, op, comm, stream, param), param.tag);
+
+    <span class="fn">CHK_RET</span>(<span class="fn">LogHcclExit</span>(<span class="st">"HcclAllReduce"</span>, param.tag, startut));
+
+    <span class="kw">return</span> HCCL_SUCCESS;
+}</pre></div>
+    <p style="margin:8px 0 4px"><b>怎么读：</b></p>
+    <ul>
+      <li>从签名读起（7 个参数）：<code>sendBuf / recvBuf</code> 是数据在哪，<code>count + dataType</code> 是多少与什么类型，<code>op</code> 是怎么合并，<code>comm</code> 是哪个通信域，<code>stream</code> 是排哪条队——一次通信下单的全部内容都在这。</li>
+      <li>进门第一句 <code>HCCL_INFO</code>：打条"开始执行"日志——排错时看到它就知道进对了函数。</li>
+      <li>接着版本判断：HCOMM 版本低于 CANN 9.0.0，就转给老函数 <code>HcclAllReduceInner</code> 执行并返回——兼容老版本的旁路，不走本课主线。</li>
+      <li>再看 <code>IsOutPlaceDevice</code>（<code>src/common/hccl_common.h</code>）：这里按设备型号分流，本基线识别 <code>DEV_TYPE_950</code> 和 <code>DEV_TYPE_960</code>。其他设备走兼容路径，启用实验构建时走实验路径。这个判断与输入、输出是否用同一块内存无关。</li>
+      <li><code>count == 0</code>：空包不发货——警告一句直接返回成功（<code>CHK_PRT_RET</code> 是它"多打一句日志"的版本）。</li>
+      <li><code>TIME_NOW</code>：记下 Host 侧开始时间，供退出日志计算本次 API 调用耗时。</li>
+      <li><code>OpParam param;</code>：在 Host 栈上构造<b>随身包</b>；<code>AllReduceInitAndCheck</code> 校验参数，查出 rankSize / userRank，填入通信域标识等基本信息（L111 起）。</li>
+      <li>注释 + <code>AllReduceEntryLog</code>：把参数与 tag 打进接口交互日志。</li>
+      <li><code>AllReduceOutPlace</code> 进入 <code>AllReduceOutPlaceCommon</code>。<code>FillAllReduceOpParam</code> 填数据地址、数量等，多 Rank 路径接着到 <code>Selector(comm, param, topoInfo, algName)</code>（L238）。本例从这里带着 <code>COMM_ENGINE_AICPU_TS</code> 和 <code>algName = AicpuAllReduceSoleMeshTwoShot</code> 进入 <code>HcclExecOp</code>。实践 6 用这个算法名找模板。</li>
+      <li>收尾两行：<code>LogHcclExit</code> 记退出日志（带总耗时），返回成功——一次 Host 下单到此结束。</li>
+    </ul>
+  </div>
+
+  <div class="lab-step"><span class="num">3</span><h4>Host 侧 · 大宗货入库：resCtx 序列化写入 Device</h4>
+    <div class="codebox"><div class="bar"><i></i><i></i><i></i> Shell · 动手检索<button class="copy-btn">复制</button></div>
+<pre><span class="fn">git</span> grep -n -E <span class="st">"GetAlgResAICPU\(|HcclMemcpyCtxHostToDevice\("</span> 770af06f -- src/ops/op_common/op_common.cc</pre></div>
+    <div class="codebox"><div class="bar"><i></i><i></i><i></i> 真实代码 · src/ops/op_common/op_common.cc · GetAlgResAICPU L1877~L1885（连续节选）<button class="copy-btn">复制</button></div>
+<pre>    <span class="kw">if</span> (!increCreateChannelFlag || hostCtxRet != HCCL_SUCCESS) {
+        resCtxHost-&gt;commInfoPtr = <span class="kw">static_cast</span>&lt;<span class="ty">void</span>*&gt;(comm);
+        resCtxHost-&gt;topoInfo = *topoInfo;
+        resCtxHost-&gt;algHierarchyInfo = algHierarchyInfo;
+        <span class="ty">HcclResult</span> ret = HcclAllocAlgResourceAICPU(comm, param, resRequest, resCtxHost, resPack);
+        CHK_PRT_RET(ret != HCCL_SUCCESS, HCCL_ERROR(<span class="st">"failed to alloc alg resource."</span>), ret);
+        std::vector&lt;<span class="ty">char</span>&gt; hostCtxSeq = resCtxHost-&gt;Serialize();
+        ret = HcclMemcpyCtxHostToDevice(comm, param, hostCtxSeq, resCtxSequence, ctxSize);
+        CHK_PRT_RET(ret != HCCL_SUCCESS, HCCL_ERROR(<span class="st">"failed to memcpy hostCtx to device."</span>), ret);</pre></div>
+    <div class="codebox"><div class="bar"><i></i><i></i><i></i> 真实代码 · src/ops/op_common/op_common.cc · 完整函数 HcclMemcpyCtxHostToDevice L1904~L1918<button class="copy-btn">复制</button></div>
+<pre><span class="ty">HcclResult</span> HcclMemcpyCtxHostToDevice(
+    <span class="ty">HcclComm</span> comm, <span class="kw">const</span> <span class="ty">OpParam</span>&amp; param, <span class="kw">const</span> std::vector&lt;<span class="ty">char</span>&gt;&amp; seq, <span class="ty">void</span>** resCtxSequence, <span class="ty">uint64_t</span>&amp; ctxSize)
+{
+    <span class="ty">uint64_t</span> size = seq.size();
+    <span class="ty">void</span>* ctx = <span class="kw">nullptr</span>;
+    <span class="cm">// 创建Context, aicpu和host dpu申请device内存</span>
+    CHK_RET(HcclEngineCtxCreate(comm, param.algTag, COMM_ENGINE_AICPU_TS, size, &amp;ctx));
+    <span class="cm">// 从Host内存拷贝到Device Context内存上</span>
+    CHK_RET(HcclEngineCtxCopy(comm, COMM_ENGINE_AICPU_TS, param.algTag, seq.data(), size, <span class="num">0</span>));
+    <span class="cm">// 将内存强转为AlgResourceCtx结构体</span>
+    *resCtxSequence = ctx;
+    ctxSize = size;
+    HCCL_INFO(<span class="st">"Memcpy hostCtx to device success."</span>);
+    <span class="kw">return</span> HCCL_SUCCESS;
+}</pre></div>
+    <p style="margin:8px 0 4px"><b>怎么读：</b></p>
+    <ul>
+      <li>先看第一段：填上通信域、拓扑和算法层级，再用 <code>HcclAllocAlgResourceAICPU</code> 准备线程、Notify、通道等资源并填进 <code>resCtxHost</code>——<b>图纸先在 Host 上画好</b>。</li>
+      <li><code>Serialize()</code> 按约定顺序把资源结构压成字节流，再交给 <code>HcclMemcpyCtxHostToDevice</code>。这一步走的是本课的 AICPU 路径。</li>
+      <li>看第二段：<code>HcclEngineCtxCreate</code> 按通信域、<code>param.algTag</code> 和 <code>COMM_ENGINE_AICPU_TS</code> 在 Device 上开好库位；<code>HcclEngineCtxCopy</code> 把字节流写进去——<b>大宗货入库的最后一米</b>。</li>
+      <li>末尾两个赋值：Device 地址与尺寸写回输出参数，随后填进 OpParam，这就是随身包里的<b>"提货单"</b>。下次能不能用已入库的资源，去看 <code>TryReuseResource</code> 的判断。</li>
+    </ul>
+  </div>
+
+  <div class="lab-step"><span class="num">4</span><h4>Host 侧 · 装车过桥：Kernel 启动与参数拷贝</h4>
+    <div class="codebox"><div class="bar"><i></i><i></i><i></i> Shell · 动手检索<button class="copy-btn">复制</button></div>
+<pre><span class="fn">git</span> grep -n -E <span class="st">"aclrtLaunchKernelWithHostArgs|aclrtBinaryGetFunction"</span> 770af06f -- src/ops/op_common/op_common.cc</pre></div>
+    <div class="codebox"><div class="bar"><i></i><i></i><i></i> 真实代码 · src/ops/op_common/op_common.cc · 完整函数 AicpuKernelLaunch L1360~L1402<button class="copy-btn">复制</button></div>
+<pre><span class="ty">HcclResult</span> <span class="fn">AicpuKernelLaunch</span>(<span class="ty">HcclComm</span> comm, <span class="ty">OpParam</span>&amp; param, <span class="ty">ThreadHandle</span> unfoldThread)
+{
+    param.opConfig.enableEntryLog = <span class="fn">GetExternalInputHcclEnableEntryLog</span>() || (<span class="fn">GetDebugConfig</span>() &amp; HCCL_ALG) != <span class="num">0</span>;
+    std::string kernelName = <span class="st">"HcclLaunchAicpuKernel"</span>;
+    <span class="ty">aclrtFuncHandle</span> funcHandle;
+    <span class="cm">// 注意，目前开源HCCL加载AICPU kernel使用的是从json文件加载</span>
+    <span class="cm">// 详见load_kernel.cc中的LoadAICPUKernel函数，且只实现了scatter的，先共用scatter的</span>
+    <span class="ty">aclError</span> ret
+        = <span class="fn">aclrtBinaryGetFunction</span>(g_binKernelHandle.load(std::memory_order_acquire), kernelName.c_str(), &amp;funcHandle);
+    <span class="fn">CHK_PRT_RET</span>(
+        ret != ACL_SUCCESS,
+        <span class="fn">HCCL_ERROR</span>(
+            <span class="st">"[aclrtBinaryGetFunction]errNo[0x%016llx] get func handle failed, "</span>
+            <span class="st">"kernelName:%s"</span>,
+            ret, kernelName.c_str()),
+        HCCL_E_RUNTIME);
+    <span class="ty">AicpuTimeout</span> timeout = <span class="fn">DeriveAicpuTimeout</span>(param.opConfig.execTimeout);
+    <span class="ty">u16</span> kernelLaunchTimeout
+        = <span class="fn">IsHcommDefaultTimeoutSupported</span>() ?
+              timeout.kernelLaunchTimeout :
+              <span class="fn">ToKernelLaunchTimeout</span>(<span class="fn">AddAicpuTimeoutOffset</span>(param.opConfig.execTimeout, KERNEL_TIMEOUT_OFFSET));
+    <span class="ty">aclrtLaunchKernelCfg</span> cfg;
+    <span class="ty">aclrtLaunchKernelAttr</span> attr;
+    attr.id = ACL_RT_LAUNCH_KERNEL_ATTR_TIMEOUT;
+    attr.value.timeout = kernelLaunchTimeout;
+    cfg.numAttrs = <span class="num">1</span>;
+    cfg.attrs = &amp;attr;
+    <span class="kw">constexpr</span> <span class="ty">u32</span> numBlocks = <span class="num">1</span>;
+    <span class="fn">HCCL_INFO</span>(<span class="st">"[AicpuKernelLaunch] unfoldThread [%lu]"</span>, unfoldThread);
+    <span class="ty">aclrtStream</span> unfoldStream;
+    <span class="fn">CHK_RET</span>(<span class="fn">GetUnfoldStream</span>(comm, param, unfoldThread, unfoldStream));
+    <span class="cm">// Runtime copies the host arguments before returning, including OpParam's trailing variable data.</span>
+    <span class="kw">const</span> <span class="ty">size_t</span> paramSize = <span class="kw">sizeof</span>(OpParam) + param.varMemSize;
+    ret = <span class="fn">aclrtLaunchKernelWithHostArgs</span>(funcHandle, numBlocks, unfoldStream, &amp;cfg, &amp;param, paramSize, <span class="kw">nullptr</span>, <span class="num">0</span>);
+    <span class="fn">CHK_PRT_RET</span>(
+        ret != ACL_SUCCESS,
+        <span class="fn">HCCL_ERROR</span>(
+            <span class="st">"[LoadCustomKernel][aclrtLaunchKernelWithHostArgs]"</span>
+            <span class="st">"errNo[0x%016llx] launch kernel failed, argsSize[%zu]"</span>,
+            ret, paramSize),
+        HCCL_E_OPEN_FILE_FAILURE);
+    <span class="kw">return</span> HCCL_SUCCESS;
+}</pre></div>
+    <p style="margin:8px 0 4px"><b>怎么读：</b></p>
+    <ul>
+      <li>第一行读取环境变量和调试开关，结果存进 <code>param.opConfig.enableEntryLog</code>。Device 入口据此选用 <code>HCCL_RUN_INFO</code> 或 <code>HCCL_INFO</code> 记录入口日志。</li>
+      <li><code>kernelName</code> 定为 <code>"HcclLaunchAicpuKernel"</code>——要启动的 Device 侧入口，正是符号白名单 <code>hccl_aicpu_kernel.map</code> 里的第一个符号；<code>funcHandle</code> 准备接住句柄。</li>
+      <li>两行中文注释 + <code>aclrtBinaryGetFunction</code>：从 <code>g_binKernelHandle</code>（json 文件加载来的 kernel 库，即部署在 <code>opp/built-in/op_impl/aicpu/config/</code> 下的 <code>libhccl_aicpu_kernel.json</code>）里按名字取出函数句柄。注释还顺手交代了历史痕迹：ini 放在 scatter 目录，供多个算子共用；构建用 ini 生成 json，Runtime 按 json 找到 so 里的 Kernel。</li>
+      <li>取句柄失败：打错误日志、返回错误码——<code>CHK_PRT_RET</code> 的标准用法。</li>
+      <li>中间一段（<code>DeriveAicpuTimeout</code> 到 <code>cfg.attrs</code>）：把 <code>execTimeout</code> 换算成 kernel 启动超时 <code>kernelLaunchTimeout</code>，再装进启动属性 cfg/attr——工程细节，知道"这里在配超时"即可。</li>
+      <li><code>numBlocks = 1</code>：AICPU 编排 Kernel 只需<b>一个块</b>——它是调度员，不是并行施工队；<code>GetUnfoldStream</code> 拿到这条下发用的 stream。</li>
+      <li>那行英文注释是<b>"随身包由 Runtime 拷贝"的铁证</b>：<code>paramSize = sizeof(OpParam) + param.varMemSize</code>——本体加尾部变长区，AlltoAllV 这类<b>变长算子</b>的参数也能一次带齐。</li>
+      <li>最后是真正的发车调用 <code>aclrtLaunchKernelWithHostArgs</code>：函数句柄、块数、stream、启动配置、随身包地址与尺寸全部在此交出；失败打日志返回，成功则返回 HCCL_SUCCESS——装车过桥到此完成。</li>
+    </ul>
+  </div>
+
+  <div class="lab-step"><span class="num">5</span><h4>Device 侧 · 到站拆单：HcclLaunchAicpuKernel 开工</h4>
+    <div class="codebox"><div class="bar"><i></i><i></i><i></i> Shell · 动手检索<button class="copy-btn">复制</button></div>
+<pre><span class="fn">git</span> grep -n -E <span class="st">"HcclLaunchAicpuKernel\(OpParam|CommRefGuard|Orchestrate"</span> 770af06f -- \
+    src/ops/op_common/algorithm/template/aicpu/kernel_launch.cc</pre></div>
+    <div class="codebox"><div class="bar"><i></i><i></i><i></i> 真实代码 · kernel_launch.cc · 入口起始段 L654~L680（连续节选）<button class="copy-btn">复制</button></div>
+<pre><span class="kw">extern</span> <span class="st">"C"</span> <span class="ty">unsigned int</span> <span class="fn">HcclLaunchAicpuKernel</span>(<span class="ty">OpParam</span>* param)
+{
+    <span class="cm">// 修改当前进程的调度策略和优先级</span>
+    <span class="kw">struct</span> <span class="ty">sched_param</span> schedParam;
+    schedParam.sched_priority = <span class="num">0</span>; <span class="cm">// 设置优先级为0</span>
+    <span class="kw">if</span> (<span class="fn">sched_setscheduler</span>(<span class="num">0</span>, SCHED_OTHER, &amp;schedParam) == -<span class="num">1</span>) {
+        <span class="fn">HCCL_ERROR</span>(<span class="st">"%s sched_setscheduler to SCHED_OTHER failed"</span>, __func__);
+        <span class="kw">return</span> <span class="num">1</span>;
+    }
+    <span class="kw">if</span> (param == <span class="kw">nullptr</span>) {
+        <span class="fn">HCCL_ERROR</span>(<span class="st">"%s param is nullptr"</span>, __func__);
+        <span class="kw">return</span> <span class="num">1</span>;
+    }
+    <span class="kw">if</span> (UNLIKELY(param-&gt;opConfig.enableEntryLog)) {
+        <span class="fn">HCCL_RUN_INFO</span>(
+            <span class="st">"Entry-%s, commName[%s], tag[%s], algTag[%s]"</span>, __func__, param-&gt;commName, param-&gt;tag, param-&gt;algTag);
+    } <span class="kw">else</span> {
+        <span class="fn">HCCL_INFO</span>(<span class="st">"Entry-%s, commName[%s], tag[%s], algTag[%s]"</span>, __func__, param-&gt;commName, param-&gt;tag, param-&gt;algTag);
+    }
+    <span class="kw">if</span> (<span class="fn">HcommAcquireComm</span>(param-&gt;commName) != HCCL_SUCCESS) {
+        <span class="fn">HCCL_ERROR</span>(<span class="st">"%s HcommAcquireComm fail, commName[%s]"</span>, __func__, param-&gt;commName);
+        <span class="kw">return</span> <span class="num">1</span>;
+    }
+    <span class="fn">CommRefGuard</span> commGuard(param-&gt;commName);
+
+    <span class="cm">// AICPU 按序下发</span>
+    <span class="fn">CHK_RET</span>(<span class="fn">HcclOrderLaunchNotifyRecord</span>(param));</pre></div>
+    <p style="margin:8px 0 4px">入口执行到中段即调用 <b>OpOrchestrate（L276~L323）</b>完成第 ④ 步拆单派工——完整函数已在正文"到站开工 ④"逐段讲读，此处不再重复贴出：用上面的 rg 定位到它，对照正文的三段划分（展开前配置 → 等开工信号 → 拆单派工）再走读一遍，加深印象。</p>
+    <p style="margin:8px 0 4px"><b>怎么读：</b></p>
+    <ul>
+      <li>从签名读起：<code>extern "C"</code> 让函数名以 C 符号导出（不被 C++ 改名），Runtime 才能按名字找到它——map 白名单里那 4 个入口之一。参数只有一个 <code>OpParam* param</code>：<b>随身包从这交到 AICPU 手上</b>。</li>
+      <li>进门第一件事：把自己调成 <code>SCHED_OTHER</code> 普通调度、优先级 0——切换失败记日志返回 1。</li>
+      <li>接着 <code>param == nullptr</code> 判空——空包直接拒收。</li>
+      <li>再往下按开关打入口日志（commName / tag / algTag），排错时用来对号。</li>
+      <li><code>HcommAcquireComm</code>：按 <code>commName</code> 拿到通信域引用——跨 dlsym 调 HCOMM 的接口。</li>
+      <li>拿到引用后<b>立刻</b>构造 <code>CommRefGuard</code>：C++ 的 RAII 守卫——无论后面哪一步失败 return，对象析构都会释放引用，<b>出错也干净退场</b>。</li>
+      <li>本段最后一个调用 <code>HcclOrderLaunchNotifyRecord</code>：两边的保序线程句柄都有值时，Device 给 Host 的保序线程发通知。</li>
+      <li>到此，六步动画里的 ①② 准备工作完成；再往下先读资源（③），任务缓存未启用或未命中时，再进入 <code>OpOrchestrate</code>（④）。</li>
+    </ul>
+  </div>
+
+  <div class="lab-step"><span class="num">6</span><h4>Device 侧 · 施工队开工：AICPU 引擎模板的 KernelRun</h4>
+    <div class="codebox"><div class="bar"><i></i><i></i><i></i> Shell · 动手检索<button class="copy-btn">复制</button></div>
+<pre><span class="fn">git</span> grep -n -C 2 -E <span class="st">"AicpuAllReduceSoleMeshTwoShot|OrchestrateLoop\(|KernelRun\("</span> 770af06f -- src/ops/all_reduce/algorithm/executor/ins_v2_all_reduce_sole_executor.cc
+<span class="fn">git</span> grep -n -E <span class="st">"KernelRun\(|RunReduceScatter\(|RunAllGather\(|LocalReduce\("</span> 770af06f -- \
+    src/ops/all_reduce/algorithm/template/aicpu/ins_temp_all_reduce_mesh_1D_two_shot.cc</pre></div>
+    <div class="codebox"><div class="bar"><i></i><i></i><i></i> 真实代码 · ins_temp_all_reduce_mesh_1D_two_shot.cc · KernelRun L155~L175（连续节选）<button class="copy-btn">复制</button></div>
+<pre>    <span class="cm">// 数据切片</span>
+    CHK_RET(SplitData());
+    CHK_PRT_RET(
+        sliceInfoList_.size() != templateRankSize_,
+        HCCL_ERROR(
+            <span class="st">"[InsTempAllReduceMesh1DTwoShot][KernelRun] slice num[%zu] is not equal to rank size[%u]."</span>,
+            sliceInfoList_.size(), templateRankSize_),
+        <span class="ty">HcclResult</span>::HCCL_E_INTERNAL);
+
+    <span class="cm">// TwoShot算法，第一步ReduceScatter</span>
+    CHK_RET(RunReduceScatter(param, tempAlgParams, templateResource.channels, templateResource.threads));
+
+    <span class="cm">// 对称内存路径：RS 完成后 input[mySlice] 已是归约结果，拷贝到 output[mySlice] 供 AG 阶段使用</span>
+    CHK_RET(CopyRsResultToOutput(tempAlgParams, templateResource.threads[<span class="num">0</span>]));
+
+    <span class="cm">// TwoShot算法，第二步AllGather</span>
+    CHK_RET(RunAllGather(tempAlgParams, templateResource.channels, templateResource.threads));
+
+    HCCL_INFO(<span class="st">"[InsTempAllReduceMesh1DTwoShot] KernelRun finished."</span>);
+
+    <span class="kw">return</span> <span class="ty">HcclResult</span>::HCCL_SUCCESS;</pre></div>
+    <p style="margin:8px 0 4px"><b>怎么读：</b></p>
+    <ul>
+      <li>先找实践 2 的算法名 <code>AicpuAllReduceSoleMeshTwoShot</code>。注册项把 <code>InsV2AllReduceSoleExecutor</code> 和一维网格模板 <code>InsTempAllReduceMesh1DTwoShot</code> 连在一起。沿执行器的 <code>Orchestrate → OrchestrateLoop → algTemplate-&gt;KernelRun</code>，就能走到这一段模板代码。</li>
+      <li><code>SplitData</code>：按 Rank 切片，并检查切片数与 Rank 数是否一致——先把货分好。</li>
+      <li><code>RunReduceScatter</code>：第一段做规约，留下本 Rank 负责的切片。顺着 <code>ScatterData</code> 看搬运，顺着 <code>ReduceData</code> 找 <code>LocalReduce</code>。特定数据类型或乘积规约还会走 AICPU 本地计算。</li>
+      <li><code>CopyRsResultToOutput</code>：这是模板里的对称内存分支。当前 AllReduce 入口对本例的 TwoShot 关闭了对称内存，这次调用到这里会直接返回。</li>
+      <li><code>RunAllGather</code>：第二段收齐各 Rank 的规约片。顺着函数体找通信接口，看看切片是怎么被送到其他 Rank 的。</li>
+      <li>收尾一条 <code>KernelRun finished</code> 日志——模板函数走到末尾。要确认用户 stream 上这单结束，还要看下一步的回执。</li>
+    </ul>
+  </div>
+
+  <div class="lab-step"><span class="num">7</span><h4>Device 侧 · 回执收尾：函数尾声四件事</h4>
+    <div class="codebox"><div class="bar"><i></i><i></i><i></i> Shell · 动手检索<button class="copy-btn">复制</button></div>
+<pre><span class="fn">git</span> grep -n -E <span class="st">"HcommThreadNotifyRecordOnThread|ReleaseCommAndLogSuccess"</span> 770af06f -- \
+    src/ops/op_common/algorithm/template/aicpu/kernel_launch.cc</pre></div>
+    <div class="codebox"><div class="bar"><i></i><i></i><i></i> 真实代码 · kernel_launch.cc · 函数尾声 L828~L860（连续节选）<button class="copy-btn">复制</button></div>
+<pre>        <span class="kw">constexpr</span> <span class="ty">u32</span> DEFAULT_NOTIFY_IDX = <span class="num">0</span>;
+        <span class="fn">HCCL_DEBUG</span>(
+            <span class="st">"[%s]Notify record on srcThread[%llu], dstThread[%llu], notifyIdx[%u]"</span>, __func__, thread,
+            exportedAicpuTsThread, DEFAULT_NOTIFY_IDX);
+        <span class="fn">CHK_RET</span>(<span class="kw">static_cast</span>&lt;<span class="ty">HcclResult</span>&gt;(
+            <span class="fn">HcommThreadNotifyRecordOnThread</span>(thread, exportedAicpuTsThread, DEFAULT_NOTIFY_IDX)));
+
+        <span class="cm">// 上报mainstream数据,最后一个任务</span>
+        <span class="kw">if</span> (<span class="fn">HcommProfilingReportKernelEndTask</span>(thread, param-&gt;commName) != HCCL_SUCCESS) {
+            <span class="fn">HCCL_ERROR</span>(
+                <span class="st">"%s failed to report MainStream And LastTask, thread %lu, param-&gt;commName %s."</span>, __func__, thread,
+                param-&gt;commName);
+            <span class="kw">return</span> <span class="num">1</span>;
+        }
+
+        <span class="kw">if</span> (<span class="fn">HcommProfilingReportDeviceOp</span>(param-&gt;commName) != HCCL_SUCCESS) {
+            <span class="fn">HCCL_ERROR</span>(<span class="st">"%s HcommProfilingReportDeviceOp fail, commName[%s]"</span>, __func__, param-&gt;commName);
+            <span class="kw">return</span> <span class="num">1</span>;
+        }
+
+        <span class="kw">if</span> (<span class="fn">HcommBatchModeEnd</span>(param-&gt;algTag) != HCCL_SUCCESS) {
+            <span class="fn">HCCL_ERROR</span>(<span class="st">"failed set eager mode, tag is %s."</span>, param-&gt;algTag);
+            <span class="kw">return</span> <span class="num">1</span>;
+        }
+    } <span class="kw">else</span> {
+        <span class="ty">u32</span> legacyRet = <span class="fn">RunLegacyExecutorPath</span>(param, algName);
+        <span class="kw">if</span> (legacyRet != <span class="num">0</span>) {
+            <span class="kw">return</span> legacyRet;
+        }
+    }
+
+    <span class="kw">return</span> <span class="fn">ReleaseCommAndLogSuccess</span>(param, commGuard, __func__);
+}</pre></div>
+    <p style="margin:8px 0 4px"><b>怎么读：</b></p>
+    <ul>
+      <li>先定位：这段是 <code>HcclLaunchAicpuKernel</code> 的<b>函数尾声</b>，紧接在实践 5 走读过的入口段和拆单/cache 分支之后。</li>
+      <li>从头读起：先定义常量 <code>DEFAULT_NOTIFY_IDX</code> 并打一条 DEBUG 日志——记下"要发回执了"，源线程是哪个、发给谁。</li>
+      <li><code>HcommThreadNotifyRecordOnThread</code>：在 Device 主线程上排入<b>完成回执</b>，对应前面的完成依赖。回执任务执行时才发信号，用户 stream 上的 Wait 收到后才放行后续任务。</li>
+      <li>紧接着两个上报 if：<code>HcommProfilingReportKernelEndTask</code> 上报主流最后一个任务、<code>HcommProfilingReportDeviceOp</code> 上报算子级数据——下一课排错用的 Profiling 看的正是这些上报；失败记日志返回 1。</li>
+      <li><code>HcommBatchModeEnd</code>：结束本次通信任务的攒批。</li>
+      <li>中段 else 分支：<code>RunLegacyExecutorPath</code>——不走新编排路径时的老执行器出口，失败原样返回。</li>
+      <li>最后一行 <code>ReleaseCommAndLogSuccess</code>：释放通信域引用（实践 5 那个 commGuard 守卫功成身退）+ 打印 success 日志——本次下发<b>闭环</b>。</li>
+      <li>到这里六站走完：<b>下单 → 打包 → 过桥 → 拆单 → 施工 → 回执</b>，旅程全程闭环。</li>
+    </ul>
+  </div>
+
+  <div class="lab-step"><span class="num">8</span><h4>录像机 · Task Cache：miss 录制 / hit 重放</h4>
+    <div class="codebox"><div class="bar"><i></i><i></i><i></i> Shell · 动手检索<button class="copy-btn">复制</button></div>
+<pre><span class="fn">git</span> grep -n -E <span class="st">"IsAicpuTaskCacheEnable|enableCache|isCacheHit"</span> 770af06f -- \
+    src/ops/op_common/algorithm/template/aicpu/kernel_launch.cc
+<span class="fn">git</span> grep -n -E <span class="st">"IsAicpuTaskCacheEnable|IsInplaceForCache|IsOpTypeSupported|IsTopoSupported"</span> 770af06f -- \
+    src/ops/op_common/algorithm/template/aicpu/task_cache/aicpu_task_cache_policy.cc
+<span class="fn">git</span> grep -n -E <span class="st">"HCOMM_AICPU_TASK_CACHE_ENABLE"</span> 770af06f -- src/common/alg_env_config.cc</pre></div>
+    <div class="codebox"><div class="bar"><i></i><i></i><i></i> 真实代码 · kernel_launch.cc · 完整 cache 分支 L730~L826（连续节选）<button class="copy-btn">复制</button></div>
+<pre>        <span class="kw">if</span> (enableCache) { <span class="cm">// 使能aicpu task cache</span>
+            <span class="cm">// 注意: OpOrchestrate尚未调用, 首个NotifyWait与算子展开相关的task尚未生成, AicpuTsThread中一定无SQE</span>
+            <span class="cm">// 因此, 无需通过强制下发SQE, 来避免cache miss下缓存算法无关的task 或 cache hit下task下发乱序</span>
+
+            <span class="cm">// 准备地址信息 (当前rank的userIn和userOut)</span>
+            <span class="kw">constexpr</span> <span class="ty">uint64_t</span> ADDRS_COUNT = <span class="num">2</span>;
+            <span class="ty">void</span>* localAddrs[ADDRS_COUNT] = {param-&gt;inputPtr, param-&gt;outputPtr};
+            <span class="ty">uint64_t</span> inputSize = <span class="num">0</span>;
+            <span class="ty">uint64_t</span> outputSize = <span class="num">0</span>;
+            <span class="fn">CHK_RET</span>(<span class="kw">static_cast</span>&lt;<span class="ty">HcclResult</span>&gt;(<span class="fn">AicpuTaskCacheUtils::GetInputOutputInfoForCache</span>(
+                *param, resCtxPtr-&gt;topoInfo.userRankSize, inputSize, outputSize)));
+            <span class="ty">uint64_t</span> localSizes[ADDRS_COUNT] = {inputSize, outputSize};
+            <span class="ty">void</span>** addrs = localAddrs;
+            <span class="ty">uint64_t</span>* sizes = localSizes;
+            std::vector&lt;<span class="ty">void</span>*&gt; vAddrs;
+            std::vector&lt;<span class="ty">uint64_t</span>&gt; vSizes;
+            <span class="ty">uint64_t</span> cacheMemCount = ADDRS_COUNT;
+            <span class="kw">if</span> (<span class="fn">AicpuTaskCacheUtils::IsAlltoallvType</span>(param-&gt;opType)) {
+                vAddrs.<span class="fn">assign</span>(localAddrs, localAddrs + ADDRS_COUNT);
+                vSizes.<span class="fn">assign</span>(localSizes, localSizes + ADDRS_COUNT);
+                <span class="fn">CHK_RET</span>(<span class="fn">AicpuTaskCacheUtils::AppendVOpInfoForCache</span>(
+                    *param, resCtxPtr-&gt;topoInfo.userRankSize, vAddrs, vSizes));
+                addrs = vAddrs.data();
+                sizes = vSizes.data();
+                <span class="cm">// count最高位区分V数组格式，低位为实际数组长度。</span>
+                <span class="kw">constexpr</span> <span class="ty">uint64_t</span> V_FORMAT_FLAG = <span class="ty">uint64_t</span>{<span class="num">1</span>} &lt;&lt; <span class="num">63</span>;
+                cacheMemCount = V_FORMAT_FLAG | <span class="kw">static_cast</span>&lt;<span class="ty">uint64_t</span>&gt;(vAddrs.size());
+            }
+
+            std::string cacheTag;
+            <span class="ty">bool</span> isCacheHit = <span class="kw">false</span>;
+            <span class="cm">// 组装aicpu task cache tag</span>
+            <span class="fn">CHK_RET</span>(<span class="fn">AicpuTaskCacheKey::GetAicpuTaskCacheTag</span>(*param, inputSize, cacheTag));
+
+            <span class="cm">// 查询aicpu task cache</span>
+            <span class="kw">if</span> (<span class="fn">HcommIsSupportHcommAicpuTsTaskCacheLookup</span>()) {
+                <span class="fn">CHK_RET</span>(<span class="kw">static_cast</span>&lt;<span class="ty">HcclResult</span>&gt;(<span class="fn">HcommAicpuTsTaskCacheLookup</span>(cacheTag.c_str(), &amp;isCacheHit)));
+            }
+            <span class="fn">HCCL_INFO</span>(<span class="st">"[HcclLaunchAicpuKernel] isCacheHit[%d] for cacheTag[%s]"</span>, isCacheHit, cacheTag.c_str());
+
+            <span class="kw">if</span> (!isCacheHit) { <span class="cm">// cache miss</span>
+                <span class="ty">HcclResult</span> cacheRet = HCCL_SUCCESS;
+                <span class="kw">do</span> {
+                    <span class="cm">// 算子展开前, 通知aicpu task cache开始缓存task</span>
+                    <span class="kw">if</span> (<span class="fn">HcommIsSupportHcommAicpuTsTaskCacheStart</span>()) {
+                        cacheRet = <span class="kw">static_cast</span>&lt;<span class="ty">HcclResult</span>&gt;(
+                            <span class="fn">HcommAicpuTsTaskCacheStart</span>(cacheTag.c_str(), addrs, sizes, cacheMemCount));
+                        <span class="fn">CHK_PRT_BREAK</span>(
+                            cacheRet != HCCL_SUCCESS,
+                            <span class="fn">HCCL_ERROR</span>(<span class="st">"[%s] HcommAicpuTsTaskCacheStart error, ret[%d]"</span>, __func__, cacheRet), (<span class="ty">void</span>)<span class="num">0</span>);
+                    }
+
+                    <span class="cm">// 设置算子展开相关的配置, 下发首个NotifyWait, 构造executor并执行算子展开</span>
+                    cacheRet = <span class="fn">OpOrchestrate</span>(param, resCtxPtr, thread, algName);
+                    <span class="fn">CHK_PRT_BREAK</span>(
+                        cacheRet != HCCL_SUCCESS, <span class="fn">HCCL_ERROR</span>(<span class="st">"[%s] OpOrchestrate error, ret[%d]"</span>, __func__, cacheRet),
+                        (<span class="ty">void</span>)<span class="num">0</span>);
+
+                    <span class="cm">// 使用aicpu task cache后确保算子展开相关的SQE通过LaunchTask被缓存, 用于cache</span>
+                    <span class="cm">// miss下避免缓存算法无关的task 注意: cache hit时, task刷新后直接下发, 这里无需强制下发 注意:</span>
+                    <span class="cm">// hccl无法识别cache容量是否已满; 理论上如果cache容量满了, cache不使能, 无需强制下发</span>
+                    <span class="cm">// (仅首次执行触发, 开销有限)</span>
+                    cacheRet = <span class="fn">EnforceLaunchTask</span>(param-&gt;algTag);
+                    <span class="fn">CHK_PRT_BREAK</span>(
+                        cacheRet != HCCL_SUCCESS,
+                        <span class="fn">HCCL_ERROR</span>(<span class="st">"[%s] EnforceLaunchTask error, ret[%d]"</span>, __func__, cacheRet), (<span class="ty">void</span>)<span class="num">0</span>);
+
+                    <span class="cm">// 算子展开后, 通知aicpu task cache停止缓存task</span>
+                    <span class="kw">if</span> (<span class="fn">HcommIsSupportHcommAicpuTsTaskCacheEnd</span>()) {
+                        cacheRet = <span class="kw">static_cast</span>&lt;<span class="ty">HcclResult</span>&gt;(<span class="fn">HcommAicpuTsTaskCacheEnd</span>(cacheTag.c_str()));
+                        <span class="fn">CHK_PRT_BREAK</span>(
+                            cacheRet != HCCL_SUCCESS,
+                            <span class="fn">HCCL_ERROR</span>(<span class="st">"[%s] HcommAicpuTsTaskCacheEnd error, ret[%d]"</span>, __func__, cacheRet), (<span class="ty">void</span>)<span class="num">0</span>);
+                    }
+                } <span class="kw">while</span> (<span class="num">0</span>);
+
+                <span class="kw">if</span> (UNLIKELY(cacheRet != HCCL_SUCCESS)) {
+                    <span class="kw">if</span> (<span class="fn">HcommIsSupportHcommAicpuTsTaskCacheClear</span>()) {
+                        <span class="fn">HCCL_ERROR</span>(<span class="st">"[%s] cache submit error, clear tag[%s]"</span>, __func__, cacheTag.c_str());
+                        (<span class="ty">void</span>)<span class="fn">HcommAicpuTsTaskCacheClear</span>(cacheTag.c_str());
+                    }
+                    <span class="kw">return</span> cacheRet;
+                }
+
+                <span class="cm">// 首次缓存记录通信域与tag关系</span>
+                <span class="fn">AicpuTaskCacheCommManager::Instance().AddCommTagMap</span>(param-&gt;hcclComm, cacheTag);
+            } <span class="kw">else</span> { <span class="cm">// cache hit</span>
+                <span class="cm">// 刷新并下发task</span>
+                <span class="kw">if</span> (<span class="fn">HcommIsSupportHcommAicpuTsTaskCacheExecute</span>()) {
+                    <span class="fn">CHK_RET</span>(<span class="kw">static_cast</span>&lt;<span class="ty">HcclResult</span>&gt;(
+                        <span class="fn">HcommAicpuTsTaskCacheExecute</span>(cacheTag.c_str(), addrs, sizes, cacheMemCount)));
+                }
+            }
+        } <span class="kw">else</span> { <span class="cm">// 不使能aicpu task cache</span>
+            <span class="cm">// 设置算子展开相关的配置, 下发首个NotifyWait, 构造executor并执行算子展开</span>
+            <span class="fn">CHK_RET</span>(<span class="fn">OpOrchestrate</span>(param, resCtxPtr, thread, algName));
+        }</pre></div>
+    <p style="margin:8px 0 4px"><b>怎么读：</b></p>
+    <ul>
+      <li>先看 <code>if (enableCache)</code> 的上方（L713 起）：HCOMM 支持 Lookup 接口，才会调用 <code>IsAicpuTaskCacheEnable</code>。开关打开后还要过准入，例如设备、通道协议和缓冲区重叠检查。图模式、ACL Graph 捕获、零拷贝、对称内存，以及 INT64、UINT64、FP64 或乘积规约的 AllReduce 都会跳过缓存。看日志时，<code>enableCache[0]</code> 表示没走缓存分支，出现 <code>isCacheHit[0]</code> 才是查了但没命中。</li>
+      <li>顶部两行注释交代<b>时序</b>：此刻开工 Wait 和算法任务的 SQE 还没生成，开录前不用强制下发。未命中时，展开后会用 <code>EnforceLaunchTask</code> 确保相关任务被录到。</li>
+      <li>「准备地址信息」一段：<code>localAddrs</code> 装本次的 inputPtr / outputPtr，供录制或重放时刷新任务；<code>GetInputOutputInfoForCache</code> 算出输入输出字节数；<code>addrs / sizes</code> 先指向这两个本地数组，<code>cacheMemCount</code> 记地址个数。</li>
+      <li><code>IsAlltoallvType</code> 分支：AlltoAllV 这类<b>变长算子</b>还要带各 Rank 的长度、偏移等信息——改用动态数组 <code>vAddrs / vSizes</code> 追加；count 最高位（<code>V_FORMAT_FLAG</code>，即 1&lt;&lt;63）作 V 格式标记，低位存实际长度。</li>
+      <li>「组装 tag」：<code>GetAicpuTaskCacheTag</code> 拼出 <b>cacheTag</b>——去 <code>aicpu_task_cache_key.cc</code> 看拼接顺序：输入字节数、算子类型、数据类型、规约类型、零拷贝、运行模式、对称内存、rootRank、通信域标识。V 类会用固定的输入尺寸和类型标记。比如同一个通信域上的 int32 AllReduce，其他条件相同，count 从 64 改成 128，输入字节数就变了，不能再用原来的 cacheTag。</li>
+      <li>「查询」：<code>HcommAicpuTsTaskCacheLookup</code> 查命中与否（先判 HCOMM 是否支持此接口），随后打一条日志记下 isCacheHit。</li>
+      <li><b>miss 分支</b>（do-while(0) 块），按代码出现顺序就是录像机四步：<code>CacheStart</code> 开录 → <code>OpOrchestrate</code> 拆单 → <code>EnforceLaunchTask</code> 强制下发确保被录到 → <code>CacheEnd</code> 停录入库；<code>CHK_PRT_BREAK</code> 让任何一步失败都跳出循环，不继续录。</li>
+      <li>跳出后若失败：支持 <code>CacheClear</code> 时清掉半成品，随后返回错误。</li>
+      <li><code>AddCommTagMap</code>：首次缓存记下通信域与 tag 的关系——将来通信域销毁时，靠它找到并逐出缓存（HcclLaunchAicpuCacheEvictKernel）。</li>
+      <li><b>hit 分支只有一处 Execute</b>：用本次调用的缓存参数刷新任务再重放——<b>OpOrchestrate 整个被跳过</b>，"快"就快在这。</li>
+      <li>末尾 else 是不使能 cache 的朴素路径：每次都直接 <code>OpOrchestrate</code> 现拆现干。</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============ 术语表 ============ -->
+<section class="card" id="glossary">
+  <span class="sec-tag">随身手册</span>
+  <h2>📔 本课术语速查表</h2>
+  <div class="glossary">
+    <div class="gitem"><b>AICPU</b><span class="en">调度中心</span><p>NPU 里的通用控制核心。运行编排 Kernel，负责拆包、读图纸、拆单派工，再通过 HCOMM 接口提交任务。</p></div>
+    <div class="gitem"><b>AIV</b><span class="en">施工队 · 向量核</span><p>NPU 里的向量计算核心，AIV 路径用它搬数据和做 reduce。</p></div>
+    <div class="gitem"><b>OpParam</b><span class="en">随身包</span><p>描述"这一次调用"的参数结构（数据位置、数量、算法名）。每次随 Kernel 下发由 Runtime 拷贝过桥。</p></div>
+    <div class="gitem"><b>resCtx</b><span class="en">大宗货 · 资源上下文</span><p>线程表、Notify、buffer 地址等资源信息。需要时序列化入库，资源命中后凭"提货单"取用。</p></div>
+    <div class="gitem"><b>H2D</b><span class="en">过桥 · Host to Device</span><p>本机 Host 到 Device 的参数传递。OpParam 整体拷贝，resCtx 按约定的字段顺序序列化。</p></div>
+    <div class="gitem"><b>Notify</b><span class="en">打招呼 · 通知信号量</span><p>用于表达任务的先后依赖。Record 发信号，Wait 等信号。本例用它安排开工和完成，保序还有单独的 Notify。</p></div>
+    <div class="gitem"><b>Orchestrate</b><span class="en">拆单派工 · 编排</span><p>AICPU 把算法步骤展开成一串 task 的过程。Host 打包发车，NPU 自己拆单施工。</p></div>
+    <div class="gitem"><b>Task Cache</b><span class="en">录像机 · 任务缓存</span><p>启用且符合条件时，未命中就录下 task，命中就重放。HCOMM_AICPU_TASK_CACHE_ENABLE 未设置时沿用 HCCL_OP_EXPANSION_MODE 的开关结果。</p></div>
+    <div class="gitem"><b>图模式</b><span class="en">计算图里的施工计划 · OFFLOAD</span><p>框架把通信算子放进计算图统一安排，图模式入口可接收额外的 stream 和临时内存。入口如 HcclAllReduceGraphMode。</p></div>
+    <div class="gitem"><b>KFC Task</b><span class="en">AI CPU 任务形态</span><p>CANN 中由"so 名 + kernel 函数名"注册、在 AI CPU 上执行的任务。本课的 HcclLaunchAicpuKernel 登记为 KFCKernel。ini 用于构建生成 json，Runtime 按 json 加载 so。另注：仓库 MC2 自定义算子框架（hccl_mc2.h）中 KFC 展开为 Kernel Fusion Custom，属另一语境。</p></div>
+  </div>
+</section>
+
+<!-- ============ 下一课预告 ============ -->
+<section class="next">
+  <h2>🔜 下一课预告：第 14 课 · 排错工具箱：日志 / Profiling / Dump 三板斧</h2>
+  <p>这一课解决了"<b>任务是怎么跑起来的</b>"。但真正开发中更常遇到的是"<b>跑不起来 / 跑得不对 / 跑得慢</b>"。下一课介绍三把利器：用日志还原执行链路（按通信域和 tag 对上关键日志）、用 Profiling 看清时间花在哪、用数据 Dump 比对通信结果对不对。</p>
+  <div class="chips"><span>HCCL_DEBUG_CONFIG</span><span>msprof</span><span>Timeline</span><span>数据 Dump</span><span>健康检查</span></div>
+</section>
+
+<footer>大话集合通信系列 · 第 13 课：AICPU Launch——算子如何跑在 NPU 上 ｜ 源码基线：HCCL 770af06f ｜ 实际开发请使用与 CANN 配套的 tag / 分支</footer>
+</main>
+
+<script>
+(function(){
+'use strict';
+function $(s,c){return (c||document).querySelector(s)}
+function $$(s,c){return Array.prototype.slice.call((c||document).querySelectorAll(s))}
+function makeDots(el,n){var s='';for(var i=0;i<n;i++)s+='<span class="dot"></span>';el.innerHTML=s;return $$('.dot',el)}
+function player(cfg){
+  var cur=0,timer=null,dots=makeDots(cfg.dots,cfg.n);
+  function render(){dots.forEach(function(d,i){d.classList.toggle('on',i<=cur)});cfg.apply(cur)}
+  function stop(){if(timer){clearInterval(timer);timer=null;cfg.play.textContent='▶ 自动播放'}}
+  cfg.play.addEventListener('click',function(){
+    if(timer){stop();return}
+    if(cur>=cfg.n-1){cur=0;render()}
+    cfg.play.textContent='⏸ 暂停';
+    timer=setInterval(function(){
+      if(cur>=cfg.n-1){stop();return}
+      cur++;render();
+      if(cur>=cfg.n-1)stop();
+    },cfg.interval||2200);
+  });
+  cfg.next.addEventListener('click',function(){stop();if(cur<cfg.n-1){cur++;render()}else{cur=0;render()}});
+  cfg.reset.addEventListener('click',function(){stop();cur=0;render()});
+  render();
+}
+function fallbackCopy(text){
+  var ta=document.createElement('textarea');
+  ta.value=text;ta.setAttribute('readonly','');ta.style.position='fixed';ta.style.opacity='0';ta.style.pointerEvents='none';
+  document.body.appendChild(ta);ta.select();
+  try{return document.execCommand('copy')}catch(e){return false}finally{ta.remove()}
+}
+function copyText(text){
+  if(navigator.clipboard&&window.isSecureContext){
+    return navigator.clipboard.writeText(text).then(function(){return true},function(){return fallbackCopy(text)});
+  }
+  return Promise.resolve(fallbackCopy(text));
+}
+$$('.codebox pre').forEach(function(pre){
+  var b=$('.copy-btn',pre.closest('.codebox'));
+  if(!b)return;
+  var reset;
+  b.addEventListener('click',function(){
+    copyText(pre.textContent).then(function(ok){
+      clearTimeout(reset);
+      b.textContent=ok?'✓ 已复制':'复制失败';
+      b.classList.toggle('copied',ok);
+      reset=setTimeout(function(){b.textContent='复制';b.classList.remove('copied')},1400);
+    });
+  });
+});
+
+/* ================= 动画A：全景之旅（SVG 飞行块引擎） ================= */
+(function(){
+var svg=$('#animA');if(!svg)return;
+var NS='http://www.w3.org/2000/svg';
+var COLORS=['#38bdf8','#34d399','#f472b6','#fbbf24','#c084fc'];
+function el(tag,attrs,parent){var e=document.createElementNS(NS,tag);for(var k in attrs)e.setAttribute(k,attrs[k]);(parent||svg).appendChild(e);return e}
+function txt(x,y,s,fill,size,weight,anchor){var t=el('text',{x:x,y:y,'text-anchor':anchor||'middle',fill:fill,'font-size':size||12.5,'font-weight':weight||700,'class':'svgtext'});t.textContent=s;return t}
+function mkBlk(x,y,w,h,s,color,fs){var g=el('g',{'class':'pblk'});el('rect',{x:x-w/2,y:y-h/2,width:w,height:h,rx:8,fill:'rgba(15,23,42,.94)',stroke:color,'stroke-width':2},g);var t=el('text',{x:x,y:y+Math.round((fs||13)*.37)+1,'text-anchor':'middle',fill:'#fff','font-size':fs||13,'font-weight':800,'class':'svgtext'},g);t.textContent=s;g._p={x:x,y:y};return g}
+function flyTo(g,x,y){var t='translate('+(x-g._p.x)+'px,'+(y-g._p.y)+'px)';g._p={x:x,y:y};requestAnimationFrame(function(){requestAnimationFrame(function(){g.style.transform=t})})}
+
+/* 场景布局常量 */
+var HOST={x:20,y:70,w:270,h:270},DEV={x:670,y:70,w:270,h:430};
+var UC={x:45,y:120,w:220,h:64},PK={x:45,y:225,w:220,h:84},SIGN={x:45,y:365,w:220,h:84};
+var AIC={x:695,y:120,w:220,h:104},WH={x:695,y:245,w:220,h:60},AIVY=380;
+var H2D_Y=172,NOTIFY_Y=410;
+
+var S=null; /* 场景状态 */
+function init(){
+  svg.innerHTML='';svg.classList.remove('snap');
+  S={blocks:{},lines:{},marks:{},tapes:[]};
+  /* 分区底板 */
+  el('rect',{x:HOST.x,y:HOST.y,width:HOST.w,height:HOST.h,rx:16,fill:'rgba(56,189,248,.05)',stroke:'#38bdf8','stroke-width':2,'stroke-dasharray':'8 6'});
+  txt(HOST.x+HOST.w/2,HOST.y+28,'HOST · CPU 进程','#7dd3fc',15,800);
+  el('rect',{x:DEV.x,y:DEV.y,width:DEV.w,height:DEV.h,rx:16,fill:'rgba(192,132,252,.05)',stroke:'#c084fc','stroke-width':2,'stroke-dasharray':'8 6'});
+  txt(DEV.x+DEV.w/2,DEV.y+28,'DEVICE · NPU','#c084fc',15,800);
+  /* 用户代码盒 */
+  var uc=el('rect',{x:UC.x,y:UC.y,width:UC.w,height:UC.h,rx:10,fill:'#111c2e',stroke:'#475569','stroke-width':1.5});
+  txt(UC.x+UC.w/2,UC.y+24,'用户代码','#94a3b8',11.5,700);
+  txt(UC.x+UC.w/2,UC.y+48,'HcclAllReduce(...)','#e2e8f0',14,800);
+  S.marks.uc=uc;
+  /* 打包台 */
+  var pk=el('rect',{x:PK.x,y:PK.y,width:PK.w,height:PK.h,rx:10,fill:'#111c2e',stroke:'#475569','stroke-width':1.5});
+  txt(PK.x+PK.w/2,PK.y+24,'打包台 · Selector 选算法','#cbd5e1',12,700);
+  S.marks.pk=pk;
+  /* 签收区 */
+  var sg=el('rect',{x:SIGN.x,y:SIGN.y,width:SIGN.w,height:SIGN.h,rx:10,fill:'rgba(52,211,153,.04)',stroke:'#475569','stroke-width':1.5,'stroke-dasharray':'5 4'});
+  txt(SIGN.x+SIGN.w/2,SIGN.y+24,'NPU 用户流 · 等完成 Notify','#94a3b8',11.5,700);
+  S.marks.sign=sg;
+  /* AICPU 调度中心 */
+  var aic=el('rect',{x:AIC.x,y:AIC.y,width:AIC.w,height:AIC.h,rx:10,fill:'#111c2e',stroke:COLORS[4],'stroke-width':2});
+  txt(AIC.x+AIC.w/2,AIC.y+26,'⚙️ AICPU 调度中心','#c084fc',13.5,800);
+  txt(AIC.x+AIC.w/2,AIC.y+50,'HcclLaunchAicpuKernel','#e2e8f0',12.5);
+  txt(AIC.x+AIC.w/2,AIC.y+72,'拆单派工 · Orchestrate','#94a3b8',11.5);
+  S.marks.aic=aic;
+  /* resCtx 仓库 */
+  var wh=el('rect',{x:WH.x,y:WH.y,width:WH.w,height:WH.h,rx:10,fill:'rgba(251,191,36,.06)',stroke:'#475569','stroke-width':1.5,'stroke-dasharray':'5 4'});
+  txt(WH.x+WH.w/2,WH.y+22,'🗃 资源仓库（resCtx）','#cbd5e1',11.5,700);
+  var whT=txt(WH.x+WH.w/2,WH.y+44,'首次准备时已入库','#94a3b8',11.5);
+  S.marks.wh=wh;S.marks.whText=whT;
+  /* 通信任务工位 ×3 */
+  S.marks.aivs=[];
+  for(var i=0;i<3;i++){
+    var ax=695+i*78;
+    var aiv=el('rect',{x:ax,y:AIVY,width:64,height:58,rx:9,fill:'#111c2e',stroke:COLORS[1],'stroke-width':1.8});
+    txt(ax+32,AIVY+26,'任务'+(i+1),'#6ee7b7',12.5,800);
+    txt(ax+32,AIVY+46,'施工','#94a3b8',11);
+    S.marks.aivs.push(aiv);
+  }
+  txt(DEV.x+DEV.w/2,AIVY+80,'施工队（搬运 · 规约 · 同步）','#94a3b8',11.5,700);
+  /* H2D 参数下发与完成 Notify */
+  var l1=el('line',{x1:HOST.x+HOST.w+6,y1:H2D_Y,x2:DEV.x-6,y2:H2D_Y,stroke:'#38bdf8','stroke-width':2,'class':'dashflow',opacity:.35});
+  var l2=el('line',{x1:DEV.x-6,y1:NOTIFY_Y,x2:SIGN.x+SIGN.w+6,y2:NOTIFY_Y,stroke:'#6ee7b7','stroke-width':2,'class':'dashflow',opacity:.35});
+  S.lines.h2d=l1;S.lines.notify=l2;
+  txt(420,H2D_Y-24,'H2D 通道（参数过桥）','#7dd3fc',12,700);
+  txt(480,NOTIFY_Y+26,'完成 Notify（用户流放行）','#6ee7b7',12,700);
+  /* 飞行块（初始隐藏） */
+  var op=mkBlk(PK.x+PK.w/2,PK.y+58,150,44,'🎒 OpParam 随身包',COLORS[0],12.5);
+  op.classList.add('hide');S.blocks.op=op;
+  var t1=mkBlk(735,AIC.y+78,64,32,'task','#f472b6',12);
+  var t2=mkBlk(805,AIC.y+78,64,32,'task','#f472b6',12);
+  var t3=mkBlk(875,AIC.y+78,64,32,'task','#f472b6',12);
+  t1.classList.add('hide');t2.classList.add('hide');t3.classList.add('hide');
+  S.blocks.ta=t1;S.blocks.tb=t2;S.blocks.tc=t3;
+  /* 回执勾 */
+  var ok=mkBlk(SIGN.x+SIGN.w/2,SIGN.y+56,130,42,'✓ 干完了',COLORS[1],13);
+  ok.classList.add('hide');S.blocks.ok=ok;
+  return S;
+}
+
+var steps=[
+ {n:'Step 1/7 · ① 下单',d:'Host 进程里，用户代码调用 <b>HcclAllReduce(...)</b>。此刻 NPU 一片安静——它还不知道你要干活。Host 先做参数校验，从通信域查出"我是谁、一共几个人"。',
+  act:function(){S.marks.uc.classList.add('pulse')}},
+ {n:'Step 2/7 · ② 打包',d:'Host 在打包台忙碌：先装好<b>随身包 OpParam</b>里的数据地址和数量，再按这次选中的 Mesh TwoShot 准备资源。大宗货 resCtx <b>需要时先入库</b>（右侧仓库），随身包带上算法名和提货单。',
+  act:function(){S.marks.uc.classList.remove('pulse');S.marks.pk.classList.add('pulse');S.blocks.op.classList.remove('hide');S.marks.wh.classList.add('pulse')}},
+ {n:'Step 3/7 · ③ 装车过桥',d:'正式发车！Host 调用 <b>aclrtLaunchKernelWithHostArgs</b> 启动 AICPU Kernel，<b>Runtime 在返回前把整个 OpParam 拷过桥</b>（源码注释：Runtime copies the host arguments）。发车前，Host 已在用户 stream 上排入开工信号（Notify Record）。',
+  act:function(){S.marks.pk.classList.remove('pulse');S.lines.h2d.setAttribute('opacity',.95);S.lines.h2d.classList.add('glow');flyTo(S.blocks.op,620,H2D_Y);S.marks.aic.classList.add('pulse')}},
+ {n:'Step 4/7 · ④ 拆包（AICPU 接单）',d:'包裹抵达，随身包当场拆开！<b>AICPU 调度中心的入口 HcclLaunchAicpuKernel</b> 开工：拿通信域通行证 → 保序排队 → 凭提货单到仓库<b>反序列化 resCtx</b>（缓存有效就复用）——线程表、Notify、buffer 全部就位。',
+  act:function(){S.blocks.op.classList.add('hide');S.marks.aic.classList.remove('pulse');S.marks.wh.classList.remove('pulse');S.marks.wh.setAttribute('stroke','#fbbf24');S.marks.wh.setAttribute('stroke-width',2.5);S.marks.whText.textContent='✓ 已取货还原（反序列化）';S.marks.whText.setAttribute('fill','#fde047')}},
+ {n:'Step 5/7 · ④ 拆单派工（Orchestrate）',d:'AICPU 先在主线程上排入开工 Wait，再由 <b>Orchestrate</b> 调用 Mesh TwoShot 模板。模板把 ReduceScatter 和 AllGather 展开成<b>施工任务条</b>，通过 HCOMM 排到相应的线程上。',
+  act:function(){S.blocks.ta.classList.remove('hide');S.blocks.tb.classList.remove('hide');S.blocks.tc.classList.remove('hide');flyTo(S.blocks.ta,727,AIVY-14);flyTo(S.blocks.tb,805,AIVY-14);flyTo(S.blocks.tc,883,AIVY-14);S.marks.aivs.forEach(function(r){r.classList.add('pulse')})}},
+ {n:'Step 6/7 · ⑤ 施工',d:'开工信号到了，<b>通信 task 按依赖执行</b>：搬运、规约，跨 Rank 的数据沿通信链路走。画面里的三个工位只是任务示意。',
+  act:function(){S.marks.aivs.forEach(function(r){r.setAttribute('stroke','#34d399');r.setAttribute('stroke-width',2.5);r.classList.remove('pulse')})}},
+ {n:'Step 7/7 · ⑥ 回执',d:'通信任务完成后，排在后面的<b>完成 Notify</b>发出信号，用户流上的 Wait 签收，<b>✓ 同一条流上的后续任务可以继续</b>。Host 排入 Wait 后就可以返回。',
+  act:function(){S.lines.notify.setAttribute('opacity',.95);S.lines.notify.classList.add('glow');S.blocks.ok.classList.remove('hide');S.marks.sign.setAttribute('stroke','#34d399');S.marks.sign.setAttribute('stroke-width',2.5)}}
+];
+
+var cur=-1,auto=null,dots=makeDots($('#stepperA'),steps.length);
+var narr=$('#narrA');
+function paint(){
+  dots.forEach(function(d,i){d.classList.toggle('on',i<=cur&&cur>=0)});
+  narr.innerHTML=cur===-1?'<span class="step-no">Step 0/'+steps.length+'</span>初始状态：左边 Host 进程里，用户代码刚刚调用 HcclAllReduce；右边 NPU 一片安静——AICPU 调度中心和施工队都在待命。':'<span class="step-no">'+steps[cur].n+'</span>'+steps[cur].d;
+}
+function rebuild(upto){
+  init();svg.classList.add('snap');
+  for(var k=0;k<=upto;k++)steps[k].act();
+  cur=upto;
+  void svg.getBoundingClientRect();
+  requestAnimationFrame(function(){requestAnimationFrame(function(){svg.classList.remove('snap')})});
+}
+function render(i){
+  if(i<-1)i=-1;
+  if(i>steps.length-1)i=steps.length-1;
+  if(i===-1){rebuild(-1)}
+  else if(i<=cur){rebuild(i)}
+  else{steps[i].act();cur=i}
+  paint();
+  if(cur===steps.length-1&&auto)stopAuto();
+}
+function stopAuto(){if(auto){clearInterval(auto);auto=null;$('#btnAPlay').textContent='▶ 自动播放'}}
+$('#btnAPlay').addEventListener('click',function(){
+  if(auto){stopAuto();return}
+  if(cur===steps.length-1)render(-1);
+  $('#btnAPlay').textContent='⏸ 暂停';
+  render(cur+1);
+  auto=setInterval(function(){if(cur>=steps.length-1){stopAuto();return}render(cur+1)},3600);
+});
+$('#btnANext').addEventListener('click',function(){stopAuto();if(cur>=steps.length-1){render(-1)}else{render(cur+1)}});
+$('#btnAReset').addEventListener('click',function(){stopAuto();render(-1)});
+init();paint();
+})();
+
+/* ================= 动画B：两件行李 Tab 切换 ================= */
+(function(){
+var tabs=$$('.tab');if(!tabs.length)return;
+tabs.forEach(function(t){t.addEventListener('click',function(){
+  tabs.forEach(function(b){b.classList.remove('on')});
+  t.classList.add('on');
+  $$('.tabpane').forEach(function(p){p.classList.remove('on')});
+  var pane=document.getElementById(t.getAttribute('data-pane'));
+  if(pane)pane.classList.add('on');
+})});
+})();
+
+/* ================= 动画C：Device 六步 ================= */
+(function(){
+var units=$$('#devSteps .fstep'),arrows=$$('#devSteps .flow-arrow');
+var texts=[
+ '<b>① 拿通行证：</b>调用 HcommAcquireComm 获取通信域引用，并构造 CommRefGuard 守卫——<b>后面任何一步失败，析构也会释放引用</b>（RAII），不会弄脏通信域。',
+ '<b>② 排队保序：</b>有保序线程句柄时，Device 发通知，配合 Host 的 <b>OrderLaunch</b> 保序流程。',
+ '<b>③ 拆包读图纸：</b>凭 OpParam 里的提货单找到 resCtx，<b>反序列化</b>还原线程表、Notify、buffer 地址。带缓存优化：按 algTag 找到有效缓存且通信域句柄匹配，就能省下反序列化。',
+ '<b>④ 拆单派工：</b>先排入开工 Wait，再由 <b>Orchestrate</b> 调用 Mesh TwoShot 模板的 KernelRun，把两段算法展开成通信任务。',
+ '<b>⑤ 施工队干活：</b>模板编排时通过 HCOMM 接口提交任务。通信线程按依赖执行搬运、规约和同步。',
+ '<b>⑥ 回执收尾：</b>在 Device 主线程排入完成回执，再上报 Profiling、结束攒批并释放通信域引用。等回执任务发出信号，用户 stream 上的 Wait 才放行。'
+];
+player({n:6,dots:$('#stepperD'),play:$('#btnDPlay'),next:$('#btnDNext'),reset:$('#btnDReset'),interval:2300,apply:function(i){
+  units.forEach(function(u,k){u.classList.toggle('lit',k===i);u.classList.toggle('done',k<i)});
+  arrows.forEach(function(a,k){a.classList.toggle('lit',k<i)});
+  $('#narrD').innerHTML='<span class="step-no">Step '+(i+1)+'/6</span>'+texts[i];
+}});
+})();
+
+/* ================= 动画D：三类引擎 ================= */
+(function(){
+var cards=$$('#engSteps .fstep');
+var texts=[
+ '<b>AICPU · 运行期编排：</b>模板代码编进 libhccl_aicpu_kernel.so，在 AICPU 核上运行期展开算法、拆 task、逐步下发——<b>Task Cache 命中时可跳过编排</b>。',
+ '<b>AIV · 程序固化：</b>Host 准备参数并调用 ExecuteKernelLaunch。算法在预编译 AIV 二进制里，向量核按参数分工、搬运和规约。',
+ '<b>CCU · 硬件执行：</b>Host 注册 Kernel、准备 slice/goSize 等任务参数，通过 HcommCcuKernelLaunch 提交。<b>CCU 专用硬件按已注册的程序搬算。</b>'
+];
+player({n:3,dots:$('#stepperE'),play:$('#btnEPlay'),next:$('#btnENext'),reset:$('#btnEReset'),interval:2600,apply:function(i){
+  cards.forEach(function(c,k){c.classList.toggle('lit',k===i);c.classList.toggle('done',k<i)});
+  $('#narrE').innerHTML='<span class="step-no">'+(i===0?'引擎 1/3':'引擎 '+(i+1)+'/3')+'</span>'+texts[i];
+}});
+})();
+
+/* ================= 动画E：录像机 ================= */
+(function(){
+var rF=$('#recFirst'),rS=$('#recSecond'),badge=$('#recBadge'),tape=$('#recTape');
+var firstChips=$$('#recFirst .recchip'),secondChips=$$('#recSecond .recchip');
+var texts=[
+ '<b>HCOMM_AICPU_TASK_CACHE_ENABLE</b> 未设置时，沿用 <b>HCCL_OP_EXPANSION_MODE</b> 的开关结果。本例打开了开关、满足准入条件，第一次查 cacheTag 没找到录像。',
+ '<b>按下 REC：</b>HcommAicpuTsTaskCacheStart——通知缓存系统"接下来的 task 请记下来"。源码注释专门说明：此时开工 Wait 和算子展开的任务还没生成。',
+ '<b>正常拆单：</b>Orchestrate 照常执行，把算法展开成一串 task——跟不开缓存时走同一个编排函数，录像机会记下这次展开的任务。',
+ '<b>落袋入库：</b>先用 EnforceLaunchTask 确保展开的任务被录到，再用 HcommAicpuTsTaskCacheEnd 停录入库。',
+ '<b>第二次来了：</b>本次参数算出的 cacheTag 和已录的相同。HcommAicpuTsTaskCacheLookup 查录像：<b>命中！</b>',
+ '<b>直接重放：</b>HcommAicpuTsTaskCacheExecute 刷新并下发缓存的 task 序列——<b>整个拆单过程被跳过</b>，重放按本次调用提供的地址、尺寸等信息刷新任务。'
+];
+player({n:6,dots:$('#stepperR'),play:$('#btnRPlay'),next:$('#btnRNext'),reset:$('#btnRReset'),interval:2400,apply:function(i){
+  rF.classList.toggle('on',i<=3);
+  rS.classList.toggle('on',i>=4);
+  firstChips.forEach(function(c,k){c.classList.toggle('show',i>=1&&k<=i-1&&i<=4);c.classList.toggle('done',i>4&&k<=2)});
+  secondChips.forEach(function(c,k){c.classList.toggle('show',i>=4&&k<=i-4)});
+  badge.classList.toggle('blink',i>=1&&i<=3);
+  tape.innerHTML=i>=5?'💡 重放已下发：这次省下了拆单（Orchestrate）。':'💡 像录像带：录像时费点事，回放时一按就播。';
+  $('#narrR').innerHTML='<span class="step-no">Step '+(i+1)+'/6</span>'+texts[i];
+}});
+})();
+
+/* ================= 练习题 ================= */
+$$('.quiz').forEach(function(q){
+  var opts=$$('.opt',q);
+  opts.forEach(function(opt){
+    opt.addEventListener('click',function(){
+      if(q.classList.contains('done'))return;
+      var ok=opt.getAttribute('data-ok')==='1';
+      q.classList.add('done');
+      q.classList.add(ok?'right':'wrong');
+      if(ok)opt.classList.add('correct');
+      else{opt.classList.add('incorrect');opts.forEach(function(o){if(o.getAttribute('data-ok')==='1')o.classList.add('correct')})}
+      var ex=$('.explain',q);if(ex)ex.classList.add('show');
+    });
+  });
+});
+})();
+</script>
+
+<div class="hc-footnav">
+  <a class="hc-fn prev" href="../12/"><span>← 上一课</span><b>传输层揭秘：从 UB 到 RoCE</b></a>
+  <a class="hc-fn next" href="../14/"><span>下一课 →</span><b>排错工具箱——日志 / Profiling / Dump 三板斧</b></a>
+</div>
+</body>
+</html>

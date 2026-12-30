@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>大话集合通信 · 14 课 HCCL 集合通信入门</title>
+<meta name="description" content="大话集合通信 14 课在线阅读：从 AllReduce 原语、Ring/NHR 算法到 HCCL 源码、AICPU Launch 与排错工具箱，支持全文搜索。">
+<meta name="theme-color" content="#1e3a8a">
+<link rel="stylesheet" href="assets/home.css">
+</head>
+<body>
+<a class="skip" href="#lessons">跳到课程目录</a>
+
+<header class="hero">
+  <div class="wrap hero-in">
+    <span class="badge">📡 大话集合通信 · 14 课 · 在线阅读</span>
+    <h1>把集合通信，<em>讲成人话</em></h1>
+    <p class="lede">用图、动画和小规模数据推演，把 HCCL 集合通信从“是什么”讲到“怎么跑起来”。14 课，从原语到源码，再到排错。</p>
+    <form class="search" role="search" onsubmit="return false;">
+      <span class="s-icon" aria-hidden="true">🔍</span>
+      <input id="q" type="search" placeholder="搜索 AllReduce、Ring、AICPU、Profiling…" autocomplete="off" spellcheck="false" aria-label="搜索课程内容">
+      <kbd>/</kbd>
+      <button type="button" id="clear" class="clear" hidden>清除</button>
+    </form>
+    <p class="hero-note">支持中文 / 英文关键词，多个关键词用空格分隔 · 按 <kbd>/</kbd> 快速聚焦搜索框</p>
+    <div class="hero-stats">
+      <span><b>14</b> 课完整内容</span>
+      <span><b>14</b> 个主题</span>
+      <span><b>本地</b> 全文搜索</span>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="wrap">
+    <section class="paths" aria-label="学习路线">
+      <div class="path">
+        <b>01–05 · 建立直觉</b>
+        <span>动机、原语、算法、架构与第一个 HCCL 程序</span>
+      </div>
+      <div class="path">
+        <b>06–10 · 深入源码</b>
+        <span>API、Communicator、算法模板与手写 AllReduce</span>
+      </div>
+      <div class="path">
+        <b>11–14 · 平台与排错</b>
+        <span>资源管理、传输层、AICPU Launch 与 DFX 工具箱</span>
+      </div>
+    </section>
+
+    <section id="lessons" aria-labelledby="list-title">
+      <div class="section-head">
+        <div>
+          <h2 id="list-title">全部课程</h2>
+          <p id="list-sub">14 课 · 点击任意一课开始阅读</p>
+        </div>
+      </div>
+      <div class="grid" id="results" aria-live="polite">
+<a class="card" href="lessons/01/">
+  <div class="card-top">
+    <span class="num">01</span>
+    <span class="tag">入门 · 概念</span>
+  </div>
+  <h3>AI训推为什么需要集合通信</h3>
+  <p class="desc">《大话集合通信》系列入门第一课。今天我们不背概念、不看公式，先回答一个最根本的问题—— 为什么 需要集合通信。理解了&quot;为什么&quot;，后面的&quot;是什么&quot;&quot;怎么用&quot;都会顺理成章。</p>
+  <div class="card-foot">
+    <span>⏱ 60 min</span>
+    <span class="go">阅读 →</span>
+  </div>
+</a>
+<a class="card" href="lessons/02/">
+  <div class="card-top">
+    <span class="num">02</span>
+    <span class="tag">入门 · 概念</span>
+  </div>
+  <h3>十大集合通信原语：谁是谁的谁</h3>
+  <p class="desc">第 1 课回答了&quot;为什么需要集合通信&quot;；这一课回答&quot;它到底长什么样&quot;。十种基础原语一次认全——每种原语无非说清三件事： 数据从哪里来、怎样处理、最终到哪里去 。学完本课，你就能为真实场景正确&quot;选型&quot;。</p>
+  <div class="card-foot">
+    <span>⏱ 90 min</span>
+    <span class="go">阅读 →</span>
+  </div>
+</a>
+<a class="card" href="lessons/03/">
+  <div class="card-top">
+    <span class="num">03</span>
+    <span class="tag">入门 · 算法</span>
+  </div>
+  <h3>经典算法：从 Ring 到 NHR AllReduce</h3>
+  <p class="desc">第 2 课选定了原语——它只规定了&quot;做什么&quot;；这一课回答&quot; 怎样做才快 &quot;。同一个 AllReduce，Tree 层层汇报、Ring 击鼓传花、Mesh 多路齐发、RHD 范围翻倍、NHR 层次多树——五条路线，孰快孰慢，用 α–β 模型一尺量清。</p>
+  <div class="card-foot">
+    <span>⏱ 90 min</span>
+    <span class="go">阅读 →</span>
+  </div>
+</a>
+<a class="card" href="lessons/04/">
+  <div class="card-top">
+    <span class="num">04</span>
+    <span class="tag">架构 · 概览</span>
+  </div>
+  <h3>HCCL全景架构——一张图看懂五层结构</h3>
+  <p class="desc">前三课回答了“为什么通信、通信做什么、数据怎样走”。这一课继续回答： 一次 HcclAllReduce 调用如何经过通信软件栈，最终落到 NPU 和互联链路上 。本课先建立整体结构，后续课程再逐层深入。</p>
+  <div class="card-foot">
+    <span>⏱ 90 min</span>
+    <span class="go">阅读 →</span>
+  </div>
+</a>
+<a class="card" href="lessons/05/">
+  <div class="card-top">
+    <span class="num">05</span>
+    <span class="tag">入门 · 实战上手</span>
+  </div>
+  <h3>我的第一个 HCCL 程序：Hello HCCL</h3>
+  <p class="desc">前面四课我们讲了&quot;为什么需要集合通信、有哪十大原语、有哪些经典算法、HCCL 的完整架构&quot;。今天换一种节奏—— 动手 ：搭好开发环境，写出并跑通第一个完整的 HCCL 程序，从此建立写集合通信代码的&quot;手感&quot;。</p>
+  <div class="card-foot">
+    <span>⏱ 90 min</span>
+    <span class="go">阅读 →</span>
+  </div>
+</a>
+<a class="card" href="lessons/06/">
+  <div class="card-top">
+    <span class="num">06</span>
+    <span class="tag">进阶 · API</span>
+  </div>
+  <h3>HCCL 用户 API 探秘 · 从 AllReduce 到 Barrier</h3>
+  <p class="desc">第 5 课我们把 Hello HCCL 跑起来了，&quot;会用&quot;；本课我们要 系统扫描 HCCL 的用户态 API 全貌——把签名、参数语义、约束与发展脉络讲透，让你从会用到写得对、写得稳。</p>
+  <div class="card-foot">
+    <span>⏱ 90 min</span>
+    <span class="go">阅读 →</span>
+  </div>
+</a>
+<a class="card" href="lessons/07/">
+  <div class="card-top">
+    <span class="num">07</span>
+    <span class="tag">架构 · 通信域</span>
+  </div>
+  <h3>Communicator 的生命周期</h3>
+  <p class="desc">一个 HcclComm 从哪里来？里面到底保存了什么？为什么算子每次都要带上它？异常时谁在观察通信状态？最后又该怎样安全销毁？这一课沿着一条完整生命周期，把“通信域”从 API 句柄一直追到 HCOMM 内部实现。</p>
+  <div class="card-foot">
+    <span>⏱ 90 min</span>
+    <span class="go">阅读 →</span>
+  </div>
+</a>
+<a class="card" href="lessons/08/">
+  <div class="card-top">
+    <span class="num">08</span>
+    <span class="tag">进阶 · 源码架构</span>
+  </div>
+  <h3>算法模板工厂</h3>
+  <p class="desc">HCCL 源码详解，从五层架构走进 L1 算子层核心。这一课回答一个工程难题： 几十种算子 × 算法 × 引擎的组合，HCCL 是怎么做到不靠“一份拷贝一份”而把代码干净复用的？ 答案就是—— 继承 + 工厂 + 注册 组成的“算法模板工厂”。</p>
+  <div class="card-foot">
+    <span>⏱ 60 min</span>
+    <span class="go">阅读 →</span>
+  </div>
+</a>
+<a class="card" href="lessons/09/">
+  <div class="card-top">
+    <span class="num">09</span>
+    <span class="tag">课程</span>
+  </div>
+  <h3>手写一个AllReduce（上）</h3>
+  <p class="desc">手写AllReduce，先从数据怎样传开始。本课把其中的AllGather拆成“邻居、切片、消息”三件事：看动画推导Ring计划，沿HCCL基线源码追一片数据，再把Ring模板接进仓库并运行定向ST。下一课加入ReduceScatter，完成RS＋AG两阶段。</p>
+  <div class="card-foot">
+    <span>⏱ 90 min</span>
+    <span class="go">阅读 →</span>
+  </div>
+</a>
+<a class="card" href="lessons/10/">
+  <div class="card-top">
+    <span class="num">10</span>
+    <span class="tag">课程</span>
+  </div>
+  <h3>手写一个AllReduce（下）</h3>
+  <p class="desc">AllGather已经解决了“把结果传给所有人”。本课加入ReduceScatter，让每一片沿Ring累积全部Rank的贡献，再复用AllGather得到完整结果。先用数值动画核对每轮收发，再把两阶段接入 HCCL。</p>
+  <div class="card-foot">
+    <span>⏱ 120 min</span>
+    <span class="go">阅读 →</span>
+  </div>
+</a>
+<a class="card" href="lessons/11/">
+  <div class="card-top">
+    <span class="num">11</span>
+    <span class="tag">进阶 · 源码架构</span>
+  </div>
+  <h3>资源管理：Thread/Channel/Notify 三兄弟</h3>
+  <p class="desc">前面几课我们看懂了模板工厂与算法执行。这一课回到资源层：一个算子要跑起来，需要 Thread（线程） 、 Channel（通道） 、 Notify（通知/同步） 这三样东西，它们怎么被申请、怎么被创建、怎么被用来同步。本课核心问题是： HCCL 算子侧如何提出资源需求，而真正创建分配的实现又归属 HCOMM？</p>
+  <div class="card-foot">
+    <span>⏱ 90 min</span>
+    <span class="go">阅读 →</span>
+  </div>
+</a>
+<a class="card" href="lessons/12/">
+  <div class="card-top">
+    <span class="num">12</span>
+    <span class="tag">进阶 · 传输与协议</span>
+  </div>
+  <h3>传输层揭秘：从 UB 到 RoCE</h3>
+  <p class="desc">上一课我们拿到了资源三兄弟： Thread 谁搬、 Channel 往哪搬、 Notify 何时搬。但 Channel 只是一张&quot;连到对端&quot;的凭证， 数据究竟沿着哪条物理链路、以什么语义过去 ？本课掀开传输层：先分别看懂 UB 与 RoCE 两大家族，再讲清 单边通信 / 双边通信 两种语义，最后认识把它们串起来的 对称内存（Symmetric Memory） 。</p>
+  <div class="card-foot">
+    <span>⏱ 90 min</span>
+    <span class="go">阅读 →</span>
+  </div>
+</a>
+<a class="card" href="lessons/13/">
+  <div class="card-top">
+    <span class="num">13</span>
+    <span class="tag">平台 · 执行</span>
+  </div>
+  <h3>AICPU Launch——算子如何跑在NPU上</h3>
+  <p class="desc">你在代码里写下一行 HcclAllReduce(...) ，它明明跑在 CPU 上，NPU 是怎么知道要干活、又怎么干起来的？这一课把这次&quot;远程指挥&quot;的全程走一遍： 下单 → 打包 → 过桥 → 拆单 → 施工 → 回执 。走完之后，&quot;算子跑在 NPU 上&quot;就不再是一句口号。</p>
+  <div class="card-foot">
+    <span>⏱ 90 min</span>
+    <span class="go">阅读 →</span>
+  </div>
+</a>
+<a class="card" href="lessons/14/">
+  <div class="card-top">
+    <span class="num">14</span>
+    <span class="tag">平台 · 诊断 / DFX</span>
+  </div>
+  <h3>排错工具箱——日志 / Profiling / Dump 三板斧</h3>
+  <p class="desc">程序报错、进程卡住、性能变慢、突然崩溃——真正难的往往不是&quot;修&quot;，而是&quot;看见&quot;。这一课把三把工具放回同一条排错流水线： 先定界，再用日志还原链路，用 Profiling 看清时间，用 Dump 留住崩溃现场 。</p>
+  <div class="card-foot">
+    <span>⏱ 100 min</span>
+    <span class="go">阅读 →</span>
+  </div>
+</a>
+      </div>
+    </section>
+
+    <section class="about" id="about">
+      <h2>关于这个站点</h2>
+      <div class="about-grid">
+        <div class="about-item">
+          <b>📖 在线阅读</b>
+          <p>14 课完整内容，保留课程原有的交互演示；课程页顶部可随时回到首页、搜索或切换上下课。</p>
+        </div>
+        <div class="about-item">
+          <b>🔍 全文搜索</b>
+          <p>搜索索引在构建时生成，查询完全在浏览器本地完成，支持中文、英文与多关键词。</p>
+        </div>
+        <div class="about-item">
+          <b>🧭 课程来源</b>
+          <p>内容整理自 <a href="https://gitcode.com/chenyizhuo/hccl-learning">hccl-learning</a>，供学习交流；接口与实现细节请以对应版本的官方文档和源码为准。</p>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p><b>大话集合通信</b> · 14 课 HCCL 集合通信入门</p>
+    <p><a href="https://github.com/chenyizhuohw/basic_hccl">GitHub 仓库</a> · <a href="https://chenyizhuohw.github.io/basic_hccl/">GitHub Pages</a> · <a href="https://gitcode.com/chenyizhuo/hccl-learning">课程原仓库</a></p>
+    <p>课程内容仅供学习交流，版权归原作者所有。</p>
+  </div>
+</footer>
+
+<script src="assets/home.js"></script>
+</body>
+</html>

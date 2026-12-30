@@ -1,0 +1,1921 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>大话集合通信 · 第2课：十大集合通信原语：谁是谁的谁</title>
+<style>
+:root{
+  --primary:#2563eb; --primary-dark:#1e40af; --accent:#f59e0b; --green:#10b981;
+  --ink:#1e293b; --ink-soft:#475569; --bg:#f1f5f9; --card:#ffffff;
+  --canvas:#0b1220; --canvas-ink:#e2e8f0; --line:#e2e8f0;
+  --c0:#38bdf8; --c1:#34d399; --c2:#f472b6; --c3:#fbbf24;
+  --radius:16px;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{font-family:"PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);line-height:1.8}
+
+/* ===== 顶部横幅 ===== */
+.hero{background:linear-gradient(135deg,#1e3a8a 0%,#2563eb 55%,#0ea5e9 100%);color:#fff;padding:48px 24px 40px}
+.hero-inner{max-width:1100px;margin:0 auto}
+.series{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.3);padding:4px 14px;border-radius:999px;font-size:14px;letter-spacing:2px}
+.hero h1{font-size:clamp(26px,4vw,40px);margin:16px 0 8px;font-weight:800}
+.hero .sub{opacity:.92;font-size:16px;max-width:820px}
+.meta{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+.meta span{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.25);border-radius:8px;padding:4px 12px;font-size:13px}
+
+/* ===== 导航 ===== */
+nav{position:sticky;top:0;z-index:99;background:rgba(255,255,255,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);box-shadow:0 2px 10px rgba(15,23,42,.05)}
+nav .nav-inner{max-width:1100px;margin:0 auto;display:flex;gap:4px;overflow-x:auto;padding:0 12px}
+nav a{white-space:nowrap;padding:13px 14px;font-size:14px;color:var(--ink-soft);text-decoration:none;border-bottom:3px solid transparent;font-weight:600}
+nav a:hover{color:var(--primary);border-color:var(--primary)}
+
+/* ===== 布局 ===== */
+main{max-width:1100px;margin:0 auto;padding:32px 20px 80px}
+.card{background:var(--card);border-radius:var(--radius);box-shadow:0 4px 20px rgba(15,23,42,.06);padding:36px 40px;margin-bottom:36px;border-top:4px solid var(--primary)}
+.card.orange{border-top-color:var(--accent)}
+.card.green{border-top-color:var(--green)}
+.sec-tag{display:inline-block;background:#eff6ff;color:var(--primary);font-size:13px;font-weight:700;padding:3px 12px;border-radius:999px;letter-spacing:1px;margin-bottom:10px}
+.card h2{font-size:26px;margin-bottom:20px;display:flex;align-items:center;gap:10px}
+.card .subh{font-size:15.5px;color:#475569;margin:-13px 0 20px;font-weight:700;letter-spacing:.3px}
+.card h3{font-size:19px;margin:26px 0 12px;color:var(--primary-dark)}
+.card p{margin-bottom:14px;color:#334155}
+.card ul,.card ol{margin:0 0 16px 24px;color:#334155}
+.card li{margin-bottom:8px}
+b,strong{color:var(--ink)}
+/* 深色背景容器内的加粗文字必须是白色，否则看不清 */
+.hero .sub b,.hero h1 b{color:#fff}
+.stage b{color:#fff}
+.next p b{color:#fff;font-weight:800}
+.hl{background:linear-gradient(transparent 62%,#fde68a 62%);font-weight:700}
+.term{border-bottom:2px dashed var(--accent);cursor:help;font-weight:600}
+
+/* 提示框 */
+.metaphor,.keypoint,.warn{border-radius:12px;padding:16px 20px;margin:18px 0;font-size:15px}
+.metaphor{background:#fffbeb;border:1px solid #fde68a;border-left:5px solid var(--accent)}
+.keypoint{background:#ecfdf5;border:1px solid #a7f3d0;border-left:5px solid var(--green)}
+.warn{background:#fef2f2;border:1px solid #fecaca;border-left:5px solid #ef4444}
+.metaphor .t,.keypoint .t,.warn .t{font-weight:800;display:block;margin-bottom:6px}
+
+/* 学习目标卡片 */
+.goal-major{display:flex;gap:20px;background:#f8fafc;border:1px solid var(--line);border-left:5px solid var(--primary);border-radius:14px;padding:20px 24px;margin-bottom:16px;align-items:flex-start;transition:box-shadow .25s,transform .25s}
+.goal-major:hover{box-shadow:0 6px 20px rgba(37,99,235,.12);transform:translateX(3px)}
+.goal-major .gn{flex:none;width:52px;height:52px;border-radius:14px;background:linear-gradient(135deg,#2563eb,#0ea5e9);color:#fff;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800;box-shadow:0 4px 12px rgba(37,99,235,.35)}
+.goal-major .gb{flex:1;min-width:0}
+.goal-major h3{margin:2px 0 4px;font-size:17.5px;color:var(--primary-dark)}
+.goal-major .gq{font-size:15px;color:#475569;margin:0 0 10px;font-style:italic}
+.goal-major .gref{margin:10px 0 0;font-size:12.5px;color:var(--ink-soft)}
+.goal-major .gref a{color:var(--primary);text-decoration:none;border-bottom:1px dashed var(--primary);margin:0 2px}
+.goal-major .gref a:hover{border-bottom-style:solid}
+
+/* ===== 动画画布通用 ===== */
+.stage{background:var(--canvas);border-radius:14px;padding:18px;margin:20px 0;color:var(--canvas-ink);overflow-x:auto}
+.stage h4{color:#93c5fd;font-size:15px;margin-bottom:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.stage h4 .pill{font-size:12px;background:rgba(56,189,248,.15);border:1px solid rgba(56,189,248,.4);color:#7dd3fc;border-radius:999px;padding:1px 10px;font-weight:600}
+.ctrl{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
+.btn{cursor:pointer;border:none;border-radius:8px;padding:9px 18px;font-size:14px;font-weight:700;font-family:inherit;transition:transform .1s,box-shadow .2s}
+.btn:active{transform:scale(.96)}
+.btn-play{background:var(--primary);color:#fff}
+.btn-play:hover{background:var(--primary-dark)}
+.btn-ghost{background:rgba(255,255,255,.08);color:#cbd5e1;border:1px solid rgba(255,255,255,.2)}
+.btn-ghost:hover{background:rgba(255,255,255,.16)}
+.stepper{display:flex;gap:6px;margin-left:auto;align-items:center}
+.dot{width:10px;height:10px;border-radius:50%;background:rgba(255,255,255,.18);transition:.3s}
+.dot.on{background:#38bdf8;box-shadow:0 0 8px #38bdf8}
+.narr{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:14px 18px;margin-top:14px;font-size:15px;min-height:74px;color:#e2e8f0}
+.narr .step-no{color:#7dd3fc;font-weight:800;margin-right:8px}
+.narr b{color:#ffffff}
+
+svg{display:block;margin:0 auto;max-width:100%}
+svg text{font-family:inherit}
+.svgtext{paint-order:stroke;stroke:#0b1220;stroke-width:3px;stroke-linejoin:round}
+.hide{opacity:0;pointer-events:none}
+.blink{animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:.25}}
+.pulse{animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:.55}50%{opacity:1}}
+.dashflow{stroke-dasharray:7 6;animation:dash 1.2s linear infinite}
+@keyframes dash{to{stroke-dashoffset:-26}}
+.breathe{animation:breathe 2.4s ease-in-out infinite}
+@keyframes breathe{0%,100%{opacity:.45}50%{opacity:1}}
+@keyframes fadein{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+/* Tab */
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.tab{cursor:pointer;background:rgba(255,255,255,.07);color:#cbd5e1;border:1px solid rgba(255,255,255,.18);border-radius:8px;padding:8px 16px;font-size:14px;font-weight:700;font-family:inherit}
+.tab.on{background:#2563eb;color:#fff;border-color:#2563eb}
+
+/* ===== 动画A：全景地图 ===== */
+.pmap{display:flex;flex-direction:column;gap:14px}
+.pmap-group{border:1.5px dashed rgba(255,255,255,.22);border-radius:14px;padding:14px 16px 16px}
+.pmap-group>h3{font-size:17px;color:#93c5fd;margin:0 0 2px;font-weight:800;letter-spacing:.5px}
+.pmap-group>h3 .cnt{font-size:12px;color:#94a3b8;font-weight:600;margin-left:10px}
+.pmap-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:18px;margin-top:14px}
+.pcard{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.13);border-radius:12px;padding:16px 18px 16px;transition:.25s;cursor:default;min-height:250px}
+.pcard:hover{background:rgba(56,189,248,.12);border-color:rgba(56,189,248,.55);transform:translateY(-3px)}
+.pcard>b{display:block;color:#e2e8f0;font-size:17px;margin-bottom:10px}
+.pcard .mini{min-height:146px;display:flex;align-items:center;justify-content:center;margin-bottom:10px;overflow:hidden}
+.pcard .mini svg{display:block;width:100%;max-width:340px;height:auto}
+.pcard p{font-size:13px;color:#cbd5e1;margin:0;line-height:1.72}
+.pcard .use{display:block;margin-top:8px;font-size:13px;color:#cbd5e1;line-height:1.65}
+.pcard .use::before{content:"📌 典型场景：";font-weight:800;color:#e2e8f0}
+.pmap-legend{font-size:12px;color:#94a3b8;background:rgba(148,163,184,.07);border:1px dashed rgba(148,163,184,.32);border-radius:8px;padding:6px 12px;margin-top:10px;line-height:1.8}
+.scn{margin:8px 0 2px;font-size:14px;color:inherit;line-height:1.75}
+.scn::before{content:"📌 典型场景：";font-weight:800;color:inherit}
+
+/* ===== 原语演示引擎通用 ===== */
+.pblk{transition:transform .95s cubic-bezier(.55,.05,.35,1),opacity .45s ease}
+.demo-svg-wrap{min-width:760px}
+
+/* ===== 动画D：Barrier + Send/Recv ===== */
+.sync-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;min-width:720px;align-items:stretch}
+.sync-box{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;min-width:0;height:100%}
+.sync-box h5{font-size:14px;color:#93c5fd;margin:0 0 4px;min-height:22px;display:flex;align-items:center}
+.sync-box .sub-t{font-size:11.5px;color:#94a3b8;margin:0 0 10px;min-height:36px;display:flex;align-items:flex-start;line-height:1.55}
+.sync-visual{height:308px;min-height:308px;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;width:100%;overflow:hidden;border-radius:10px;background:rgba(15,23,42,.18)}
+.sync-main{height:224px;min-height:224px;display:flex;align-items:center;justify-content:center;width:100%;overflow:hidden;padding:4px 0 0}
+.sync-main>#barLanes{width:100%;margin-top:0}
+.sync-main>#svgSR{width:100%;height:224px;margin:0}
+.sync-canvas-status{height:84px;min-height:84px;padding:10px 12px;border-top:1px solid rgba(148,163,184,.16);background:rgba(15,23,42,.28);font-size:12.5px;color:#cbd5e1;line-height:1.6;display:block;text-wrap:pretty}.sync-canvas-status .status-main{display:block}.sync-canvas-status .status-note{display:block;margin-top:2px;color:#cbd5e1}.sync-canvas-status b{color:#fde047}
+.sync-box>.ctrl{margin-top:8px!important;min-height:38px}
+.sync-status{margin:0}
+.primitive-compare .prim-name{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.primitive-compare .prim-icon{display:inline-flex;width:24px;min-width:24px;justify-content:center;align-items:center;text-align:center;line-height:1;font-weight:800}
+.bar-lanes{position:relative;padding:2px 0;margin-top:20px}
+.bar-lane{display:flex;align-items:center;gap:10px;margin:11px 0}
+.bar-rank{flex:none;width:58px;font-size:12.5px;color:#cbd5e1;text-align:right;font-weight:700}
+.bar-track{flex:1;position:relative;height:24px;background:rgba(255,255,255,.05);border-radius:999px}
+.bar-runner{position:absolute;top:2px;left:2%;width:20px;height:20px;border-radius:50%;background:#38bdf8;box-shadow:0 0 8px rgba(56,189,248,.55);transition:left 1s cubic-bezier(.4,.1,.3,1)}
+.bar-runner.wait{background:#fbbf24;box-shadow:0 0 10px rgba(251,191,36,.7);animation:pulse 1.1s infinite}
+.bar-runner.go{background:#34d399;box-shadow:0 0 10px rgba(52,211,153,.7);animation:none}
+.bar-gate{position:absolute;top:4px;bottom:4px;left:58%;width:4px;border-radius:2px;background:#f472b6;box-shadow:0 0 8px rgba(244,114,182,.55);transition:.4s}
+.bar-gate.open{background:#34d399;box-shadow:0 0 14px rgba(52,211,153,.85)}
+.bar-status{margin:0}
+.bar-status b{color:#fde047}
+.bar-gate-label{position:absolute;top:-22px;left:58%;transform:translateX(-50%);font-size:11px;color:#f9a8d4;font-weight:700}
+
+/* ===== 动画E：三问选型向导 ===== */
+.wz{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;min-width:720px;margin-top:6px}
+.wz-col{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:14px;opacity:.35;transition:.3s;pointer-events:none;position:relative}
+.wz-col.on{opacity:1;pointer-events:auto;border-color:rgba(56,189,248,.4)}
+.wz-col.done{border-color:rgba(52,211,153,.5)}
+.wz-col h5{font-size:13.5px;color:#7dd3fc;margin:0 0 10px}
+.wz-col h5 .qn{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:6px;background:rgba(56,189,248,.2);color:#7dd3fc;font-size:12px;margin-right:6px}
+.wz-opt{display:block;width:100%;text-align:left;margin-bottom:8px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.16);color:#e2e8f0;border-radius:8px;padding:9px 12px;font-size:13px;font-family:inherit;cursor:pointer;transition:.2s;line-height:1.5}
+.wz-opt:hover{background:rgba(56,189,248,.18);border-color:#38bdf8}
+.wz-opt.sel{background:rgba(52,211,153,.16);border-color:#34d399;font-weight:700}
+.wz-hint{font-size:11.5px;color:#94a3b8;margin:2px 0 0}
+.wz-res{grid-column:1/-1;background:rgba(52,211,153,.08);border:1px solid rgba(52,211,153,.4);border-radius:12px;padding:16px 20px;display:none;align-items:center;gap:20px;flex-wrap:wrap}
+.wz-res.show{display:flex;animation:fadein .5s}
+.wz-res .pname{font-size:26px;font-weight:800;color:#6ee7b7;flex:none}
+.wz-res .pdesc{flex:1;min-width:260px}
+.wz-res .pdesc p{margin:0;font-size:13.5px;color:#e2e8f0}
+.wz-res .pdesc .sc{margin-top:6px;font-size:12.5px;color:inherit;line-height:1.6}
+.wz-res .pdesc .sc::before{content:"📌 典型场景：";font-weight:800;color:inherit}
+
+/* ===== 代码块 ===== */
+.codebox{background:#0f172a;border-radius:12px;margin:18px 0;overflow:hidden;border:1px solid #1e293b}
+.codebox .bar{display:flex;align-items:center;gap:8px;background:#1e293b;padding:9px 16px;font-size:12.5px;color:#cbd5e1}
+.codebox .bar i{width:11px;height:11px;border-radius:50%;display:inline-block}
+.codebox .bar i:nth-child(1){background:#ef4444}.codebox .bar i:nth-child(2){background:#f59e0b}.codebox .bar i:nth-child(3){background:#22c55e}
+.codebox pre{padding:18px 20px;overflow-x:auto;font-size:13.5px;line-height:1.75;font-family:"Cascadia Code",Consolas,"Courier New",monospace;color:#e2e8f0}
+.kw{color:#c084fc}.fn{color:#7dd3fc}.cm{color:#8b9bb4;font-style:italic}.st{color:#fdba74}.num{color:#f472b6}.ty{color:#5eead4}
+.todo-mark{background:rgba(251,191,36,.18);border:1px dashed #fbbf24;border-radius:6px;padding:0 6px;color:#fde047;font-weight:700}
+
+.copy-btn{margin-left:auto;cursor:pointer;background:rgba(255,255,255,.08);color:#cbd5e1;border:1px solid rgba(255,255,255,.2);border-radius:7px;padding:4px 10px;font-size:12px;font-weight:700;font-family:inherit;transition:background .2s,border-color .2s,color .2s}
+.copy-btn:hover{background:rgba(56,189,248,.14);border-color:rgba(56,189,248,.55);color:#e0f2fe}
+.copy-btn.copied{background:rgba(52,211,153,.14);border-color:rgba(52,211,153,.55);color:#a7f3d0}
+.todo-answer-head{display:flex;align-items:center;gap:10px;margin:14px 0 4px!important}
+.todo-answer-head b{margin-right:auto}
+.todo-answer-head .copy-btn{margin-left:auto;background:#eff6ff;color:var(--primary);border-color:#bfdbfe}
+.todo-answer-head .copy-btn:hover{background:#dbeafe;border-color:#93c5fd;color:var(--primary-dark)}
+.todo-answer-head .copy-btn.copied{background:#ecfdf5;border-color:#a7f3d0;color:#047857}
+
+/* ===== 表格 ===== */
+.tbl{width:100%;border-collapse:collapse;margin:18px 0;font-size:14.5px;min-width:620px}
+.tbl-wrap{overflow-x:auto}
+.tbl th{background:#1e40af;color:#fff;padding:12px 14px;text-align:left;font-weight:700}
+.tbl td{padding:11px 14px;border-bottom:1px solid var(--line);color:#334155;vertical-align:top}
+.tbl tr:nth-child(even) td{background:#f8fafc}
+.tbl td:first-child{font-weight:700;white-space:nowrap;color:var(--primary-dark)}
+.tbl td b{color:var(--ink)}
+.table-lead{margin:12px 0 2px!important;color:#334155}
+.table-lead + .tbl-wrap .tbl{margin-top:4px}
+.list-lead{margin:12px 0 4px!important;color:#334155}
+
+/* ===== 练习题 ===== */
+.quiz{background:#f8fafc;border:1px solid var(--line);border-radius:14px;padding:22px 26px;margin-bottom:20px}
+.quiz .qtitle{font-weight:800;margin-bottom:14px;font-size:16px}
+.quiz .qtitle .qn{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:8px;background:var(--primary);color:#fff;font-size:14px;margin-right:10px;vertical-align:-4px}
+.opts{display:grid;gap:10px}
+.opt{cursor:pointer;background:#fff;border:1.5px solid #cbd5e1;border-radius:10px;padding:11px 16px;font-size:15px;transition:.2s;user-select:none}
+.opt:hover{border-color:var(--primary);background:#eff6ff}
+.opt .tag{display:inline-block;width:24px;font-weight:800;color:var(--primary)}
+.quiz.right .opt.correct{background:#ecfdf5;border-color:var(--green);font-weight:700}
+.quiz.wrong .opt.correct{background:#ecfdf5;border-color:var(--green)}
+.quiz.wrong .opt.incorrect{background:#fef2f2;border-color:#ef4444}
+.quiz.done .opt{cursor:default}
+.explain{display:none;margin-top:14px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:13px 16px;font-size:14.5px;color:#1e3a8a}
+.explain.show{display:block;animation:fadein .4s}
+.explain b{color:var(--primary-dark)}
+details.think{margin-top:14px}
+details.think summary{cursor:pointer;font-weight:700;color:var(--primary);padding:8px 0}
+details.think .explain{display:block}
+
+/* ===== 术语表 ===== */
+.glossary{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+.gitem{background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:13px 16px}
+.gitem b{color:var(--primary-dark)}
+.gitem .en{color:var(--ink-soft);font-size:13px;margin-right:6px}
+.gitem p{margin:4px 0 0;font-size:14px}
+
+/* 下节预告 & 页脚 */
+.next{background:linear-gradient(135deg,#1e3a8a,#2563eb);color:#fff;border-radius:var(--radius);padding:32px 40px;margin-bottom:36px}
+.next h2{color:#fff;margin-bottom:12px}
+.next p{color:#dbeafe}
+.next .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.next .chips span{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:3px 12px;font-size:13px}
+footer{text-align:center;color:var(--ink-soft);font-size:13px;padding-bottom:40px}
+
+/* 小结逻辑链 */
+.chain{display:flex;flex-direction:column;align-items:center;gap:10px;background:#f8fafc;border:1px solid var(--line);border-radius:14px;padding:22px 18px;margin:18px 0}
+.chain-row{display:grid;align-items:center;justify-content:center;width:100%}
+.chain-row.top{grid-template-columns:minmax(180px,1fr) 34px minmax(250px,1.35fr) 34px minmax(180px,1fr);max-width:980px}
+.chain-row.bottom{grid-template-columns:minmax(180px,1fr) 34px minmax(220px,1fr);max-width:660px}
+.chain .ck{background:#fff;border:2px solid #bfdbfe;color:#1e40af;border-radius:10px;padding:12px 16px;font-weight:700;font-size:14.5px;box-shadow:0 2px 8px rgba(37,99,235,.08);text-align:center;line-height:1.55;min-height:52px;display:flex;align-items:center;justify-content:center}
+.chain .ca{color:#94a3b8;font-weight:800;font-size:20px;text-align:center}
+.chain .down{color:#94a3b8;font-weight:800;font-size:22px;line-height:1;height:22px}
+
+@media (max-width:760px){
+  .card{padding:26px 20px}
+  nav a{padding:12px 10px;font-size:13px}
+  .sync-grid,.wz{grid-template-columns:1fr}
+  .chain-row.top,.chain-row.bottom{display:flex;flex-direction:column;gap:8px;max-width:none}
+  .chain-row .ca{transform:rotate(90deg)}
+  .chain .ck{width:100%}
+}
+</style>
+<link rel="stylesheet" href="../../assets/lesson.css">
+</head>
+<body>
+<div class="hc-bar" role="navigation" aria-label="站点导航">
+  <div class="hc-bar-in">
+    <a class="hc-brand" href="../../">📡 大话集合通信</a>
+    <div class="hc-links">
+      <a href="../../">首页</a>
+      <a class="hc-opt" href="../../#lessons">课程目录</a>
+      <a href="../../?focus=search">🔍 搜索</a>
+      <a class="hc-opt" href="https://github.com/chenyizhuohw/basic_hccl" target="_blank" rel="noopener">GitHub</a>
+    </div>
+    <div class="hc-pager"><a href="../01/" title="AI训推为什么需要集合通信">← 上一课</a><a href="../03/" title="经典算法：从 Ring 到 NHR AllReduce">下一课 →</a></div>
+  </div>
+</div>
+
+<!-- 公共 SVG marker 定义 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="mArr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#94a3b8"/></marker>
+    <marker id="mArrB" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#38bdf8"/></marker>
+    <marker id="mArrY" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#fbbf24"/></marker>
+    <marker id="mArrR" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#f87171"/></marker>
+    <marker id="mArrG" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#34d399"/></marker>
+    <marker id="mArrP" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#f472b6"/></marker>
+    <marker id="mArrS" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#94a3b8"/></marker>
+  </defs>
+</svg>
+
+<!-- ============ 顶部 ============ -->
+<div class="hero">
+  <div class="hero-inner">
+    <span class="series">📡 大话集合通信系列 · 共 16 课</span>
+    <h1>第 2 课：十大集合通信原语：谁是谁的谁</h1>
+    <p class="sub">第 1 课回答了"为什么需要集合通信"；这一课回答"它到底长什么样"。十种基础原语一次认全——每种原语无非说清三件事：<b>数据从哪里来、怎样处理、最终到哪里去</b>。学完本课，你就能为真实场景正确"选型"。</p>
+    <div class="meta">
+      <span>⏱ 时长：90 min（讲授 50 + 动手 40）</span>
+      <span>📚 分类：入门 · 概念</span>
+      <span>🧩 前置要求：第 1 课 + 会写 C/C++ Hello World</span>
+    </div>
+  </div>
+</div>
+
+<nav>
+  <div class="nav-inner">
+    <a href="#goals">🎯 学习目标</a>
+    <a href="#map">🗺 十原语全景</a>
+    <a href="#rooted">👑 带root四原语</a>
+    <a href="#all">🔗 全员四原语</a>
+    <a href="#sync">🚦 同步与点对点</a>
+    <a href="#select">🧭 原语选型</a>
+    <a href="#exercises">✍️ 课后练习</a>
+    <a href="#lab">💻 动手实践</a>
+    <a href="#glossary">📔 术语表</a>
+  </div>
+</nav>
+
+<main>
+
+<!-- ============ 学习目标 ============ -->
+<section class="card" id="goals">
+  <span class="sec-tag">开课前 · 先明确靶心</span>
+  <h2>🎯 本课学习目标</h2>
+  <p>三条目标层层递进：<b>先认全（是什么）→ 再分清（怎么变）→ 最后会用（怎么选）</b>。</p>
+
+  <div class="goal-major">
+    <span class="gn">1</span>
+    <div class="gb">
+      <h3>🗺 认识集合通信原语</h3>
+      <p class="gq">能用自己的话说明"什么是集合通信原语"，并列举本课介绍的十种基础通信操作。</p>
+      <p class="gref">对应章节：<a href="#map">🗺 十原语全景</a> · <a href="#rooted">👑 带root四原语</a> · <a href="#all">🔗 全员四原语</a> · <a href="#sync">🚦 同步与点对点</a></p>
+    </div>
+  </div>
+
+  <div class="goal-major">
+    <span class="gn">2</span>
+    <div class="gb">
+      <h3>🔍 掌握并区分各原语</h3>
+      <p class="gq">掌握各原语的语义、输入输出关系和典型使用场景，能够区分功能相近的原语。</p>
+      <p class="gref">对应章节：<a href="#rooted">👑 带root四原语</a> · <a href="#all">🔗 全员四原语</a> · <a href="#sync">🚦 同步与点对点</a></p>
+    </div>
+  </div>
+
+  <div class="goal-major">
+    <span class="gn">3</span>
+    <div class="gb">
+      <h3>🧭 选择并应用原语</h3>
+      <p class="gq">能根据数据来源、处理方式和结果位置选择合适的原语，并使用 C++ 模拟四种数据原语的数据变化。</p>
+      <p class="gref">对应章节：<a href="#select">🧭 原语选型</a> · <a href="#lab">💻 动手实践</a></p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 承上启下 + 全景图 ============ -->
+<section class="card" id="map">
+  <span class="sec-tag">承上启下 · 十原语全景</span>
+  <h2>🗺 初识集合通信原语：十种"标准对话方式"</h2>
+
+  <p>第 1 课的结论：<b>任务拆到多张卡后，各卡只拿一部分数据、只算一部分结果；当局部结果之间存在依赖时，就必须在卡间传递、收集、归约、分发或重排数据。</b>但"依赖"的姿势各不相同：</p>
+  <ul>
+    <li>只有 Rank 0 拿着完整数据，要<b>复制</b>给大家 → ?</li>
+    <li>每卡各有一片数据，大家都要拿到<b>完整拼接</b> → ?</li>
+    <li>每卡各算出一份局部梯度，要<b>归约求和</b>且人手一份 → ?</li>
+    <li>每卡都备了发往不同卡的数据，要按目标<b>重新分发</b> → ?</li>
+  </ul>
+  <p>如果只用一句"发数据"来描述，说不清<b>谁提供什么、数据怎么变、结果归谁</b>。于是集合通信库把这些常见协作方式<b>预先定义成标准的"对话句式"</b>——这就是<b>集合通信原语（Collective Communication Primitive）</b>。</p>
+
+  <div class="keypoint"><span class="t">📌 每种原语都明确四件事</span>
+    ① 哪些 Rank 参与；② 各 Rank 提供什么输入；③ 数据被<b>复制 / 切分 / 拼接 / 归约 / 重排</b>还是只同步；④ 通信结束后，哪些 Rank 拿到什么结果。<b>选原语 = 说清"数据从哪里来、怎样处理、到哪里去"。</b>
+  </div>
+
+  <div class="stage">
+    <h4>🖥 动画：十大原语全景地图 <span class="pill">鼠标悬停卡片看高亮</span></h4>
+    <div class="pmap-legend">📖 <b>读图方法</b>：每张卡片分为「上排 = 通信前」与「下排 = 通信后」两态——色块 A / B / C / D 代表各 Rank 持有的不同数据片段，虚线框代表"空"，箭头代表数据流向。看懂"谁把什么变成了什么"，就看懂了这个原语。</div>
+    <div class="pmap">
+      <div class="pmap-group">
+        <h3>第一组 · 带 root 的四种原语<span class="cnt">一对多 / 多对一，通信时须指定一个 root</span></h3>
+        <div class="pmap-cards">
+          <div class="pcard"><b>📢 Broadcast 广播</b>
+            <div class="mini"><svg width="320" height="125" viewBox="0 0 200 78"><text x="25" y="8.5" text-anchor="middle" fill="#fbbf24" font-size="8" font-weight="800">R0👑</text><text x="75" y="8.5" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700">R1</text><text x="125" y="8.5" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700">R2</text><text x="175" y="8.5" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700">R3</text><rect x="5" y="11" width="9" height="12" rx="2" fill="#38bdf8"/><rect x="15" y="11" width="9" height="12" rx="2" fill="#34d399"/><rect x="25" y="11" width="9" height="12" rx="2" fill="#f472b6"/><rect x="35" y="11" width="9" height="12" rx="2" fill="#fbbf24"/><text x="9.5" y="19.5" text-anchor="middle" fill="#0b1220" font-size="7" font-weight="800">A</text><text x="19.5" y="19.5" text-anchor="middle" fill="#0b1220" font-size="7" font-weight="800">B</text><text x="29.5" y="19.5" text-anchor="middle" fill="#0b1220" font-size="7" font-weight="800">C</text><text x="39.5" y="19.5" text-anchor="middle" fill="#0b1220" font-size="7" font-weight="800">D</text><rect x="54" y="11" width="42" height="12" rx="2.5" fill="none" stroke="#334155" stroke-dasharray="3 2"/><rect x="104" y="11" width="42" height="12" rx="2.5" fill="none" stroke="#334155" stroke-dasharray="3 2"/><rect x="154" y="11" width="42" height="12" rx="2.5" fill="none" stroke="#334155" stroke-dasharray="3 2"/><path d="M25,25.5 L25,36.5" stroke="#94a3b8" stroke-width="1.4" fill="none" marker-end="url(#mArrS)"/><path d="M25,25.5 L75,36.5" stroke="#94a3b8" stroke-width="1.4" fill="none" marker-end="url(#mArrS)"/><path d="M25,25.5 L125,36.5" stroke="#94a3b8" stroke-width="1.4" fill="none" marker-end="url(#mArrS)"/><path d="M25,25.5 L175,36.5" stroke="#94a3b8" stroke-width="1.4" fill="none" marker-end="url(#mArrS)"/><g class="breathe"><rect x="5" y="43" width="9" height="12" rx="2" fill="#38bdf8"/><rect x="15" y="43" width="9" height="12" rx="2" fill="#34d399"/><rect x="25" y="43" width="9" height="12" rx="2" fill="#f472b6"/><rect x="35" y="43" width="9" height="12" rx="2" fill="#fbbf24"/><rect x="55" y="43" width="9" height="12" rx="2" fill="#38bdf8"/><rect x="65" y="43" width="9" height="12" rx="2" fill="#34d399"/><rect x="75" y="43" width="9" height="12" rx="2" fill="#f472b6"/><rect x="85" y="43" width="9" height="12" rx="2" fill="#fbbf24"/><rect x="105" y="43" width="9" height="12" rx="2" fill="#38bdf8"/><rect x="115" y="43" width="9" height="12" rx="2" fill="#34d399"/><rect x="125" y="43" width="9" height="12" rx="2" fill="#f472b6"/><rect x="135" y="43" width="9" height="12" rx="2" fill="#fbbf24"/><rect x="155" y="43" width="9" height="12" rx="2" fill="#38bdf8"/><rect x="165" y="43" width="9" height="12" rx="2" fill="#34d399"/><rect x="175" y="43" width="9" height="12" rx="2" fill="#f472b6"/><rect x="185" y="43" width="9" height="12" rx="2" fill="#fbbf24"/></g><text x="100" y="70" text-anchor="middle" fill="#64748b" font-size="8.5">root 的 1 份 → 人人相同的 1 份</text></svg></div>
+            <p>root 的完整数据<b>原样复制</b>给所有 Rank，人人相同</p><span class="use">参数 / 配置分发</span></div>
+          <div class="pcard"><b>🍕 Scatter 分发</b>
+            <div class="mini"><svg width="320" height="125" viewBox="0 0 200 78"><text x="25" y="8.5" text-anchor="middle" fill="#fbbf24" font-size="8" font-weight="800">R0👑</text><text x="75" y="8.5" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700">R1</text><text x="125" y="8.5" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700">R2</text><text x="175" y="8.5" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700">R3</text><rect x="5" y="11" width="9" height="12" rx="2" fill="#38bdf8"/><rect x="15" y="11" width="9" height="12" rx="2" fill="#34d399"/><rect x="25" y="11" width="9" height="12" rx="2" fill="#f472b6"/><rect x="35" y="11" width="9" height="12" rx="2" fill="#fbbf24"/><text x="9.5" y="19.5" text-anchor="middle" fill="#0b1220" font-size="7" font-weight="800">A</text><text x="19.5" y="19.5" text-anchor="middle" fill="#0b1220" font-size="7" font-weight="800">B</text><text x="29.5" y="19.5" text-anchor="middle" fill="#0b1220" font-size="7" font-weight="800">C</text><text x="39.5" y="19.5" text-anchor="middle" fill="#0b1220" font-size="7" font-weight="800">D</text><rect x="54" y="11" width="42" height="12" rx="2.5" fill="none" stroke="#334155" stroke-dasharray="3 2"/><rect x="104" y="11" width="42" height="12" rx="2.5" fill="none" stroke="#334155" stroke-dasharray="3 2"/><rect x="154" y="11" width="42" height="12" rx="2.5" fill="none" stroke="#334155" stroke-dasharray="3 2"/><path d="M25,25.5 L25,36.5" stroke="#38bdf8" stroke-width="1.4" fill="none" marker-end="url(#mArrB)"/><path d="M25,25.5 L75,36.5" stroke="#34d399" stroke-width="1.4" fill="none" marker-end="url(#mArrG)"/><path d="M25,25.5 L125,36.5" stroke="#f472b6" stroke-width="1.4" fill="none" marker-end="url(#mArrP)"/><path d="M25,25.5 L175,36.5" stroke="#fbbf24" stroke-width="1.4" fill="none" marker-end="url(#mArrY)"/><g class="breathe"><rect x="18.5" y="43" width="13" height="12" rx="2.5" fill="#38bdf8"/><rect x="68.5" y="43" width="13" height="12" rx="2.5" fill="#34d399"/><rect x="118.5" y="43" width="13" height="12" rx="2.5" fill="#f472b6"/><rect x="168.5" y="43" width="13" height="12" rx="2.5" fill="#fbbf24"/></g><text x="25" y="51.5" text-anchor="middle" fill="#0b1220" font-size="8" font-weight="800">A</text><text x="75" y="51.5" text-anchor="middle" fill="#0b1220" font-size="8" font-weight="800">B</text><text x="125" y="51.5" text-anchor="middle" fill="#0b1220" font-size="8" font-weight="800">C</text><text x="175" y="51.5" text-anchor="middle" fill="#0b1220" font-size="8" font-weight="800">D</text><text x="100" y="70" text-anchor="middle" fill="#64748b" font-size="8.5">root 切 4 片 → 各得不同的 1 片</text></svg></div>
+            <p>root 的输入<b>均分切片</b>，各 Rank 拿到<b>不同</b>的一片</p><span class="use">数据 / 任务分发</span></div>
+          <div class="pcard"><b>🧺 Gather 收集</b>
+            <div class="mini"><svg width="320" height="125" viewBox="0 0 200 78"><text x="25" y="8.5" text-anchor="middle" fill="#fbbf24" font-size="8" font-weight="800">R0👑</text><text x="75" y="8.5" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700">R1</text><text x="125" y="8.5" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700">R2</text><text x="175" y="8.5" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700">R3</text><rect x="18.5" y="11" width="13" height="12" rx="2.5" fill="#38bdf8"/><rect x="68.5" y="11" width="13" height="12" rx="2.5" fill="#34d399"/><rect x="118.5" y="11" width="13" height="12" rx="2.5" fill="#f472b6"/><rect x="168.5" y="11" width="13" height="12" rx="2.5" fill="#fbbf24"/><text x="25" y="19.5" text-anchor="middle" fill="#0b1220" font-size="8" font-weight="800">A</text><text x="75" y="19.5" text-anchor="middle" fill="#0b1220" font-size="8" font-weight="800">B</text><text x="125" y="19.5" text-anchor="middle" fill="#0b1220" font-size="8" font-weight="800">C</text><text x="175" y="19.5" text-anchor="middle" fill="#0b1220" font-size="8" font-weight="800">D</text><path d="M25,25.5 L25,36.5" stroke="#94a3b8" stroke-width="1.4" fill="none" marker-end="url(#mArrS)"/><path d="M75,25.5 L25,36.5" stroke="#94a3b8" stroke-width="1.4" fill="none" marker-end="url(#mArrS)"/><path d="M125,25.5 L25,36.5" stroke="#94a3b8" stroke-width="1.4" fill="none" marker-end="url(#mArrS)"/><path d="M175,25.5 L25,36.5" stroke="#94a3b8" stroke-width="1.4" fill="none" marker-end="url(#mArrS)"/><g class="breathe"><rect x="5" y="43" width="9" height="12" rx="2" fill="#38bdf8"/><rect x="15" y="43" width="9" height="12" rx="2" fill="#34d399"/><rect x="25" y="43" width="9" height="12" rx="2" fill="#f472b6"/><rect x="35" y="43" width="9" height="12" rx="2" fill="#fbbf24"/></g><text x="9.5" y="51.5" text-anchor="middle" fill="#0b1220" font-size="7" font-weight="800">A</text><text x="19.5" y="51.5" text-anchor="middle" fill="#0b1220" font-size="7" font-weight="800">B</text><text x="29.5" y="51.5" text-anchor="middle" fill="#0b1220" font-size="7" font-weight="800">C</text><text x="39.5" y="51.5" text-anchor="middle" fill="#0b1220" font-size="7" font-weight="800">D</text><rect x="54" y="43" width="42" height="12" rx="2.5" fill="none" stroke="#334155" stroke-dasharray="3 2" opacity=".6"/><rect x="104" y="43" width="42" height="12" rx="2.5" fill="none" stroke="#334155" stroke-dasharray="3 2" opacity=".6"/><rect x="154" y="43" width="42" height="12" rx="2.5" fill="none" stroke="#334155" stroke-dasharray="3 2" opacity=".6"/><text x="100" y="70" text-anchor="middle" fill="#64748b" font-size="8.5">各出 1 片 → 只有 root 拼得全量</text></svg></div>
+            <p>各 Rank 数据<b>按 rank 序拼接</b>，只有 root 拿到完整结果</p><span class="use">局部结果集中保存</span></div>
+          <div class="pcard"><b>➕ Reduce 归约</b>
+            <div class="mini"><svg width="320" height="125" viewBox="0 0 200 78"><text x="25" y="8.5" text-anchor="middle" fill="#fbbf24" font-size="8" font-weight="800">R0👑</text><text x="75" y="8.5" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700">R1</text><text x="125" y="8.5" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700">R2</text><text x="175" y="8.5" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700">R3</text><rect x="18.5" y="11" width="13" height="12" rx="2.5" fill="#38bdf8"/><rect x="68.5" y="11" width="13" height="12" rx="2.5" fill="#34d399"/><rect x="118.5" y="11" width="13" height="12" rx="2.5" fill="#f472b6"/><rect x="168.5" y="11" width="13" height="12" rx="2.5" fill="#fbbf24"/><text x="25" y="19.5" text-anchor="middle" fill="#0b1220" font-size="8" font-weight="800">1</text><text x="75" y="19.5" text-anchor="middle" fill="#0b1220" font-size="8" font-weight="800">2</text><text x="125" y="19.5" text-anchor="middle" fill="#0b1220" font-size="8" font-weight="800">3</text><text x="175" y="19.5" text-anchor="middle" fill="#0b1220" font-size="8" font-weight="800">4</text><path d="M25,25.5 L25,36.5" stroke="#94a3b8" stroke-width="1.4" fill="none" marker-end="url(#mArrS)"/><path d="M75,25.5 L25,36.5" stroke="#94a3b8" stroke-width="1.4" fill="none" marker-end="url(#mArrS)"/><path d="M125,25.5 L25,36.5" stroke="#94a3b8" stroke-width="1.4" fill="none" marker-end="url(#mArrS)"/><path d="M175,25.5 L25,36.5" stroke="#94a3b8" stroke-width="1.4" fill="none" marker-end="url(#mArrS)"/><text x="42" y="34" fill="#7dd3fc" font-size="11" font-weight="800">⊕</text><g class="breathe"><rect x="8" y="43" width="34" height="12" rx="2.5" fill="rgba(34,211,238,.16)" stroke="#22d3ee" stroke-width="1.3"/></g><text x="25" y="51.5" text-anchor="middle" fill="#67e8f9" font-size="8" font-weight="800">Σ=10</text><rect x="54" y="43" width="42" height="12" rx="2.5" fill="none" stroke="#334155" stroke-dasharray="3 2" opacity=".6"/><rect x="104" y="43" width="42" height="12" rx="2.5" fill="none" stroke="#334155" stroke-dasharray="3 2" opacity=".6"/><rect x="154" y="43" width="42" height="12" rx="2.5" fill="none" stroke="#334155" stroke-dasharray="3 2" opacity=".6"/><text x="100" y="70" text-anchor="middle" fill="#64748b" font-size="8.5">各出 1 数 → 只有 root 得归约结果</text></svg></div>
+            <p>各 Rank 数据<b>逐元素归约</b>（求和等），结果只给 root</p><span class="use">全局统计量汇总</span></div>
+        </div>
+      </div>
+      <div class="pmap-group">
+        <h3>第二组 · 全员参与的数据原语（All 家族）<span class="cnt">不指定 root：人人出力、人人有份</span></h3>
+        <div class="pmap-cards">
+          <div class="pcard"><b>🔗 AllGather 全收集</b>
+            <div class="mini"><svg width="320" height="125" viewBox="0 0 200 78"><text x="25" y="8.5" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700">R0</text><text x="75" y="8.5" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700">R1</text><text x="125" y="8.5" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700">R2</text><text x="175" y="8.5" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700">R3</text><rect x="18.5" y="11" width="13" height="12" rx="2.5" fill="#38bdf8"/><rect x="68.5" y="11" width="13" height="12" rx="2.5" fill="#34d399"/><rect x="118.5" y="11" width="13" height="12" rx="2.5" fill="#f472b6"/><rect x="168.5" y="11" width="13" height="12" rx="2.5" fill="#fbbf24"/><text x="25" y="19.5" text-anchor="middle" fill="#0b1220" font-size="8" font-weight="800">A</text><text x="75" y="19.5" text-anchor="middle" fill="#0b1220" font-size="8" font-weight="800">B</text><text x="125" y="19.5" text-anchor="middle" fill="#0b1220" font-size="8" font-weight="800">C</text><text x="175" y="19.5" text-anchor="middle" fill="#0b1220" font-size="8" font-weight="800">D</text><path d="M25,25.5 L25,36.5" stroke="#94a3b8" stroke-width="1.4" fill="none" marker-end="url(#mArrS)"/><path d="M75,25.5 L75,36.5" stroke="#94a3b8" stroke-width="1.4" fill="none" marker-end="url(#mArrS)"/><path d="M125,25.5 L125,36.5" stroke="#94a3b8" stroke-width="1.4" fill="none" marker-end="url(#mArrS)"/><path d="M175,25.5 L175,36.5" stroke="#94a3b8" stroke-width="1.4" fill="none" marker-end="url(#mArrS)"/><g class="breathe"><rect x="5" y="43" width="9" height="12" rx="2" fill="#38bdf8"/><rect x="15" y="43" width="9" height="12" rx="2" fill="#34d399"/><rect x="25" y="43" width="9" height="12" rx="2" fill="#f472b6"/><rect x="35" y="43" width="9" height="12" rx="2" fill="#fbbf24"/><rect x="55" y="43" width="9" height="12" rx="2" fill="#38bdf8"/><rect x="65" y="43" width="9" height="12" rx="2" fill="#34d399"/><rect x="75" y="43" width="9" height="12" rx="2" fill="#f472b6"/><rect x="85" y="43" width="9" height="12" rx="2" fill="#fbbf24"/><rect x="105" y="43" width="9" height="12" rx="2" fill="#38bdf8"/><rect x="115" y="43" width="9" height="12" rx="2" fill="#34d399"/><rect x="125" y="43" width="9" height="12" rx="2" fill="#f472b6"/><rect x="135" y="43" width="9" height="12" rx="2" fill="#fbbf24"/><rect x="155" y="43" width="9" height="12" rx="2" fill="#38bdf8"/><rect x="165" y="43" width="9" height="12" rx="2" fill="#34d399"/><rect x="175" y="43" width="9" height="12" rx="2" fill="#f472b6"/><rect x="185" y="43" width="9" height="12" rx="2" fill="#fbbf24"/></g><text x="100" y="70" text-anchor="middle" fill="#64748b" font-size="8.5">各出 1 片 → 人人都拼得全量 A·B·C·D</text></svg></div>
+            <p>拼接所有 Rank 的数据，<b>人人都有完整结果</b></p><span class="use">参数 / 特征分片收集</span></div>
+          <div class="pcard"><b>Σ AllReduce 全归约</b>
+            <div class="mini"><svg width="320" height="125" viewBox="0 0 200 78"><text x="25" y="8.5" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700">R0</text><text x="75" y="8.5" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700">R1</text><text x="125" y="8.5" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700">R2</text><text x="175" y="8.5" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700">R3</text><rect x="18.5" y="11" width="13" height="12" rx="2.5" fill="#38bdf8"/><rect x="68.5" y="11" width="13" height="12" rx="2.5" fill="#34d399"/><rect x="118.5" y="11" width="13" height="12" rx="2.5" fill="#f472b6"/><rect x="168.5" y="11" width="13" height="12" rx="2.5" fill="#fbbf24"/><text x="25" y="19.5" text-anchor="middle" fill="#0b1220" font-size="8" font-weight="800">1</text><text x="75" y="19.5" text-anchor="middle" fill="#0b1220" font-size="8" font-weight="800">2</text><text x="125" y="19.5" text-anchor="middle" fill="#0b1220" font-size="8" font-weight="800">3</text><text x="175" y="19.5" text-anchor="middle" fill="#0b1220" font-size="8" font-weight="800">4</text><path d="M25,25.5 L25,36.5" stroke="#94a3b8" stroke-width="1.4" fill="none" marker-end="url(#mArrS)"/><path d="M75,25.5 L75,36.5" stroke="#94a3b8" stroke-width="1.4" fill="none" marker-end="url(#mArrS)"/><path d="M125,25.5 L125,36.5" stroke="#94a3b8" stroke-width="1.4" fill="none" marker-end="url(#mArrS)"/><path d="M175,25.5 L175,36.5" stroke="#94a3b8" stroke-width="1.4" fill="none" marker-end="url(#mArrS)"/><text x="100" y="34.5" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">⊕</text><g class="breathe"><rect x="8" y="43" width="34" height="12" rx="2.5" fill="rgba(34,211,238,.16)" stroke="#22d3ee" stroke-width="1.3"/><rect x="58" y="43" width="34" height="12" rx="2.5" fill="rgba(34,211,238,.16)" stroke="#22d3ee" stroke-width="1.3"/><rect x="108" y="43" width="34" height="12" rx="2.5" fill="rgba(34,211,238,.16)" stroke="#22d3ee" stroke-width="1.3"/><rect x="158" y="43" width="34" height="12" rx="2.5" fill="rgba(34,211,238,.16)" stroke="#22d3ee" stroke-width="1.3"/></g><text x="25" y="51.5" text-anchor="middle" fill="#67e8f9" font-size="8" font-weight="800">Σ=10</text><text x="75" y="51.5" text-anchor="middle" fill="#67e8f9" font-size="8" font-weight="800">Σ=10</text><text x="125" y="51.5" text-anchor="middle" fill="#67e8f9" font-size="8" font-weight="800">Σ=10</text><text x="175" y="51.5" text-anchor="middle" fill="#67e8f9" font-size="8" font-weight="800">Σ=10</text><text x="100" y="70" text-anchor="middle" fill="#64748b" font-size="8.5">归约求和 → 人人相同的 1 份结果</text></svg></div>
+            <p>归约结果<b>人手一份</b>，全员一致</p><span class="use">数据并行梯度同步</span></div>
+          <div class="pcard"><b>✂️ ReduceScatter 归约分发</b>
+            <div class="mini"><svg width="320" height="125" viewBox="0 0 200 78"><text x="25" y="8.5" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700">R0</text><text x="75" y="8.5" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700">R1</text><text x="125" y="8.5" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700">R2</text><text x="175" y="8.5" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700">R3</text><rect x="5" y="11" width="9" height="12" rx="2" fill="#38bdf8"/><rect x="15" y="11" width="9" height="12" rx="2" fill="#34d399"/><rect x="25" y="11" width="9" height="12" rx="2" fill="#f472b6"/><rect x="35" y="11" width="9" height="12" rx="2" fill="#fbbf24"/><rect x="55" y="11" width="9" height="12" rx="2" fill="#38bdf8"/><rect x="65" y="11" width="9" height="12" rx="2" fill="#34d399"/><rect x="75" y="11" width="9" height="12" rx="2" fill="#f472b6"/><rect x="85" y="11" width="9" height="12" rx="2" fill="#fbbf24"/><rect x="105" y="11" width="9" height="12" rx="2" fill="#38bdf8"/><rect x="115" y="11" width="9" height="12" rx="2" fill="#34d399"/><rect x="125" y="11" width="9" height="12" rx="2" fill="#f472b6"/><rect x="135" y="11" width="9" height="12" rx="2" fill="#fbbf24"/><rect x="155" y="11" width="9" height="12" rx="2" fill="#38bdf8"/><rect x="165" y="11" width="9" height="12" rx="2" fill="#34d399"/><rect x="175" y="11" width="9" height="12" rx="2" fill="#f472b6"/><rect x="185" y="11" width="9" height="12" rx="2" fill="#fbbf24"/><path d="M25,25.5 L25,36.5" stroke="#94a3b8" stroke-width="1.4" fill="none" marker-end="url(#mArrS)"/><path d="M75,25.5 L75,36.5" stroke="#94a3b8" stroke-width="1.4" fill="none" marker-end="url(#mArrS)"/><path d="M125,25.5 L125,36.5" stroke="#94a3b8" stroke-width="1.4" fill="none" marker-end="url(#mArrS)"/><path d="M175,25.5 L175,36.5" stroke="#94a3b8" stroke-width="1.4" fill="none" marker-end="url(#mArrS)"/><text x="100" y="34.5" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">⊕</text><g class="breathe"><rect x="18.5" y="43" width="13" height="12" rx="2.5" fill="#38bdf8"/><rect x="68.5" y="43" width="13" height="12" rx="2.5" fill="#34d399"/><rect x="118.5" y="43" width="13" height="12" rx="2.5" fill="#f472b6"/><rect x="168.5" y="43" width="13" height="12" rx="2.5" fill="#fbbf24"/></g><text x="25" y="51.5" text-anchor="middle" fill="#0b1220" font-size="8" font-weight="800">Σ0</text><text x="75" y="51.5" text-anchor="middle" fill="#0b1220" font-size="8" font-weight="800">Σ1</text><text x="125" y="51.5" text-anchor="middle" fill="#0b1220" font-size="8" font-weight="800">Σ2</text><text x="175" y="51.5" text-anchor="middle" fill="#0b1220" font-size="8" font-weight="800">Σ3</text><text x="100" y="70" text-anchor="middle" fill="#64748b" font-size="8.5">各持 4 片归约 → 各只得 1 片</text></svg></div>
+            <p>先归约再切片，<b>每 Rank 只留一片</b></p><span class="use">ZeRO / FSDP 梯度分片</span></div>
+          <div class="pcard"><b>🔀 AllToAll 全交换</b>
+            <div class="mini"><svg width="320" height="125" viewBox="0 0 200 78"><text x="25" y="8.5" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700">R0</text><text x="75" y="8.5" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700">R1</text><text x="125" y="8.5" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700">R2</text><text x="175" y="8.5" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700">R3</text><rect x="5" y="11" width="9" height="12" rx="2" fill="#38bdf8"/><rect x="15" y="11" width="9" height="12" rx="2" fill="#38bdf8"/><rect x="25" y="11" width="9" height="12" rx="2" fill="#38bdf8"/><rect x="35" y="11" width="9" height="12" rx="2" fill="#38bdf8"/><rect x="55" y="11" width="9" height="12" rx="2" fill="#34d399"/><rect x="65" y="11" width="9" height="12" rx="2" fill="#34d399"/><rect x="75" y="11" width="9" height="12" rx="2" fill="#34d399"/><rect x="85" y="11" width="9" height="12" rx="2" fill="#34d399"/><rect x="105" y="11" width="9" height="12" rx="2" fill="#f472b6"/><rect x="115" y="11" width="9" height="12" rx="2" fill="#f472b6"/><rect x="125" y="11" width="9" height="12" rx="2" fill="#f472b6"/><rect x="135" y="11" width="9" height="12" rx="2" fill="#f472b6"/><rect x="155" y="11" width="9" height="12" rx="2" fill="#fbbf24"/><rect x="165" y="11" width="9" height="12" rx="2" fill="#fbbf24"/><rect x="175" y="11" width="9" height="12" rx="2" fill="#fbbf24"/><rect x="185" y="11" width="9" height="12" rx="2" fill="#fbbf24"/><path d="M25,25.5 L25,36.5" stroke="#94a3b8" stroke-width="1.4" fill="none" marker-end="url(#mArrS)"/><path d="M75,25.5 L75,36.5" stroke="#94a3b8" stroke-width="1.4" fill="none" marker-end="url(#mArrS)"/><path d="M125,25.5 L125,36.5" stroke="#94a3b8" stroke-width="1.4" fill="none" marker-end="url(#mArrS)"/><path d="M175,25.5 L175,36.5" stroke="#94a3b8" stroke-width="1.4" fill="none" marker-end="url(#mArrS)"/><g class="breathe"><rect x="5" y="43" width="9" height="12" rx="2" fill="#38bdf8"/><rect x="15" y="43" width="9" height="12" rx="2" fill="#34d399"/><rect x="25" y="43" width="9" height="12" rx="2" fill="#f472b6"/><rect x="35" y="43" width="9" height="12" rx="2" fill="#fbbf24"/><rect x="55" y="43" width="9" height="12" rx="2" fill="#38bdf8"/><rect x="65" y="43" width="9" height="12" rx="2" fill="#34d399"/><rect x="75" y="43" width="9" height="12" rx="2" fill="#f472b6"/><rect x="85" y="43" width="9" height="12" rx="2" fill="#fbbf24"/><rect x="105" y="43" width="9" height="12" rx="2" fill="#38bdf8"/><rect x="115" y="43" width="9" height="12" rx="2" fill="#34d399"/><rect x="125" y="43" width="9" height="12" rx="2" fill="#f472b6"/><rect x="135" y="43" width="9" height="12" rx="2" fill="#fbbf24"/><rect x="155" y="43" width="9" height="12" rx="2" fill="#38bdf8"/><rect x="165" y="43" width="9" height="12" rx="2" fill="#34d399"/><rect x="175" y="43" width="9" height="12" rx="2" fill="#f472b6"/><rect x="185" y="43" width="9" height="12" rx="2" fill="#fbbf24"/></g><text x="100" y="70" text-anchor="middle" fill="#64748b" font-size="8.5">各发 4 方同色块 → 各收 4 方异色块</text></svg></div>
+            <p>每 Rank 把<b>不同的块</b>发给<b>不同目标</b>，按目标重排</p><span class="use">MoE 专家路由</span></div>
+        </div>
+      </div>
+      <div class="pmap-group">
+        <h3>第三组 · 特殊两位<span class="cnt">不处理常规业务数据关系</span></h3>
+        <div class="pmap-cards">
+          <div class="pcard"><b>🚧 Barrier 同步栅栏</b>
+            <div class="mini"><svg width="320" height="154" viewBox="0 0 200 96">
+              <text x="40" y="10" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700">R0</text>
+              <text x="80" y="10" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700">R1</text>
+              <text x="120" y="10" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700">R2</text>
+              <text x="160" y="10" text-anchor="middle" fill="#f87171" font-size="8" font-weight="800">R3 慢</text>
+              <circle cx="40" cy="22" r="6.5" fill="#38bdf8"/>
+              <circle cx="80" cy="22" r="6.5" fill="#38bdf8"/>
+              <circle cx="120" cy="22" r="6.5" fill="#38bdf8"/>
+              <circle cx="160" cy="22" r="6.5" fill="#334155" stroke="#f87171" stroke-width="1.3" stroke-dasharray="2.5 2"/>
+              <text x="100" y="39" text-anchor="middle" fill="#f9a8d4" font-size="8.5" font-weight="800">Barrier · 等到齐</text>
+              <line x1="12" y1="45" x2="188" y2="45" stroke="#f472b6" stroke-width="3" stroke-linecap="round"/>
+              <path d="M40,30 L40,55" stroke="#94a3b8" stroke-width="1.4" fill="none" marker-end="url(#mArrS)"/>
+              <path d="M80,30 L80,55" stroke="#94a3b8" stroke-width="1.4" fill="none" marker-end="url(#mArrS)"/>
+              <path d="M120,30 L120,55" stroke="#94a3b8" stroke-width="1.4" fill="none" marker-end="url(#mArrS)"/>
+              <path d="M160,30 L160,55" stroke="#f87171" stroke-width="1.4" fill="none" marker-end="url(#mArrS)"/>
+              <g class="breathe">
+                <circle cx="40" cy="64" r="6.5" fill="#38bdf8"/>
+                <circle cx="80" cy="64" r="6.5" fill="#38bdf8"/>
+                <circle cx="120" cy="64" r="6.5" fill="#38bdf8"/>
+                <circle cx="160" cy="64" r="6.5" fill="#38bdf8"/>
+              </g>
+              <text x="100" y="88" text-anchor="middle" fill="#64748b" font-size="8.5">先到者等待 R3 → 到齐一起放行</text>
+            </svg></div>
+            <p><b>不传数据</b>，只等全员到齐再一起放行</p><span class="use">初始化 / 测试前对齐</span></div>
+          <div class="pcard"><b>📮 Send / Recv 点对点</b>
+            <div class="mini"><svg width="320" height="154" viewBox="0 0 200 96">
+              <circle cx="68" cy="14" r="7" fill="#1e293b" stroke="#334155" stroke-width="1.5" opacity=".65"/>
+              <text x="68" y="17" text-anchor="middle" fill="#64748b" font-size="7" font-weight="700">R1</text>
+              <text x="68" y="29" text-anchor="middle" fill="#64748b" font-size="7.5">不参与</text>
+              <circle cx="132" cy="14" r="7" fill="#1e293b" stroke="#334155" stroke-width="1.5" opacity=".65"/>
+              <text x="132" y="17" text-anchor="middle" fill="#64748b" font-size="7" font-weight="700">R3</text>
+              <text x="132" y="29" text-anchor="middle" fill="#64748b" font-size="7.5">不参与</text>
+              <circle cx="35" cy="57" r="13" fill="#111c2e" stroke="#38bdf8" stroke-width="2"/>
+              <text x="35" y="61" text-anchor="middle" fill="#38bdf8" font-size="9" font-weight="800">R0</text>
+              <circle cx="165" cy="57" r="13" fill="#111c2e" stroke="#34d399" stroke-width="2"/>
+              <text x="165" y="61" text-anchor="middle" fill="#34d399" font-size="9" font-weight="800">R2</text>
+              <path d="M51,57 L149,57" stroke="#f87171" stroke-width="2" fill="none" marker-end="url(#mArrR)" class="dashflow"/>
+              <rect x="84" y="38" width="32" height="14" rx="3" fill="rgba(248,113,113,.18)" stroke="#f87171" stroke-width="1.3"/>
+              <text x="100" y="48" text-anchor="middle" fill="#fecaca" font-size="8" font-weight="800">A, B</text>
+              <text x="35" y="77" text-anchor="middle" fill="#7dd3fc" font-size="7.5" font-weight="700">Send</text>
+              <text x="165" y="77" text-anchor="middle" fill="#6ee7b7" font-size="7.5" font-weight="700">Recv</text>
+              <text x="100" y="91" text-anchor="middle" fill="#64748b" font-size="8.3">仅 R0 → R2 传输，其他 Rank 不参与</text>
+            </svg></div>
+            <p>只在<b>两个指定 Rank</b> 之间传输，须配对使用</p><span class="use">流水线传递激活值</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <p>下面按这三组的顺序逐一深拆。每个原语都请盯着三件事看：<b>输入是什么 → 中间发生了什么 → 输出在谁手里</b>。</p>
+</section>
+
+<!-- ============ 第一组：带 root 四原语 ============ -->
+<section class="card" id="rooted">
+  <h2>👑 第一组 · 带 root 的四种原语</h2>
+  <p class="subh">Broadcast · Scatter · Gather · Reduce —— 一对多分发 / 多对一收集，通信时须指定一个 root</p>
+
+  <p>先认识一个角色：<b>root</b>——通信域内被指定的一个 <span class="term" title="Rank：通信域内每个成员的编号，如 0、1、2……">Rank</span>，承担特殊的发送或接收任务。<b>root 不一定是 Rank 0</b>，调用时可以指定；为便于讲解，下文统一用 Rank 0 当 root（👑）。</p>
+  <ul>
+    <li><b>Broadcast / Scatter</b>：数据从 root <b>发出去</b>（一对多）；</li>
+    <li><b>Gather / Reduce</b>：数据向 root <b>汇过来</b>（多对一）。</li>
+  </ul>
+
+  <div class="stage">
+    <h4>🖥 动画：带 root 四原语演示器 <span class="pill">切 Tab · 逐步播放</span></h4>
+    <div class="tabs" id="tabsB">
+      <button class="tab dtab on" data-demo="broadcast">📢 Broadcast</button>
+      <button class="tab dtab" data-demo="scatter">🍕 Scatter</button>
+      <button class="tab dtab" data-demo="gather">🧺 Gather</button>
+      <button class="tab dtab" data-demo="reduce">➕ Reduce</button>
+    </div>
+    <div class="demo-svg-wrap">
+      <svg id="svgB" viewBox="0 0 960 380"></svg>
+    </div>
+    <div class="ctrl">
+      <button class="btn btn-play" id="btnBPlay">▶ 自动播放</button>
+      <button class="btn btn-ghost" id="btnBNext">下一步 ▶</button>
+      <button class="btn btn-ghost" id="btnBReset">↺ 重置</button>
+      <div class="stepper" id="stepperB"></div>
+    </div>
+    <div class="narr" id="narrB"></div>
+  </div>
+
+  <h3>2.1 Broadcast：同一份完整数据，人手一份</h3>
+  <p>通信前只有 root 持有数据 [A, B]；执行后<b>所有 Rank 都有一份一模一样的 [A, B]</b>——不切分、不计算，纯复制。</p>
+  <div class="scn">只有一个 Rank 负责读模型参数 / 初始化信息时，用它把参数<b>同步给大家</b>。</div>
+
+  <h3>2.2 Scatter：切好后各发一片</h3>
+  <p>root 把完整输入<b>均分成 P 份</b>（P = Rank 数），第 0 片给 Rank 0、第 1 片给 Rank 1……各 Rank 拿到的<b>分片等长但内容不同</b>。</p>
+  <div class="scn">一个 Rank 统一读取数据后，把<b>不同分片</b>交给各 Rank 处理。</div>
+  <p class="table-lead">注意它和 Broadcast 的区别：</p>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>对比项</th><th>📢 Broadcast</th><th>🍕 Scatter</th></tr>
+    <tr><td>root 提供的数据</td><td>一份完整数据</td><td>由多个分片组成的完整数据</td></tr>
+    <tr><td>每个 Rank 获得</td><td>完整数据（相同）</td><td>一个分片（通常不同）</td></tr>
+    <tr><td>是否切分 root 输入</td><td>否</td><td>是（须能均分 P 份）</td></tr>
+  </table>
+  </div>
+
+  <h3>2.3 Gather：按序拼接，只有 root 拿全</h3>
+  <p>每个 Rank 提供一份输入，通信库<b>按 Rank 编号顺序拼接</b>，完整结果只放进 root 的输出。P 个 Rank、每个输入 N 个元素，root 得到 P×N 个元素。</p>
+  <div class="scn">把分布式推理结果、索引<b>集中到 root 统一保存</b>。</div>
+
+  <h3>2.4 Reduce：逐元素归约，只留一份结果</h3>
+  <p>数据流向与 Gather 相同，但处理方式不同：<b>不保留原始值，而是把各 Rank 输入的相同位置元素归约</b>成一个结果。常见归约类型：<b>SUM</b>（求和）、<b>PROD</b>（求积）、<b>MAX</b>、<b>MIN</b>。输出长度与单个输入相同（不是拼接变长）。</p>
+  <div class="scn"><b>样本数、损失之和</b>等全局统计量，只需要在 root 保存一份。</div>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>对比项</th><th>🧺 Gather</th><th>➕ Reduce</th></tr>
+    <tr><td>数据处理</td><td>按 rank 序拼接</td><td>逐元素归约（⊕）</td></tr>
+    <tr><td>root 输出长度</td><td>单个输入的 P 倍</td><td>与单个输入相同</td></tr>
+    <tr><td>是否保留原始值</td><td>保留</td><td>不保留</td></tr>
+  </table>
+  </div>
+
+  <div class="keypoint"><span class="t">📌 第一组小结</span>
+    这四种原语解决<b>"一对多分发"和"多对一汇聚"</b>。但注意：Gather/Reduce 之后<b>只有 root 有结果</b>。如果<b>所有 Rank 都要拿到结果</b>、或各卡要同时向多个目标发货呢？——请看第二组。
+  </div>
+</section>
+
+<!-- ============ 第二组：All 家族 ============ -->
+<section class="card green" id="all">
+  <h2>🔗 第二组 · 全员参与的数据原语（All 家族）</h2>
+  <p class="subh">AllGather · AllReduce · ReduceScatter · AllToAll —— 不指定 root：人人出力、人人有份</p>
+
+  <p>这一组的原语<b>不指定 root</b>：通信域内<b>所有 Rank 都提供输入，也都获得输出</b>。四个"All 兄弟"的差别全在"怎么处理 + 结果给多少"：</p>
+  <div class="tbl-wrap">
+  <table class="tbl primitive-compare">
+    <tr><th>原语</th><th>数据处理方式</th><th>每个 Rank 获得的结果</th></tr>
+    <tr><td><span class="prim-name"><span class="prim-icon">🔗</span><span>AllGather</span></span></td><td>按 rank 序拼接</td><td>完整的拼接结果（P×N 个）</td></tr>
+    <tr><td><span class="prim-name"><span class="prim-icon">Σ</span><span>AllReduce</span></span></td><td>逐元素归约</td><td>完整的归约结果（N 个）</td></tr>
+    <tr><td><span class="prim-name"><span class="prim-icon">✂️</span><span>ReduceScatter</span></span></td><td>先归约，再按 rank 分片</td><td>一个归约结果分片（N/P 个）</td></tr>
+    <tr><td><span class="prim-name"><span class="prim-icon">🔀</span><span>AllToAll</span></span></td><td>按目标 rank 分块交换</td><td>各 Rank 发给"我"的那些块</td></tr>
+  </table>
+  </div>
+
+  <div class="stage">
+    <h4>🖥 动画：All 家族四原语演示器 <span class="pill">切 Tab · 逐步播放</span></h4>
+    <div class="tabs" id="tabsC">
+      <button class="tab dtab on" data-demo="allgather">🔗 AllGather</button>
+      <button class="tab dtab" data-demo="allreduce">Σ AllReduce</button>
+      <button class="tab dtab" data-demo="reducescatter">✂️ ReduceScatter</button>
+      <button class="tab dtab" data-demo="alltoall">🔀 AllToAll</button>
+    </div>
+    <div class="demo-svg-wrap">
+      <svg id="svgC" viewBox="0 0 960 560"></svg>
+    </div>
+    <div class="ctrl">
+      <button class="btn btn-play" id="btnCPlay">▶ 自动播放</button>
+      <button class="btn btn-ghost" id="btnCNext">下一步 ▶</button>
+      <button class="btn btn-ghost" id="btnCReset">↺ 重置</button>
+      <div class="stepper" id="stepperC"></div>
+    </div>
+    <div class="narr" id="narrC"></div>
+  </div>
+
+  <h3>3.1 AllGather：人人都有完整拼接结果</h3>
+  <p>处理方式与 Gather 完全一样（按 rank 序拼接），只是<b>结果人手一份</b>。P 个 Rank、各 N 个元素 → 每个 Rank 输出 P×N 个。</p>
+  <div class="scn">收集分散在各 Rank 的<b>参数分片 / 特征分片</b>，让每张卡都能用完整数据继续算。</div>
+
+  <h3>3.2 AllReduce：老朋友，梯度同步的主角</h3>
+  <p>就是第 1 课"对答案"用的原语：各 Rank 同形状输入<b>逐元素归约，结果全员一致</b>。注意：<b>SUM 归约得到的是"总和"，不是"平均"</b>——要平均还得除以 Rank 数（框架是否自动处理以实现为准）。与 AllGather 对比：都"全员有结果"，但 AllGather 是<b>拼接</b>（变长），AllReduce 是<b>归约</b>（等长）。</p>
+  <div class="scn"><b>数据并行梯度同步</b>（第 1 课"对答案"的主角）。</div>
+
+  <h3>3.3 ReduceScatter：归约完只留自己的一片</h3>
+  <p>从数据语义上看，先做与 AllReduce 完全相同的归约，再把归约结果<b>均分成 P 片</b>：Rank 0 留第 0 片、Rank 1 留第 1 片……因此要求归约结果能按 P 均分。</p>
+  <div class="scn">ZeRO / FSDP 等分片训练——每张卡不保存完整梯度，只保存"自己负责的那段参数"对应的归约结果，<b>显著省显存</b>。</div>
+  <div class="metaphor"><span class="t">🌰 一个精妙的等式（数据语义层面）</span>
+    <b>ReduceScatter 之后再接一次 AllGather，得到的结果与 AllReduce 相同</b>：先归约分片、再把片拼回全量。这说明 AllReduce 在底层可以被拆成两段实现（具体怎么做是第 3 课算法层的事）。动手实践环节你会通过输出结果亲手验证这个数据关系。
+  </div>
+
+  <h3>3.4 AllToAll：按目标重排的"全网交换"</h3>
+  <p>最特殊的一个：每个 Rank 把自己的输入切成 P 块，<b>第 r 块发给 Rank r</b>；同时从每个 Rank 那里收一块"发给我的"。收到的块按来源顺序排列——整体效果像对数据矩阵做了一次<b>"转置"式洗牌</b>，各 Rank 的结果互不相同。基础 AllToAll 要求发给各目标的<b>数据量相同</b>（MoE 等不等长场景需填充或使用可变数据量接口）。</p>
+  <div class="scn"><b>MoE 专家路由</b>（token 发给负责它的专家）、张量重排。</div>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>易混淆对</th><th>关键区别</th></tr>
+    <tr><td>AllGather vs AllToAll</td><td>全员拿到<b>相同</b>的拼接结果 vs 各 Rank 拿到<b>发给自己的</b>不同数据块</td></tr>
+    <tr><td>AllReduce vs ReduceScatter</td><td>每 Rank 拿<b>完整</b>归约结果 vs 每 Rank 只拿<b>一片</b></td></tr>
+  </table>
+  </div>
+
+  <div class="keypoint"><span class="t">📌 第二组小结</span>
+    八种数据原语到此认全：一句话记忆——<b>拼不拼（Gather 系）、算不算（Reduce 系）、给谁拿（root / 全员 / 一片）、怎么排（AllToAll）</b>。还差两位不搬数据的特殊角色。
+  </div>
+</section>
+
+<!-- ============ 第三组：同步与点对点 ============ -->
+<section class="card orange" id="sync">
+  <h2>🚦 第三组 · 特殊两位：同步与点对点</h2>
+  <p class="subh">Barrier 同步栅栏 · Send/Recv 点对点 —— 不走寻常路：一个不传数据只对表，一个只跟指定的人对话</p>
+
+  <p>前八种原语处理的是"业务数据怎么搬"。还有两类常见需求它们管不了：</p>
+  <ul>
+    <li>各 Rank 快慢不一，<b>要等全员到齐再继续</b>（比如统一开始计时）→ <b>Barrier</b>；</li>
+    <li>数据<b>只在两个指定 Rank 之间传</b>，其他卡不参与 → <b>Send/Recv</b>。</li>
+  </ul>
+
+  <div class="stage">
+    <h4>🖥 动画：Barrier 同步 &amp; Send/Recv 点对点 <span class="pill">点击播放</span></h4>
+    <div class="sync-grid">
+      <div class="sync-box">
+        <h5>🚧 Barrier：全员到齐才放行</h5>
+        <div class="sub-t">4 个 Rank 快慢不同，先到的必须等</div>
+        <div class="sync-visual">
+          <div class="sync-main">
+            <div class="bar-lanes" id="barLanes">
+              <div class="bar-gate" id="barGate"></div>
+              <div class="bar-gate-label" id="barGateLabel">Barrier</div>
+              <div class="bar-lane"><span class="bar-rank">Rank 0</span><div class="bar-track"><div class="bar-runner" data-r="0"></div></div></div>
+              <div class="bar-lane"><span class="bar-rank">Rank 1</span><div class="bar-track"><div class="bar-runner" data-r="1"></div></div></div>
+              <div class="bar-lane"><span class="bar-rank">Rank 2</span><div class="bar-track"><div class="bar-runner" data-r="2"></div></div></div>
+              <div class="bar-lane"><span class="bar-rank">Rank 3</span><div class="bar-track"><div class="bar-runner" data-r="3"></div></div></div>
+            </div>
+          </div>
+          <div class="sync-canvas-status bar-status" id="barStatus">Rank 3 算得最慢——它不到，谁都别想走。</div>
+        </div>
+        <div class="ctrl" style="margin-top:8px">
+          <button class="btn btn-play" id="btnBarPlay">▶ 播放</button>
+        </div>
+      </div>
+      <div class="sync-box">
+        <h5>📮 Send/Recv：只跟指定的人对话</h5>
+        <div class="sub-t">Rank 0 → Rank 2 传 [A, B]，其余卡不参与</div>
+        <div class="sync-visual">
+          <div class="sync-main">
+            <svg id="svgSR" viewBox="0 12 380 252" preserveAspectRatio="xMidYMid meet">
+              <path d="M80,92 L80,178" fill="none" stroke="#f87171" stroke-width="2.2" marker-end="url(#mArrR)"/>
+              <circle cx="80" cy="66" r="24" fill="#111c2e" stroke="#38bdf8" stroke-width="2"/>
+              <text x="80" y="71" text-anchor="middle" fill="#38bdf8" font-size="13" font-weight="800">R0</text>
+              <text x="114" y="71" text-anchor="start" fill="#7dd3fc" font-size="11.5" class="svgtext">Send 发送端</text>
+              <circle cx="300" cy="66" r="24" fill="#1e293b" stroke="#334155" stroke-width="2" opacity=".55"/>
+              <text x="300" y="71" text-anchor="middle" fill="#64748b" font-size="13" font-weight="800">R1</text>
+              <text x="300" y="106" text-anchor="middle" fill="#64748b" font-size="11.5" class="svgtext">不参与</text>
+              <circle cx="80" cy="204" r="24" fill="#111c2e" stroke="#34d399" stroke-width="2"/>
+              <text x="80" y="209" text-anchor="middle" fill="#34d399" font-size="13" font-weight="800">R2</text>
+              <text x="114" y="209" text-anchor="start" fill="#6ee7b7" font-size="11.5" class="svgtext">Recv 接收端</text>
+              <circle cx="300" cy="204" r="24" fill="#1e293b" stroke="#334155" stroke-width="2" opacity=".55"/>
+              <text x="300" y="209" text-anchor="middle" fill="#64748b" font-size="13" font-weight="800">R3</text>
+              <text x="300" y="244" text-anchor="middle" fill="#64748b" font-size="11.5" class="svgtext">不参与</text>
+              <g id="srPacket" class="pblk" style="opacity:0">
+                <rect x="-30" y="-14" width="60" height="28" rx="8" fill="rgba(248,113,113,.2)" stroke="#f87171" stroke-width="2"/>
+                <text x="0" y="5" text-anchor="middle" fill="#fecaca" font-size="13" font-weight="700">A,B</text>
+              </g>
+              <text id="srOk" x="190" y="136" text-anchor="middle" fill="#6ee7b7" font-size="13" font-weight="700" class="svgtext" style="opacity:0;transition:opacity .6s">✓ 配对成功：R2 收到 [A, B]</text>
+            </svg>
+          </div>
+          <div class="sync-canvas-status sync-status">点击“发送”后，仅 Rank 0 与 Rank 2 建立点对点数据传输，其余 Rank 不参与。</div>
+        </div>
+        <div class="ctrl" style="margin-top:8px">
+          <button class="btn btn-play" id="btnSRPlay">▶ 发送</button>
+        </div>
+      </div>
+    </div>
+    <div class="narr" id="narrSync" style="display:grid;grid-template-columns:auto 1fr;column-gap:6px;row-gap:2px">
+      <span class="step-no" style="grid-row:1 / 4">对比：</span>
+      <span><b>Barrier</b>：全员参与、不传业务数据、只对进度；</span>
+      <span><b>Send/Recv</b>：只有两端参与、传数据、不做拼接/归约。</span>
+      <span>两者都算"广义集合通信库提供的通信操作"，但不在八大数据原语之列。</span>
+    </div>
+  </div>
+
+  <h3>4.1 Barrier：等待所有 Rank 到达同步点</h3>
+  <p>不同 Rank 因数据量、负载、系统状态不同，完成阶段任务的时刻各不相同。在"下一阶段要求全员就绪"的地方设一个 Barrier：<b>先到的 Rank 在此等待，直到全员到齐才一起放行</b>。</p>
+  <div class="scn">等所有 Rank 完成初始化<b>再统一开训</b>、性能测试前<b>对齐起点</b>、阶段间切换。</div>
+  <p class="list-lead">使用时注意：</p>
+  <ul>
+    <li>通信域内<b>所有 Rank 必须参与</b>同一次 Barrier——少一个，其他人就永远等（<b>Hang</b> 死等）；</li>
+    <li>各 Rank 调用集合通信操作的<b>顺序必须一致</b>；</li>
+    <li>Barrier 只保证"全员到齐前没人往后走"，<b>不保证</b>放行后各 Rank 在同一瞬间执行。</li>
+  </ul>
+
+  <h3>4.2 Send/Recv：两个指定 Rank 间的点对点传输</h3>
+  <p>发送端 <b>Send</b> 指定数据和目标 Rank；接收端 <b>Recv</b> 指定缓冲区和源 Rank。两端必须<b>配对</b>——通信对象、数据数量、数据类型、调用顺序都要对得上，否则轻则报错，重则数据错乱或长时间等待。</p>
+  <div class="scn"><b>流水线并行</b>——上一阶段用 Send 把激活值交给下一阶段的 Recv，反向传播时梯度沿相反方向回流。</div>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>对比项</th><th>🚧 Barrier</th><th>📮 Send/Recv</th><th>八大数据原语</th></tr>
+    <tr><td>参与范围</td><td>通信域全部 Rank</td><td>两个指定 Rank</td><td>通信域全部 Rank</td></tr>
+    <tr><td>是否传业务数据</td><td>否</td><td>是</td><td>是</td></tr>
+    <tr><td>是否指定 root</td><td>否</td><td>直接指定两端</td><td>部分需要</td></tr>
+    <tr><td>典型用途</td><td>进度同步</td><td>流水线传激活值</td><td>分发 / 梯度同步 / 重排</td></tr>
+  </table>
+  </div>
+</section>
+
+<!-- ============ 选型 ============ -->
+<section class="card" id="select">
+  <span class="sec-tag">进阶 · 选型方法</span>
+  <h2>🧭 原语选型：三问定乾坤</h2>
+
+  <p>十种操作认全了，真实需求来了怎么选？背典型场景只能应付一半，<b>真正可靠的是把需求翻译成数据关系</b>。依次回答三个问题：</p>
+  <ol>
+    <li><b>要传业务数据吗？</b>不传只对进度 → Barrier；只在两卡之间 → Send/Recv；否则进入下一问；</li>
+    <li><b>数据从哪里来？</b>只有 root 一份完整输入，还是所有 Rank 各提供一份？</li>
+    <li><b>数据怎样处理、结果给谁？</b>复制 / 切分 / 拼接 / 归约 / 重排 × root / 全员 / 一片。</li>
+  </ol>
+
+  <div class="stage">
+    <h4>🖥 动画：三问选型向导 <span class="pill">亲手走一遍决策路</span></h4>
+    <div class="wz">
+      <div class="wz-col on" id="wzQ1">
+        <h5><span class="qn">1</span>要传业务数据吗？</h5>
+        <button class="wz-opt" data-res="Barrier">不传，只要全员到齐再走（同步进度）</button>
+        <button class="wz-opt" data-res="Send/Recv">只在两个指定 Rank 之间传</button>
+        <button class="wz-opt" data-next="2">全组多 Rank，按统一规则处理数据</button>
+        <p class="wz-hint">先分大类：同步、点对点，还是组内数据协作？</p>
+      </div>
+      <div class="wz-col" id="wzQ2">
+        <h5><span class="qn">2</span>数据从哪里来？</h5>
+        <button class="wz-opt" data-src="root">只有 root 提供完整输入</button>
+        <button class="wz-opt" data-src="all">所有 Rank 各提供一份输入</button>
+        <p class="wz-hint">谁出数据，决定了用不用 root。</p>
+      </div>
+      <div class="wz-col" id="wzQ3">
+        <h5><span class="qn">3</span>怎么处理、结果给谁？</h5>
+        <div id="wzQ3opts"></div>
+        <p class="wz-hint">处理方式 × 结果持有范围 = 具体原语。</p>
+      </div>
+      <div class="wz-res" id="wzRes">
+        <div class="pname" id="wzPName"></div>
+        <div class="pdesc">
+          <p id="wzPDesc"></p>
+          <p class="sc" id="wzPScene"></p>
+        </div>
+      </div>
+    </div>
+    <div class="ctrl">
+      <button class="btn btn-ghost" id="btnWzReset">↺ 重新选</button>
+    </div>
+  </div>
+
+  <h3>5.1 易混淆五连问</h3>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>容易混淆的原语</th><th>关键区别</th></tr>
+    <tr><td>Broadcast / Scatter</td><td>完整复制 vs 切分后分发</td></tr>
+    <tr><td>Gather / Reduce</td><td>拼接原始数据 vs 归约数值</td></tr>
+    <tr><td>AllGather / AllToAll</td><td>全员相同拼接结果 vs 各 Rank 收到发给自己的不同块</td></tr>
+    <tr><td>AllReduce / ReduceScatter</td><td>每人拿完整归约结果 vs 每人只拿一片</td></tr>
+    <tr><td>Barrier / Send/Recv</td><td>组内同步不搬数据 vs 两个 Rank 之间搬数据</td></tr>
+  </table>
+  </div>
+
+  <h3>5.2 典型场景速查</h3>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>场景</th><th>推荐原语</th><th>依据</th></tr>
+    <tr><td>Rank 0 把同一份模型参数发给大家</td><td>Broadcast</td><td>root 完整数据 → 复制 → 全员相同</td></tr>
+    <tr><td>Rank 0 把不同数据分片交给各卡</td><td>Scatter</td><td>root 输入切分，各得一片</td></tr>
+    <tr><td>各卡局部推理结果集中到 Rank 0</td><td>Gather</td><td>保留原始值，只在 root 拼接</td></tr>
+    <tr><td>各卡样本数求和后只交 Rank 0</td><td>Reduce</td><td>归约，结果只有 root 持有</td></tr>
+    <tr><td>各卡收集彼此的参数分片（都要全量）</td><td>AllGather</td><td>拼接，全员拿完整结果</td></tr>
+    <tr><td>各卡梯度汇总，人人更新一致</td><td>AllReduce</td><td>归约，全员拿完整结果</td></tr>
+    <tr><td>梯度归约后每卡只留自己的分片</td><td>ReduceScatter</td><td>归约后分片，各留一片（省显存）</td></tr>
+    <tr><td>token 发给负责相应专家的卡</td><td>AllToAll</td><td>每个源发给不同目标不同数据</td></tr>
+    <tr><td>全员初始化完毕再统一开训</td><td>Barrier</td><td>只同步进度，不传数据</td></tr>
+    <tr><td>流水线相邻阶段传激活值</td><td>Send/Recv</td><td>只在两个指定 Rank 间传输</td></tr>
+  </table>
+  </div>
+
+  <div class="warn"><span class="t">⚠️ 选型后自查清单</span>
+    ① 参与的 Rank 在同一通信域内；② 带 root 的原语，所有 Rank 必须用<b>同一个 root</b>；③ 归约要求各 Rank 输入<b>同形状同类型</b>；④ Scatter / ReduceScatter 的数据要能<b>按 P 均分</b>；⑤ AllToAll 定长要求（不等长用可变接口）；⑥ 各 Rank 调用顺序一致；⑦ Send/Recv 两端配对一致。<b>最后用一句话复述需求</b>（如"全员提供同形状梯度 → 求和归约 → 全员拿完整结果"），若与原语语义严丝合缝，选型就对了。
+  </div>
+
+  <div class="keypoint"><span class="t">📌 典型场景只是参考，不能替代数据关系判断</span>
+    同样是"处理梯度"：每卡都要完整梯度 → AllReduce；每卡只存一片 → ReduceScatter。<b>先翻译需求，再查表验证。</b>
+  </div>
+</section>
+
+<!-- ============ 小结 ============ -->
+<section class="card green" id="summary">
+  <span class="sec-tag">本课收束</span>
+  <h2>🧩 本课小结：一张逻辑链带走</h2>
+  <div class="chain">
+    <div class="chain-row top">
+      <span class="ck">多卡并行产生依赖</span><span class="ca">➜</span>
+      <span class="ck">依赖 = 数据从哪来 / 怎么处理 / 到谁手里</span><span class="ca">➜</span>
+      <span class="ck">每种关系对应一种原语</span>
+    </div>
+    <div class="down">↓</div>
+    <div class="chain-row bottom">
+      <span class="ck">三问选型</span><span class="ca">➜</span>
+      <span class="ck">正确表达通信需求</span>
+    </div>
+  </div>
+  <ul>
+    <li><b>root 向外分发</b>：Broadcast（同款全量）、Scatter（各得一片）；</li>
+    <li><b>向 root 汇聚</b>：Gather（拼接）、Reduce（归约）；</li>
+    <li><b>全员出力、全员有份</b>：AllGather（拼）、AllReduce（归）、ReduceScatter（归完切片）、AllToAll（按目标重排）；</li>
+    <li><b>特殊两位</b>：Barrier（只对进度）、Send/Recv（两人专线）。</li>
+  </ul>
+  <p>下一课开始，我们把这些"说什么"落到"怎么说得快"——算法层。</p>
+</section>
+
+<!-- ============ 课后练习 ============ -->
+<section class="card orange" id="exercises">
+  <span class="sec-tag">章节测验 · 即点即判</span>
+  <h2>✍️ 课后练习（学完就测，别偷懒）</h2>
+  <p style="font-size:14px;color:#475569">点击选项立即判分并显示解析。建议先自己想 10 秒再点。</p>
+
+  <div class="quiz" data-answer="A">
+    <div class="qtitle"><span class="qn">1</span>Rank 0 从磁盘读入了一份完整的模型初始化参数，要让通信域内所有 Rank 都拿到<b>同一份</b>参数，应该用哪个原语？</div>
+    <div class="opts">
+      <div class="opt"><span class="tag">A</span>Broadcast（root=0）</div>
+      <div class="opt"><span class="tag">B</span>Scatter（root=0）</div>
+      <div class="opt"><span class="tag">C</span>AllToAll</div>
+      <div class="opt"><span class="tag">D</span>Barrier</div>
+    </div>
+    <div class="explain"><b>解析：</b>选 A。需求 = "root 的完整数据 → 原样复制 → 全员相同"，正是 Broadcast。B 会把参数切开后各发一片，每卡只有 1/P；C 是按目标重排；D 不传数据。</div>
+  </div>
+
+  <div class="quiz" data-answer="C">
+    <div class="qtitle"><span class="qn">2</span>4 个 Rank 执行 <b>AllReduce(SUM)</b>，输入分别为 R0:[1,10]、R1:[2,20]、R2:[3,30]、R3:[4,40]。通信结束后每个 Rank 的输出是？</div>
+    <div class="opts">
+      <div class="opt"><span class="tag">A</span>[10, 100] —— 只有 R0 有</div>
+      <div class="opt"><span class="tag">B</span>[2.5, 25] —— 全员拿平均值</div>
+      <div class="opt"><span class="tag">C</span>[10, 100] —— 全员拿相同结果</div>
+      <div class="opt"><span class="tag">D</span>[1, 10, 2, 20, 3, 30, 4, 40] —— 全员拿拼接结果</div>
+    </div>
+    <div class="explain"><b>解析：</b>选 C。逐元素求和：1+2+3+4=10，10+20+30+40=100，得 [10,100]；AllReduce 让<b>所有 Rank</b> 都拿到这份完整归约结果。A 是 Reduce（只有 root 有）；B 错在 AllReduce 不会自动求平均（那是第 1 课实践里"再除以 P"干的事）；D 是 AllGather 的拼接结果。</div>
+  </div>
+
+  <div class="quiz" data-answer="B">
+    <div class="qtitle"><span class="qn">3</span>8 个 Rank 执行 <b>ReduceScatter(SUM)</b>，每个 Rank 输入 16 个元素。通信结束后每个 Rank 的输出有多少个元素？</div>
+    <div class="opts">
+      <div class="opt"><span class="tag">A</span>16 个（完整归约结果）</div>
+      <div class="opt"><span class="tag">B</span>2 个（归约结果的一个分片）</div>
+      <div class="opt"><span class="tag">C</span>128 个（拼接结果）</div>
+      <div class="opt"><span class="tag">D</span>8 个（按 Rank 数）</div>
+    </div>
+    <div class="explain"><b>解析：</b>选 B。ReduceScatter 先归约（16 个元素），再均分给 8 个 Rank：16 ÷ 8 = 2 个/卡。若要完整结果应选 AllReduce（A 的行为）；拼接变长是 AllGather（C）。</div>
+  </div>
+
+  <div class="quiz" data-answer="D">
+    <div class="qtitle"><span class="qn">4</span>关于 <b>AllGather 和 AllToAll</b> 的区别，下面说法正确的是？</div>
+    <div class="opts">
+      <div class="opt"><span class="tag">A</span>两者结果完全等价，只是名字不同</div>
+      <div class="opt"><span class="tag">B</span>AllToAll 每个 Rank 拿到的结果和 AllGather 一样，只是速度更快</div>
+      <div class="opt"><span class="tag">C</span>AllGather 需要指定 root，AllToAll 不需要</div>
+      <div class="opt"><span class="tag">D</span>AllGather 全员拿到相同的拼接结果；AllToAll 各 Rank 拿到"别人发给自己的"不同数据块，相当于按目标重排</div>
+    </div>
+    <div class="explain"><b>解析：</b>选 D。AllGather = 拼接 + 人人全量；AllToAll = 每 Rank 把第 r 块发给 Rank r，各 Rank 结果互不相同（"转置"式洗牌）。A、B 明显错误；C 两者都不需要 root。</div>
+  </div>
+
+  <div class="quiz" data-answer="C">
+    <div class="qtitle"><span class="qn">5</span>MoE（混合专家）训练中，每张卡上都有一部分 token 要发给"负责它的专家"所在的卡、同时接收别人发来的 token。最贴切的原语是？</div>
+    <div class="opts">
+      <div class="opt"><span class="tag">A</span>Broadcast</div>
+      <div class="opt"><span class="tag">B</span>AllReduce</div>
+      <div class="opt"><span class="tag">C</span>AllToAll</div>
+      <div class="opt"><span class="tag">D</span>Gather</div>
+    </div>
+    <div class="explain"><b>解析：</b>选 C。"每个源向不同目标发不同数据块"正是 AllToAll 的语义（注意：token 数不均时需填充或用可变数据量接口）。A 是全员同款；B 是归约；D 只汇聚到 root。</div>
+  </div>
+
+  <div class="quiz" data-answer="D">
+    <div class="qtitle"><span class="qn">6</span>关于 <b>Barrier</b>，下面哪种说法是<b>错误</b>的？</div>
+    <div class="opts">
+      <div class="opt"><span class="tag">A</span>通信域内所有 Rank 必须都调用同一次 Barrier，否则其他 Rank 会一直等待</div>
+      <div class="opt"><span class="tag">B</span>Barrier 不传输模型参数、梯度等业务数据</div>
+      <div class="opt"><span class="tag">C</span>典型用途：等所有 Rank 初始化完成后再统一开始训练</div>
+      <div class="opt"><span class="tag">D</span>Barrier 之后，所有 Rank 的后续任务会在完全相同的时刻执行</div>
+    </div>
+    <div class="explain"><b>解析：</b>选 D（错误项）。Barrier 只保证"全员到齐之前没人能越过同步点"，放行后各 Rank 仍由各自的调度执行，不保证同瞬间。A/B/C 都是正确表述——A 描述的正是最常见的 Hang 死等事故。</div>
+  </div>
+
+  <div class="quiz think-quiz">
+    <div class="qtitle"><span class="qn">7</span>💭 思考题（无标准选项）：为什么说"ReduceScatter 之后接一次 AllGather，数据结果等价于 AllReduce"？既然等价，什么场景下应直接选 AllReduce、什么场景应选 ReduceScatter？</div>
+    <details class="think">
+      <summary>👉 点击查看参考答案</summary>
+      <div class="explain"><b>参考：</b>ReduceScatter 产出归约结果的分片（每卡一片、互不重叠），AllGather 恰好把各卡不同的分片拼回完整结果——拼接顺序按 Rank 编号，正好还原 AllReduce 的完整归约结果，所以数据语义等价。选型看"每张卡需要什么"：后续计算每卡都要用<b>完整</b>梯度（如传统数据并行）→ 直接 AllReduce；每卡只负责一段参数、只需要<b>自己那片</b>（如 ZeRO/FSDP 分片训练，为了省显存）→ ReduceScatter，省掉"人手一份全量"的显存和带宽开销。</div>
+    </details>
+  </div>
+</section>
+
+<!-- ============ 动手实践 ============ -->
+<section class="card green" id="lab">
+  <span class="sec-tag">动手 40 min · 编程实践</span>
+  <h2>💻 动手实践：用 C++ 模拟四种数据原语</h2>
+  <p>第 1 课我们模拟了 AllReduce 一种原语；这次升级——<b>同一组输入，喂给四种不同原语，观察数据各自怎么变</b>。这正是课程目标 3 的现场。</p>
+
+  <h3>实践 1：已知条件</h3>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>条件</th><th>取值</th></tr>
+    <tr><td>Rank 数量 / 每卡输入元素数</td><td>4 / 4（数据类型 int，归约类型 SUM）</td></tr>
+    <tr><td>输入（第 0/1/2/3 块）</td><td>R0: [1, 10, 100, 1000]，R1: [2, 20, 200, 2000]，R2: [3, 30, 300, 3000]，R3: [4, 40, 400, 4000]</td></tr>
+    <tr><td>运行方式</td><td>CPU 单进程模拟（不调真实 HCCL，专注验证数据语义）</td></tr>
+  </table>
+  </div>
+  <p>动手前先在纸上预测四个输出（重点想：AllToAll 里"每一列"会飞到哪张卡？ReduceScatter 的输出拼起来和 AllReduce 什么关系？）。</p>
+
+  <h3>实践 2：补全代码（4 处 TODO）</h3>
+  <p>保存为 <b>collective_semantics_demo.cpp</b>，补全 4 处 TODO：</p>
+
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i> collective_semantics_demo.cpp — 四原语数据语义模拟（补全 TODO）</div>
+<pre><span class="cm">#</span><span class="cm">include</span> <span class="cm">&lt;cstddef&gt;</span><span class="cm">
+</span><span class="cm">#</span><span class="cm">include</span> <span class="cm">&lt;iostream&gt;</span><span class="cm">
+</span><span class="cm">#</span><span class="cm">include</span> <span class="cm">&lt;stdexcept&gt;</span><span class="cm">
+</span><span class="cm">#</span><span class="cm">include</span> <span class="cm">&lt;string&gt;</span><span class="cm">
+</span><span class="cm">#</span><span class="cm">include</span> <span class="cm">&lt;vector&gt;</span><span class="cm">
+</span>
+<span class="kw">using</span> Tensor   = std::vector&lt;<span class="kw">int</span>&gt;;   <span class="cm">// 一个 Rank 的输入/输出
+</span><span class="kw">using</span> RankData = std::vector&lt;Tensor&gt;; <span class="cm">// 通信域内所有 Rank 的数据
+</span>
+<span class="cm">// 工具：检查各 Rank 输入等长（已给出）
+</span><span class="kw">void</span> <span class="fn">checkSameSize</span>(<span class="kw">const</span> RankData&amp; inputs) {
+    <span class="kw">if</span> (inputs.empty()) {
+        <span class="kw">throw</span> std::invalid_argument(<span class="st">"</span><span class="st">inputs must not be empty</span><span class="st">"</span>);
+    }
+    <span class="kw">const</span> std::<span class="kw">size_t</span> size = inputs.front().size();
+    <span class="kw">for</span> (std::<span class="kw">size_t</span> rank = <span class="num">1</span>; rank &lt; inputs.size(); ++rank) {
+        <span class="kw">if</span> (inputs[rank].size() != size) {
+            <span class="kw">throw</span> std::invalid_argument(<span class="st">"</span><span class="st">all Rank inputs must have the same size</span><span class="st">"</span>);
+        }
+    }
+}
+
+<span class="cm">// 工具：按 Rank 顺序拼接（已给出，AllGather 会用到）
+</span>Tensor <span class="fn">concatenateByRank</span>(<span class="kw">const</span> RankData&amp; inputs) {
+    Tensor result;
+    std::<span class="kw">size_t</span> totalSize = <span class="num">0</span>;
+    <span class="kw">for</span> (<span class="kw">const</span> Tensor&amp; input : inputs) {
+        totalSize += input.size();
+    }
+    result.reserve(totalSize);
+    <span class="kw">for</span> (<span class="kw">const</span> Tensor&amp; input : inputs) {
+        result.insert(result.end(), input.begin(), input.end());
+    }
+    <span class="kw">return</span> result;
+}
+
+<span class="cm">// 工具：逐元素求和（已给出，AllReduce / ReduceScatter 会用到）
+</span>Tensor <span class="fn">reduceSum</span>(<span class="kw">const</span> RankData&amp; inputs) {
+    checkSameSize(inputs);
+    Tensor result(inputs.front().size(), <span class="num">0</span>);
+    <span class="kw">for</span> (<span class="kw">const</span> Tensor&amp; input : inputs) {
+        <span class="kw">for</span> (std::<span class="kw">size_t</span> i = <span class="num">0</span>; i &lt; input.size(); ++i) {
+            result[i] += input[i];
+        }
+    }
+    <span class="kw">return</span> result;
+}
+
+<span class="cm">// 工具：打印一个 Rank 的数据（已给出）
+</span><span class="kw">void</span> <span class="fn">printTensor</span>(<span class="kw">const</span> Tensor&amp; data) {
+    std::cout &lt;&lt; <span class="st">"</span><span class="st">[</span><span class="st">"</span>;
+    <span class="kw">for</span> (std::<span class="kw">size_t</span> i = <span class="num">0</span>; i &lt; data.size(); ++i) {
+        <span class="kw">if</span> (i != <span class="num">0</span>) {
+            std::cout &lt;&lt; <span class="st">"</span><span class="st">, </span><span class="st">"</span>;
+        }
+        std::cout &lt;&lt; data[i];
+    }
+    std::cout &lt;&lt; <span class="st">"</span><span class="st">]</span><span class="st">"</span>;
+}
+
+<span class="cm">// 工具：打印通信域内所有 Rank 的数据（已给出）
+</span><span class="kw">void</span> <span class="fn">printRankData</span>(<span class="kw">const</span> std::string&amp; title, <span class="kw">const</span> RankData&amp; data) {
+    std::cout &lt;&lt; title &lt;&lt; <span class="st">"</span><span class="st">\n</span><span class="st">"</span>;
+    <span class="kw">for</span> (std::<span class="kw">size_t</span> rank = <span class="num">0</span>; rank &lt; data.size(); ++rank) {
+        std::cout &lt;&lt; <span class="st">"</span><span class="st">Rank </span><span class="st">"</span> &lt;&lt; rank &lt;&lt; <span class="st">"</span><span class="st">: </span><span class="st">"</span>;
+        printTensor(data[rank]);
+        std::cout &lt;&lt; <span class="st">"</span><span class="st">\n</span><span class="st">"</span>;
+    }
+    std::cout &lt;&lt; <span class="st">"</span><span class="st">\n</span><span class="st">"</span>;
+}
+
+<span class="cm">// 工具：与期望值自动比对（已给出）
+</span><span class="kw">bool</span> <span class="fn">verify</span>(<span class="kw">const</span> std::string&amp; name, <span class="kw">const</span> RankData&amp; actual, <span class="kw">const</span> RankData&amp; expected) {
+    <span class="kw">if</span> (actual == expected) {
+        <span class="kw">return</span> <span class="ty">true</span>;
+    }
+    std::cerr &lt;&lt; <span class="st">"</span><span class="st">[FAIL] </span><span class="st">"</span> &lt;&lt; name &lt;&lt; <span class="st">"</span><span class="st"> output mismatch</span><span class="st">\n</span><span class="st">"</span>;
+    <span class="kw">return</span> <span class="ty">false</span>;
+}
+
+<span class="cm">// 模拟 AllGather：拼接 + 结果复制给所有 Rank
+</span>RankData <span class="fn">allGather</span>(<span class="kw">const</span> RankData&amp; inputs) {
+    checkSameSize(inputs);
+    <span class="cm">// </span><span class="todo-mark">TODO 1</span><span class="cm">：1. concatenateByRank 拼接；2. RankData(P, gathered) 复制给所有 Rank
+</span>}
+
+<span class="cm">// 模拟 AllReduce(SUM)：逐元素求和 + 结果复制给所有 Rank
+</span>RankData <span class="fn">allReduceSum</span>(<span class="kw">const</span> RankData&amp; inputs) {
+    <span class="cm">// </span><span class="todo-mark">TODO 2</span><span class="cm">：1. reduceSum 求和；2. 复制给所有 Rank
+</span>}
+
+<span class="cm">// 模拟 ReduceScatter(SUM)：求和 + 结果按 Rank 均分
+</span>RankData <span class="fn">reduceScatterSum</span>(<span class="kw">const</span> RankData&amp; inputs) {
+    checkSameSize(inputs);
+    <span class="kw">const</span> std::<span class="kw">size_t</span> rankSize = inputs.size();
+    <span class="kw">if</span> (inputs.front().size() % rankSize != <span class="num">0</span>) {
+        <span class="kw">throw</span> std::invalid_argument(<span class="st">"</span><span class="st">ReduceScatter input size must be divisible by Rank size</span><span class="st">"</span>);
+    }
+    <span class="cm">// </span><span class="todo-mark">TODO 3</span><span class="cm">：1. reduceSum 求和；2. blockSize = N/P；3. 第 rank 卡拿 [rank*block, (rank+1)*block)
+</span>}
+
+<span class="cm">// 模拟 AllToAll：源 Rank src 的第 dst 块，发给目的 Rank dst
+</span>RankData <span class="fn">allToAll</span>(<span class="kw">const</span> RankData&amp; inputs) {
+    checkSameSize(inputs);
+    <span class="kw">const</span> std::<span class="kw">size_t</span> rankSize = inputs.size();
+    <span class="kw">if</span> (inputs.front().size() % rankSize != <span class="num">0</span>) {
+        <span class="kw">throw</span> std::invalid_argument(<span class="st">"</span><span class="st">AllToAll input size must be divisible by Rank size</span><span class="st">"</span>);
+    }
+    <span class="cm">// </span><span class="todo-mark">TODO 4</span><span class="cm">：双层循环 dst/src：outputs[dst] 依次追加每个源的第 dst 块
+</span>}
+
+<span class="cm">// main：打印四种原语输出，并与期望值自动比对（已给出，无需修改）
+</span><span class="kw">int</span> <span class="fn">main</span>() {
+    <span class="kw">const</span> RankData inputs = {
+        {<span class="num">1</span>, <span class="num">10</span>, <span class="num">100</span>, <span class="num">1000</span>}, {<span class="num">2</span>, <span class="num">20</span>, <span class="num">200</span>, <span class="num">2000</span>},
+        {<span class="num">3</span>, <span class="num">30</span>, <span class="num">300</span>, <span class="num">3000</span>}, {<span class="num">4</span>, <span class="num">40</span>, <span class="num">400</span>, <span class="num">4000</span>}};
+
+    <span class="kw">const</span> RankData allGatherOut = allGather(inputs);
+    <span class="kw">const</span> RankData allReduceOut = allReduceSum(inputs);
+    <span class="kw">const</span> RankData reduceScatterOut = reduceScatterSum(inputs);
+    <span class="kw">const</span> RankData allToAllOut = allToAll(inputs);
+
+    printRankData(<span class="st">"</span><span class="st">AllGather</span><span class="st">"</span>, allGatherOut);
+    printRankData(<span class="st">"</span><span class="st">AllReduce(SUM)</span><span class="st">"</span>, allReduceOut);
+    printRankData(<span class="st">"</span><span class="st">ReduceScatter(SUM)</span><span class="st">"</span>, reduceScatterOut);
+    printRankData(<span class="st">"</span><span class="st">AllToAll</span><span class="st">"</span>, allToAllOut);
+
+    <span class="kw">const</span> Tensor gathered = {
+        <span class="num">1</span>, <span class="num">10</span>, <span class="num">100</span>, <span class="num">1000</span>, <span class="num">2</span>, <span class="num">20</span>, <span class="num">200</span>, <span class="num">2000</span>,
+        <span class="num">3</span>, <span class="num">30</span>, <span class="num">300</span>, <span class="num">3000</span>, <span class="num">4</span>, <span class="num">40</span>, <span class="num">400</span>, <span class="num">4000</span>};
+    <span class="kw">const</span> RankData expectedAllGather(inputs.size(), gathered);
+    <span class="kw">const</span> RankData expectedAllReduce(inputs.size(), Tensor{<span class="num">10</span>, <span class="num">100</span>, <span class="num">1000</span>, <span class="num">10000</span>});
+    <span class="kw">const</span> RankData expectedReduceScatter = {{<span class="num">10</span>}, {<span class="num">100</span>}, {<span class="num">1000</span>}, {<span class="num">10000</span>}};
+    <span class="kw">const</span> RankData expectedAllToAll = {
+        {<span class="num">1</span>, <span class="num">2</span>, <span class="num">3</span>, <span class="num">4</span>}, {<span class="num">10</span>, <span class="num">20</span>, <span class="num">30</span>, <span class="num">40</span>},
+        {<span class="num">100</span>, <span class="num">200</span>, <span class="num">300</span>, <span class="num">400</span>}, {<span class="num">1000</span>, <span class="num">2000</span>, <span class="num">3000</span>, <span class="num">4000</span>}};
+
+    <span class="kw">bool</span> pass = <span class="ty">true</span>;
+    pass = verify(<span class="st">"</span><span class="st">AllGather</span><span class="st">"</span>, allGatherOut, expectedAllGather) &amp;&amp; pass;
+    pass = verify(<span class="st">"</span><span class="st">AllReduce</span><span class="st">"</span>, allReduceOut, expectedAllReduce) &amp;&amp; pass;
+    pass = verify(<span class="st">"</span><span class="st">ReduceScatter</span><span class="st">"</span>, reduceScatterOut, expectedReduceScatter) &amp;&amp; pass;
+    pass = verify(<span class="st">"</span><span class="st">AllToAll</span><span class="st">"</span>, allToAllOut, expectedAllToAll) &amp;&amp; pass;
+
+    std::cout &lt;&lt; <span class="st">"</span><span class="st">Verification: </span><span class="st">"</span> &lt;&lt; (pass ? <span class="st">"</span><span class="st">PASS</span><span class="st">"</span> : <span class="st">"</span><span class="st">FAIL</span><span class="st">"</span>) &lt;&lt; <span class="st">"</span><span class="st">\n</span><span class="st">"</span>;
+    <span class="kw">return</span> pass ? <span class="num">0</span> : <span class="num">1</span>;
+}
+</pre>
+  </div>
+
+  <h3>实践 3：编译运行</h3>
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i> 终端 — 编译 &amp; 运行</div>
+<pre>g++ -std=c++11 -O2 -Wall -Wextra collective_semantics_demo.cpp -o collective_semantics_demo
+./collective_semantics_demo</pre>
+  </div>
+  <p>4 处 TODO 正确补全后，关键输出应为（节选）：</p>
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i> 预期输出（节选）</div>
+<pre>AllReduce(SUM)
+Rank 0: [10, 100, 1000, 10000]
+Rank 1: [10, 100, 1000, 10000]     <span class="cm">// 全员相同</span>
+
+ReduceScatter(SUM)
+Rank 0: [10]
+Rank 1: [100]                      <span class="cm">// 每卡一片，四片拼起来 = AllReduce 结果</span>
+Rank 2: [1000]
+Rank 3: [10000]
+
+AllToAll
+Rank 0: [1, 2, 3, 4]               <span class="cm">// 各卡不同：来自各源的第 0 块</span>
+Rank 1: [10, 20, 30, 40]
+Rank 2: [100, 200, 300, 400]
+Rank 3: [1000, 2000, 3000, 4000]
+
+Verification: PASS</pre>
+  </div>
+
+  <h3>实践 4：结果分析</h3>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>原语</th><th>数据处理方式</th><th>每卡输出长度</th><th>各卡输出是否相同</th></tr>
+    <tr><td>AllGather</td><td>按 rank 序拼接</td><td>16</td><td>是</td></tr>
+    <tr><td>AllReduce(SUM)</td><td>逐元素求和</td><td>4</td><td>是</td></tr>
+    <tr><td>ReduceScatter(SUM)</td><td>求和后分片</td><td>1</td><td>否（各留一片）</td></tr>
+    <tr><td>AllToAll</td><td>按目标 rank 重排</td><td>4</td><td>否（转置式）</td></tr>
+  </table>
+  </div>
+
+  <details class="think">
+    <summary>👉 卡住了？点击查看 4 处 TODO 参考答案</summary>
+    <div class="codebox">
+      <div class="bar"><i></i><i></i><i></i>TODO 1：AllGather</div>
+      <pre>const Tensor gathered = concatenateByRank(inputs);
+return RankData(inputs.size(), gathered);</pre>
+    </div>
+    <div class="codebox">
+      <div class="bar"><i></i><i></i><i></i>TODO 2：AllReduce</div>
+      <pre>const Tensor reduced = reduceSum(inputs);
+return RankData(inputs.size(), reduced);</pre>
+    </div>
+    <div class="codebox">
+      <div class="bar"><i></i><i></i><i></i>TODO 3：ReduceScatter</div>
+      <pre>const Tensor reduced = reduceSum(inputs);
+const std::size_t blockSize = reduced.size() / rankSize;
+RankData outputs(rankSize);
+for (std::size_t rank = 0; rank &lt; rankSize; ++rank) {
+    const std::size_t begin = rank * blockSize;
+    outputs[rank].insert(outputs[rank].end(),
+        reduced.begin() + begin, reduced.begin() + begin + blockSize);
+}
+return outputs;</pre>
+    </div>
+    <div class="codebox">
+      <div class="bar"><i></i><i></i><i></i>TODO 4：AllToAll</div>
+      <pre>const std::size_t blockSize = inputs.front().size() / rankSize;
+RankData outputs(rankSize);
+for (std::size_t dst = 0; dst &lt; rankSize; ++dst) {
+    for (std::size_t src = 0; src &lt; rankSize; ++src) {
+        const std::size_t begin = dst * blockSize;  <span class="cm">// 每个源的第 dst 块</span>
+        outputs[dst].insert(outputs[dst].end(),
+            inputs[src].begin() + begin, inputs[src].begin() + begin + blockSize);
+    }
+}
+return outputs;</pre>
+    </div>
+  </details>
+</section>
+
+<!-- ============ 术语表 ============ -->
+<section class="card" id="glossary">
+  <span class="sec-tag">随查随用</span>
+  <h2>📔 本课术语速查表</h2>
+  <div class="glossary">
+    <div class="gitem"><b>集合通信原语</b><span class="en">Collective Communication Primitive</span><p>通信库预先定义好的标准数据协作方式，规定参与者、输入、处理方式（复制/切分/拼接/归约/重排）和结果归属。</p></div>
+    <div class="gitem"><b>root</b><span class="en">根节点</span><p>通信域内被指定的 Rank，承担特殊发送（Broadcast/Scatter）或接收（Gather/Reduce）任务；不一定是 Rank 0。</p></div>
+    <div class="gitem"><b>Rank</b><span class="en">成员编号</span><p>通信域内每个成员的编号（0、1、2……），是排列顺序和指定目标的依据。</p></div>
+    <div class="gitem"><b>通信域</b><span class="en">Communicator</span><p>规定"哪些设备一起开会"的工作组，集合通信只在域内进行。</p></div>
+    <div class="gitem"><b>归约</b><span class="en">Reduce</span><p>对各 Rank 输入的相同位置元素执行的合并计算，常见类型 SUM / PROD / MAX / MIN；结果长度与单个输入相同。</p></div>
+    <div class="gitem"><b>拼接</b><span class="en">Gather / Concatenate</span><p>把各 Rank 的输入按 Rank 编号顺序首尾相连；不改变数值本身。</p></div>
+    <div class="gitem"><b>分片</b><span class="en">Shard / Scatter</span><p>把完整数据切成等长的片，分给不同 Rank；Scatter、ReduceScatter 都要求能按 P 均分。</p></div>
+    <div class="gitem"><b>Broadcast</b><span class="en">广播</span><p>root 的完整数据原样复制给所有 Rank，人人相同；典型用途：参数/配置分发。</p></div>
+    <div class="gitem"><b>AllReduce</b><span class="en">全归约</span><p>全员参与归约、结果人手一份；数据并行梯度同步的主角。SUM 得总和，不求平均。</p></div>
+    <div class="gitem"><b>ReduceScatter</b><span class="en">归约分发</span><p>先归约再按 Rank 分片，每卡只留一片；ReduceScatter + AllGather ≡ AllReduce（数据语义）。</p></div>
+    <div class="gitem"><b>AllToAll</b><span class="en">全交换</span><p>每 Rank 把第 r 块发给 Rank r，按目标重排（"转置"式）；MoE 路由的核心原语。</p></div>
+    <div class="gitem"><b>Barrier</b><span class="en">同步栅栏</span><p>不传业务数据，只等全员到齐再放行；少一人参与即 Hang 死等。</p></div>
+    <div class="gitem"><b>Send / Recv</b><span class="en">点对点收发</span><p>两个指定 Rank 间的数据传输，两端须在对象、数量、类型、顺序上配对。</p></div>
+    <div class="gitem"><b>MoE</b><span class="en">Mixture of Experts</span><p>混合专家模型：每个 token 路由到少数"专家"子网络计算，需要 AllToAll 完成路由。</p></div>
+    <div class="gitem"><b>ZeRO / FSDP</b><span class="en">分片训练策略</span><p>把参数/梯度/优化器状态分片保存以省显存的训练策略，依赖 ReduceScatter 传递梯度分片。</p></div>
+    <div class="gitem"><b>选型三问</b><span class="en">Selection 3 Questions</span><p>传业务数据吗？数据从哪来？怎么处理、结果给谁？——把需求翻译成数据关系即可锁定原语。</p></div>
+  </div>
+</section>
+
+<!-- ============ 下节预告 ============ -->
+<div class="next" id="next">
+  <h2>🚀 下节预告：第 3 课 · 经典算法：从 Ring 到 NHR AllReduce</h2>
+  <p>前两课搞定了"为什么"（动机）和"说什么"（原语语义）。但同一个 AllReduce，底层可以用完全不同的走法实现：<b>Ring 像击鼓传花</b>、人人出力；<b>Tree 像层层汇报</b>、步数更少；还有针对昇腾拓扑优化的 <b>NHR</b>。下一课用 alpha-beta 模型算清楚：什么数据量、什么拓扑，选什么算法最快。</p>
+  <div class="chips">
+    <span>alpha-beta 模型</span><span>Tree 算法</span><span>Ring 算法</span><span>Mesh</span><span>NHR</span><span>算法选型</span>
+  </div>
+</div>
+
+<footer>
+  <p>📡 大话集合通信系列 · 第 2课 完 | 学习建议：动手实践必做，练习题全对再进入下一课</p>
+  <p style="margin-top:6px">配套：第 1 课《AI 训推为什么需要集合通信》 · 下一课：经典算法：从 Ring 到 NHR AllReduce</p>
+</footer>
+
+<!-- APPEND-PART4 -->
+</main>
+<script>
+/* ================================================================
+   大话集合通信 · 第 2 课 —— 交互脚本
+   1) 原语演示引擎（B：带root四原语 / C：All家族，Tab + 步进 + 自动播放）
+   2) Barrier 同步演示
+   3) Send/Recv 点对点演示
+   4) 三问选型向导
+   5) 练习题交互
+================================================================ */
+(function(){
+'use strict';
+
+/* ===== 代码复制 ===== */
+function fallbackCopy(text){
+  const ta=document.createElement('textarea');
+  ta.value=text;
+  ta.setAttribute('readonly','');
+  ta.style.position='fixed';
+  ta.style.opacity='0';
+  ta.style.pointerEvents='none';
+  document.body.appendChild(ta);
+  ta.select();
+  ta.setSelectionRange(0,ta.value.length);
+  let ok=false;
+  try{ok=document.execCommand('copy');}catch(e){ok=false;}
+  document.body.removeChild(ta);
+  return ok;
+}
+async function copyCode(btn,pre){
+  const text=pre.innerText.replace(/\u00a0/g,' ');
+  let ok=false;
+  try{
+    if(navigator.clipboard && window.isSecureContext){
+      await navigator.clipboard.writeText(text);
+      ok=true;
+    }else{
+      ok=fallbackCopy(text);
+    }
+  }catch(e){
+    ok=fallbackCopy(text);
+  }
+  const old=btn.textContent;
+  btn.textContent=ok?'✓ 已复制':'复制失败';
+  btn.classList.toggle('copied',ok);
+  setTimeout(()=>{btn.textContent=old;btn.classList.remove('copied');},1500);
+}
+
+document.querySelectorAll('.codebox').forEach(box=>{
+  const bar=box.querySelector('.bar');
+  const pre=box.querySelector('pre');
+  if(!bar||!pre||bar.querySelector('.copy-btn'))return;
+  const btn=document.createElement('button');
+  btn.type='button';
+  btn.className='copy-btn';
+  btn.textContent='复制';
+  btn.addEventListener('click',()=>copyCode(btn,pre));
+  bar.appendChild(btn);
+});
+
+document.querySelectorAll('#lab details.think .explain > p').forEach(p=>{
+  const pre=p.nextElementSibling;
+  if(!pre||pre.tagName!=='PRE')return;
+  p.classList.add('todo-answer-head');
+  const btn=document.createElement('button');
+  btn.type='button';
+  btn.className='copy-btn';
+  btn.textContent='复制';
+  btn.addEventListener('click',()=>copyCode(btn,pre));
+  p.appendChild(btn);
+});
+
+const svgNS='http://www.w3.org/2000/svg';
+const COLORS=['#38bdf8','#34d399','#f472b6','#fbbf24'];
+const $=id=>document.getElementById(id);
+function el(tag,attrs,parent){
+  const e=document.createElementNS(svgNS,tag);
+  for(const k in attrs) e.setAttribute(k,attrs[k]);
+  if(parent) parent.appendChild(e);
+  return e;
+}
+/* 快进重建时禁用 .pblk 过渡（瞬时落位） */
+const snapStyle=document.createElement('style');
+snapStyle.textContent='svg.snap .pblk{transition:none!important}';
+document.head.appendChild(snapStyle);
+
+/* ---------------- 通用积木 ---------------- */
+const LET=['A','B','C','D'];
+const D2=[[1,10],[2,20],[3,30],[4,40]];
+const D4=[[1,10,100,1000],[2,20,200,2000],[3,30,300,3000],[4,40,400,4000]];
+
+function freshCtx(svg){
+  const timers=[];
+  const c={ svg, timers, snap:false,
+    el:(tag,attrs,parent)=>el(tag,attrs,parent||svg),
+    later(fn,ms){ if(c.snap){fn();return;} timers.push(setTimeout(fn,ms)); },
+    clearTimers(){ timers.forEach(clearTimeout); timers.length=0; }
+  };
+  return c;
+}
+/* 数据块（可飞行的 g.pblk） */
+function mkBlk(ctx,x,y,w,h,txt,color,fs){
+  fs=fs||13;
+  const g=ctx.el('g',{class:'pblk'});
+  ctx.el('rect',{x:x-w/2,y:y-h/2,width:w,height:h,rx:7,
+    fill:'rgba(15,23,42,.92)',stroke:color,'stroke-width':2},g);
+  const t=ctx.el('text',{x:x,y:y+Math.round(fs*0.37)+1,'text-anchor':'middle',
+    fill:'#fff','font-size':fs,'font-weight':700,class:'svgtext'},g);
+  t.textContent=txt;
+  g._p={x,y};
+  return g;
+}
+function flyTo(ctx,g,x,y){
+  const t=`translate(${x-g._p.x}px,${y-g._p.y}px)`;
+  g._p={x,y};
+  if(ctx.snap){ g.style.transform=t; return; }
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{ g.style.transform=t; }));
+}
+function greenTray(t){
+  t.setAttribute('stroke','#34d399');
+  t.setAttribute('stroke-dasharray','none');
+  t.setAttribute('stroke-width',2.5);
+}
+/* 四张 Rank 卡：标题 + 输入区 + 输出托盘 */
+function buildCards(ctx,H,rootIdx){
+  const CX=[130,370,610,850],CW=210,CY=18;
+  const trayY=H-96;
+  const R={CX,trays:[],trayY};
+  for(let i=0;i<4;i++){
+    const x=CX[i]-CW/2;
+    ctx.el('rect',{x,y:CY,width:CW,height:H-36,rx:14,fill:'#111c2e',stroke:COLORS[i],'stroke-width':2});
+    const t=ctx.el('text',{x:CX[i],y:CY+28,'text-anchor':'middle',fill:COLORS[i],'font-size':15,'font-weight':800});
+    t.textContent='Rank '+i+(i===rootIdx?' 👑root':'');
+    const li=ctx.el('text',{x:x+14,y:CY+56,'text-anchor':'start',fill:'#94a3b8','font-size':11.5,'font-weight':700});
+    li.textContent='输入';
+    const lo=ctx.el('text',{x:x+14,y:trayY-10,'text-anchor':'start',fill:'#94a3b8','font-size':11.5,'font-weight':700});
+    lo.textContent='输出';
+    R.trays.push(ctx.el('rect',{x:CX[i]-88,y:trayY,width:176,height:66,rx:10,
+      fill:'rgba(255,255,255,.03)',stroke:'#475569','stroke-width':1.5,'stroke-dasharray':'5 4'}));
+  }
+  return R;
+}
+function noInput(ctx,cx){
+  const t=ctx.el('text',{x:cx,y:111,'text-anchor':'middle',fill:'#64748b','font-size':12});
+  t.textContent='（无输入）';
+}
+function okMark(ctx,x,y,txt){
+  const t=ctx.el('text',{x,y,'text-anchor':'middle',fill:'#6ee7b7','font-size':12.5,'font-weight':800,class:'svgtext'});
+  t.textContent=txt||'✓';
+}
+
+/* ---------------- 演示引擎 ---------------- */
+function createEngine(cfg){
+  const svg=$(cfg.svg),stepper=$(cfg.stepper),narr=$(cfg.narr);
+  const btnPlay=$(cfg.play),btnNext=$(cfg.next),btnReset=$(cfg.reset);
+  const tabs=[...document.querySelectorAll('#'+cfg.tabs+' .dtab')];
+    let demo=null,ctx=null,SR=null,cur=-1,auto=null,dots=[];
+
+  function paint(){
+    dots.forEach((d,k)=>d.classList.toggle('on',k<=cur&&cur>=0));
+    narr.innerHTML=(cur===-1)
+      ?`<span class="step-no">Step 0/${demo.steps.length}</span>${demo.intro}`
+      :`<span class="step-no">${demo.steps[cur].n}</span>${demo.steps[cur].d}`;
+  }
+  function rebuild(upto){
+    if(ctx)ctx.clearTimers();
+    svg.innerHTML='';
+    svg.classList.add('snap');
+    ctx=freshCtx(svg);ctx.snap=true;
+    SR=demo.init(ctx);
+    for(let k=0;k<=upto;k++)demo.steps[k].act(SR);
+    cur=upto;
+    void svg.getBoundingClientRect();
+    requestAnimationFrame(()=>requestAnimationFrame(()=>svg.classList.remove('snap')));
+  }
+  function load(name){
+    stopAuto();
+    if(ctx)ctx.clearTimers();
+    demo=cfg.demos[name];
+    svg.innerHTML='';svg.classList.remove('snap');
+    ctx=freshCtx(svg);
+    SR=demo.init(ctx);
+    stepper.innerHTML='';dots=[];
+    demo.steps.forEach(()=>{const d=document.createElement('div');d.className='dot';stepper.appendChild(d);dots.push(d);});
+    cur=-1;
+    paint();
+  }
+  function render(i){
+    if(!demo)return;
+    if(i<-1)i=-1;
+    if(i>demo.steps.length-1)i=demo.steps.length-1;
+    if(i===-1)rebuild(-1);
+    else if(i<=cur)rebuild(i);
+    else{demo.steps[i].act(SR);cur=i;}
+    paint();
+    if(cur===demo.steps.length-1&&auto)stopAuto();
+  }
+  function stopAuto(){
+    if(auto){clearInterval(auto);auto=null;}
+    btnPlay.textContent='▶ 自动播放';
+  }
+  tabs.forEach(t=>t.addEventListener('click',()=>{
+    if(t.classList.contains('on'))return;
+    tabs.forEach(b=>b.classList.remove('on'));
+    t.classList.add('on');
+    load(t.dataset.demo);
+  }));
+  btnNext.addEventListener('click',()=>{stopAuto();render(cur+1);});
+  btnReset.addEventListener('click',()=>{stopAuto();render(-1);});
+  btnPlay.addEventListener('click',()=>{
+    if(auto){stopAuto();return;}
+    if(cur===demo.steps.length-1)render(-1);
+    btnPlay.textContent='⏸ 暂停';
+    render(cur+1);
+    auto=setInterval(()=>{
+      if(cur>=demo.steps.length-1){stopAuto();return;}
+      render(cur+1);
+    },3800);
+  });
+  load(tabs[0].dataset.demo);
+}
+
+/* ---------------- 完成态 & 中心归约节点 ---------------- */
+function hideFly(S){(S.fly||[]).forEach(g=>{g.style.transitionDelay='0s';g.classList.add('hide');});}
+function finishScene(S){
+  hideFly(S);
+  (S.finals||[]).flat().forEach(g=>g.classList.remove('hide'));
+  (S.ins||[]).forEach(g=>{g.classList.remove('pulse');g.style.opacity=.45;});
+  (S.trays||[]).forEach(t=>{greenTray(t);t.classList.remove('pulse');});
+}
+function okAll(S,txt){
+  S.R.CX.forEach((cx,i)=>okMark(S.ctx,cx,S.R.trayY-10,typeof txt==='function'?txt(i):txt));
+}
+function centerHub(ctx){
+  const g=ctx.el('g',{class:'hide'});
+  ctx.el('circle',{cx:480,cy:270,r:36,fill:'#111c2e',stroke:'#22d3ee','stroke-width':2.5},g);
+  const s=ctx.el('text',{x:480,y:280,'text-anchor':'middle',fill:'#22d3ee','font-size':26,'font-weight':800},g);
+  s.textContent='Σ';
+  const l=ctx.el('text',{x:480,y:330,'text-anchor':'middle',fill:'#67e8f9','font-size':11.5,'font-weight':700,class:'svgtext'},g);
+  l.textContent='SUM 归约（示意）';
+  [130,370,610,850].forEach(x1=>{
+    const x2=480,y1=118,y2=270,dx=x2-x1,dy=y2-y1,len=Math.hypot(dx,dy);
+    ctx.el('line',{x1:x1,y1:y1,x2:x2-dx/len*44,y2:y2-dy/len*44,stroke:'#22d3ee','stroke-width':1.6,opacity:.65,class:'dashflow'},g);
+  });
+  return g;
+}
+
+/* ================================================================
+   Demo B：带 root 的四种原语
+================================================================ */
+const DEMO_BROADCAST={
+  intro:'初始状态：<b>只有 root（Rank 0 👑）</b>持有完整数据 [A, B]，其余 Rank 的输出区为空。Broadcast 的使命：让所有 Rank 拿到<b>一模一样</b>的一份。点击"下一步"开始。',
+  init(ctx){
+    const R=buildCards(ctx,380,0),ty=R.trayY+33;
+    const S={ctx,R,trays:R.trays,ins:[],fly:[],finals:[]};
+    S.ins.push(mkBlk(ctx,R.CX[0]-25,96,44,30,'A',COLORS[0]));
+    S.ins.push(mkBlk(ctx,R.CX[0]+25,96,44,30,'B',COLORS[0]));
+    for(let r=1;r<4;r++)noInput(ctx,R.CX[r]);
+    for(let r=0;r<4;r++)S.finals.push([
+      mkBlk(ctx,R.CX[r]-25,ty,44,30,'A',COLORS[r]),
+      mkBlk(ctx,R.CX[r]+25,ty,44,30,'B',COLORS[r])
+    ]);
+    S.finals.flat().forEach(g=>g.classList.add('hide'));
+    return S;
+  },
+  steps:[
+    {n:'Step 1/4 · 只有 root 有数据',d:'通信前，完整数据 [A, B] 只存在于 <b>root（Rank 0）</b>。其他三个 Rank 两手空空——而下一步计算需要人人都有这份参数。',
+     act(S){S.ins.forEach(g=>g.classList.add('pulse'));}},
+    {n:'Step 2/4 · 原样复制，不切不算',d:'Broadcast 既<b>不切分</b>也<b>不计算</b>——把 root 的完整数据<b>原样复制</b> 4 份（包括 root 自己：输入和输出是两块不同内存）。',
+     act(S){const {ctx,R}=S,ty=R.trayY+33;
+       for(let r=0;r<4;r++)[0,1].forEach(k=>{
+         const g=mkBlk(ctx,R.CX[0]-25+k*50+(r-1.5)*5,96+(r-1.5)*4,44,30,k?'B':'A',COLORS[0]);
+         g.style.transitionDelay=(r*.1+k*.05)+'s';
+         flyTo(ctx,g,R.CX[r]-25+k*50,ty);
+         S.fly.push(g);
+       });}},
+    {n:'Step 3/4 · 复制品落位',d:'复制品飞到各 Rank 的输出托盘。<b>注意颜色</b>：飞行中的蓝色块来自 root；落位后换成各 Rank 自己的颜色——数据已经"归他所有"。',
+     act(S){
+       hideFly(S);
+       S.finals.flat().forEach(g=>g.classList.remove('hide'));
+       S.ins.forEach(g=>{g.classList.remove('pulse');g.style.opacity=.45;});
+       S.trays.forEach(greenTray);}},
+    {n:'Step 4/4 · 完成：人手一份',d:'通信结束：<b>4 个 Rank 的输出一模一样</b>，都是完整的 [A, B]。<br>📌 <b>典型场景</b>：只有一个 Rank 读模型参数 / 初始化信息时，用它把参数<b>同步给全员</b>。',
+     act(S){okAll(S,'✓ [A, B]');}},
+  ]
+};
+
+const DEMO_SCATTER={
+  intro:'初始状态：root（Rank 0 👑）持有完整数据——4 个分片 A | B | C | D 连成一排。Scatter 的使命：<b>切开后各发一片</b>。点击"下一步"。',
+  init(ctx){
+    const R=buildCards(ctx,380,0),ty=R.trayY+33;
+    const S={ctx,R,trays:R.trays,ins:[],fly:[],finals:[],cuts:[]};
+    LET.forEach((t,j)=>S.ins.push(mkBlk(ctx,R.CX[0]-54+j*36,96,36,30,t,COLORS[0])));
+    for(let j=0;j<3;j++){
+      const t=ctx.el('text',{x:R.CX[0]-54+j*36+18,y:80,'text-anchor':'middle',fill:'#fbbf24','font-size':13,'font-weight':800,class:'svgtext hide'});
+      t.textContent='✂';
+      S.cuts.push(t);
+    }
+    for(let r=1;r<4;r++)noInput(ctx,R.CX[r]);
+    for(let r=0;r<4;r++)S.finals.push(mkBlk(ctx,R.CX[r],ty,44,30,LET[r],COLORS[r]));
+    S.finals.flat().forEach(g=>g.classList.add('hide'));
+    return S;
+  },
+  steps:[
+    {n:'Step 1/4 · root 持有全量',d:'完整数据（4 个分片）都在 root 手里，目标是"各 Rank 领一片"——注意与 Broadcast 的"人人拿全量"<b>完全不同</b>。',
+     act(S){S.ins.forEach(g=>g.classList.add('pulse'));}},
+    {n:'Step 2/4 · 均分 P 份',d:'root 把完整数据<b>均分成 P=4 份</b>：第 0 片 A、第 1 片 B、第 2 片 C、第 3 片 D。<b>前提：数据必须能按 P 均分</b>，否则调用报错。',
+     act(S){S.cuts.forEach(t=>t.classList.remove('hide'));}},
+    {n:'Step 3/4 · 第 i 片发给 Rank i',d:'分片各自起飞：<b>A 留给 Rank 0、B 飞向 Rank 1、C 飞向 Rank 2、D 飞向 Rank 3</b>（root 也只留自己那一片）。',
+     act(S){const {ctx,R}=S,ty=R.trayY+33;
+       LET.forEach((t,j)=>{
+         const g=mkBlk(ctx,R.CX[0]-54+j*36,96+(j-1.5)*7,40,28,t,COLORS[0]);
+         g.style.transitionDelay=(j*.12)+'s';
+         flyTo(ctx,g,R.CX[j],ty);
+         S.fly.push(g);
+       });}},
+    {n:'Step 4/4 · 完成：各得一片',d:'每个 Rank 拿到<b>等长但内容不同</b>的一片（各 1/P）。想要"人人全量"？那得用 Broadcast。<br>📌 <b>典型场景</b>：一个 Rank 统一读数据后<b>分片分发</b>、任务分发。',
+     act(S){finishScene(S);okAll(S,i=>'✓ 分片 '+LET[i]);}},
+  ]
+};
+
+const DEMO_GATHER={
+  intro:'初始状态：每个 Rank 各持有一份 2 元素输入（<b>颜色 = 所属 Rank</b>）。Gather 的使命：按序拼接后<b>只交给 root</b>。点击"下一步"。',
+  init(ctx){
+    const R=buildCards(ctx,380,0),ty=R.trayY;
+    const S={ctx,R,trays:[R.trays[0]],ins:[],fly:[],finals:[],order:[]};
+    const D=[['a','b'],['c','d'],['e','f'],['g','h']];
+    D.forEach((pair,r)=>{
+      pair.forEach((t,k)=>S.ins.push(mkBlk(ctx,R.CX[r]-24+k*48,96,42,30,t,COLORS[r])));
+      const o=ctx.el('text',{x:R.CX[r],y:78,'text-anchor':'middle',fill:COLORS[r],'font-size':14,'font-weight':800,class:'svgtext hide'});
+      o.textContent='①②③④'[r];
+      S.order.push(o);
+    });
+    for(let r=1;r<4;r++){
+      const t=ctx.el('text',{x:R.CX[r],y:R.trayY+37,'text-anchor':'middle',fill:'#475569','font-size':12});
+      t.textContent='（无输出）';
+    }
+    'abcdefgh'.split('').forEach((t,idx)=>{
+      S.finals.push(mkBlk(ctx,R.CX[0]-60+idx%4*40,ty+20+Math.floor(idx/4)*26,36,22,t,COLORS[Math.floor(idx/2)],11.5));
+    });
+    S.finals.forEach(g=>g.classList.add('hide'));
+    return S;
+  },
+  steps:[
+    {n:'Step 1/4 · 各有一份输入',d:'每个 Rank 各有一份输入（长度 N=2）。Gather 要把它们<b>收拢</b>——但得先说清"按什么顺序拼"。',
+     act(S){S.ins.forEach(g=>g.classList.add('pulse'));}},
+    {n:'Step 2/4 · 约定拼接顺序',d:'约定：<b>按 Rank 编号顺序拼接</b>——① R0 的排最前、④ R3 的排最后；完整结果<b>只放进 root 的输出</b>。',
+     act(S){S.order.forEach(t=>t.classList.remove('hide'));}},
+    {n:'Step 3/4 · 向 root 汇聚',d:'各 Rank 的数据块按序飞向 root 的输出托盘——<b>P×N = 8 个元素</b>将首尾相连，一个都不少。',
+     act(S){const {ctx,R}=S,ty=R.trayY;
+       for(let r=0;r<4;r++)[0,1].forEach(k=>{
+         const idx=r*2+k;
+         const g=mkBlk(ctx,R.CX[r]-24+k*48,96,36,22,'abcdefgh'[idx],COLORS[r],11.5);
+         g.style.transitionDelay=(r*.15+k*.05)+'s';
+         flyTo(ctx,g,R.CX[0]-60+idx%4*40,ty+20+Math.floor(idx/4)*26);
+         S.fly.push(g);
+       });}},
+    {n:'Step 4/4 · 完成：只有 root 拿全',d:'只有 <b>root</b> 拿到完整拼接结果 [a, b, c, d, e, f, g, h]，其他 Rank 输出区仍为空。<br>📌 <b>典型场景</b>：分布式推理结果、索引<b>集中保存</b>到 root。',
+     act(S){finishScene(S);okMark(S.ctx,S.R.CX[0],S.R.trayY-10,'✓ 8 个元素按序拼接');}},
+  ]
+};
+
+const DEMO_REDUCE={
+  intro:'初始状态：各 Rank 持有<b>同形状</b>输入（长度均为 2）。Reduce 的使命：逐元素归约，<b>只留一份结果给 root</b>。点击"下一步"。',
+  init(ctx){
+    const R=buildCards(ctx,380,0),ty=R.trayY+33;
+    const S={ctx,R,trays:[R.trays[0]],ins:[],fly:[],finals:[],rule:null,math:null};
+    D2.forEach((pair,r)=>pair.forEach((v,k)=>S.ins.push(mkBlk(ctx,R.CX[r]-24+k*48,96,42,30,''+v,COLORS[r]))));
+    for(let r=1;r<4;r++){
+      const t=ctx.el('text',{x:R.CX[r],y:R.trayY+37,'text-anchor':'middle',fill:'#475569','font-size':12});
+      t.textContent='（无输出）';
+    }
+    S.finals.push(mkBlk(ctx,R.CX[0]-25,ty,44,30,'10','#22d3ee',12.5));
+    S.finals.push(mkBlk(ctx,R.CX[0]+25,ty,44,30,'100','#22d3ee',12.5));
+    S.rule=ctx.el('text',{x:480,y:190,'text-anchor':'middle',fill:'#7dd3fc','font-size':14,'font-weight':700,class:'svgtext hide'});
+    S.rule.textContent='⊕ SUM：相同位置的元素分别相加';
+    S.math=ctx.el('text',{x:480,y:222,'text-anchor':'middle',fill:'#fde047','font-size':13.5,'font-weight':700,class:'svgtext hide'});
+    S.math.textContent='第 0 位：1+2+3+4=10　第 1 位：10+20+30+40=100';
+    S.finals.forEach(g=>g.classList.add('hide'));
+    return S;
+  },
+  steps:[
+    {n:'Step 1/4 · 同形状输入',d:'各 Rank 输入<b>同形状同类型</b>（这是归约的硬性要求）。数据流向与 Gather 一样是"多对一"，但处理方式不同：<b>不保留原始值</b>。',
+     act(S){S.ins.forEach(g=>g.classList.add('pulse'));}},
+    {n:'Step 2/4 · 逐位置归约',d:'常见归约类型 <b>SUM / PROD / MAX / MIN</b>（演示用 SUM）。规则：<b>相同位置</b>的元素分别合并——第 0 位管第 0 位，第 1 位管第 1 位。',
+     act(S){S.rule.classList.remove('hide');}},
+    {n:'Step 3/4 · 汇聚求和',d:'数据向 root 汇聚、逐位求和：<b>1+2+3+4=10，10+20+30+40=100</b>。原始值不保留——"卷子收上去，只报总分"。',
+     act(S){const {ctx,R}=S,ty=R.trayY+33;
+       for(let r=0;r<4;r++)[0,1].forEach(k=>{
+         const g=mkBlk(ctx,R.CX[r]-24+k*48,96,42,30,''+D2[r][k],COLORS[r]);
+         g.style.transitionDelay=(r*.12+k*.06)+'s';
+         flyTo(ctx,g,R.CX[0]-25+k*50+(r-1.5)*16,ty);
+         S.fly.push(g);
+       });
+       ctx.later(()=>{S.math.classList.remove('hide');},1200);}},
+    {n:'Step 4/4 · 完成：只留一份结果',d:'root 输出 [10, 100]——长度与单个输入<b>相同</b>（对比 Gather 的 8 元素拼接）。<br>📌 <b>典型场景</b>：样本数、损失之和等<b>全局统计量</b>汇总。',
+     act(S){finishScene(S);okMark(S.ctx,S.R.CX[0],S.R.trayY-10,'✓ [10, 100]');}},
+  ]
+};
+
+/* ================================================================
+   Demo C：All 家族四种原语
+================================================================ */
+const DEMO_ALLGATHER={
+  intro:'初始状态：每 Rank 只有一块数据，互不相同。AllGather 的使命：<b>人人都能拿到完整拼接结果</b>。点击"下一步"。',
+  init(ctx){
+    const R=buildCards(ctx,560,-1),ty=R.trayY+33;
+    const S={ctx,R,trays:R.trays,ins:[],fly:[],finals:[]};
+    LET.forEach((t,r)=>S.ins.push(mkBlk(ctx,R.CX[r],97,48,34,t,COLORS[r],15)));
+    for(let r=0;r<4;r++)S.finals.push(LET.map((t,k)=>mkBlk(ctx,R.CX[r]-63+k*42,ty,42,30,t,COLORS[k])));
+    S.finals.flat().forEach(g=>g.classList.add('hide'));
+    return S;
+  },
+  steps:[
+    {n:'Step 1/4 · 每卡一块数据',d:'每 Rank 一块数据（颜色 = 归属）。大家的下一步计算都需要<b>全量</b> [A, B, C, D]——AllGather 登场。',
+     act(S){S.ins.forEach(g=>g.classList.add('pulse'));}},
+    {n:'Step 2/4 · 拼接规则同 Gather',d:'拼接规则与 Gather <b>完全相同</b>（按 Rank 编号顺序），唯一的区别：<b>结果人手一份</b>，不再是 root 独享。',
+     act(S){S.trays.forEach(t=>{t.setAttribute('stroke','#22d3ee');t.classList.add('pulse');});}},
+    {n:'Step 3/4 · 复制 4 份全网分发',d:'每 Rank 的数据<b>复制 4 份</b>飞向所有 Rank（含自己）——16 个数据块同时在场。注意每个目标收到的 4 块<b>颜色各不相同</b>（来源不同）。',
+     act(S){const {ctx,R}=S,ty=R.trayY+33;
+       for(let r=0;r<4;r++)for(let q=0;q<4;q++){
+         const g=mkBlk(ctx,R.CX[r],98,42,30,LET[r],COLORS[r]);
+         g.style.transitionDelay=(r*.12+q*.03)+'s';
+         flyTo(ctx,g,R.CX[q]-63+r*42,ty);
+         S.fly.push(g);
+       }}},
+    {n:'Step 4/4 · 完成：人人全量',d:'所有 Rank 的输出<b>一模一样</b>：[A, B, C, D]（P×N=4 个元素）。<br>📌 <b>典型场景</b>：收集各 Rank 的<b>参数分片 / 特征分片</b>，让每张卡用完整数据继续计算。',
+     act(S){finishScene(S);okAll(S,'✓ [A, B, C, D]');}},
+  ]
+};
+
+const DEMO_ALLREDUCE={
+  intro:'初始状态：全员持有同形状输入——正是第 1 课"对答案"的场景。AllReduce 的使命：<b>归约结果全员一致</b>。点击"下一步"重温一遍。',
+  init(ctx){
+    const R=buildCards(ctx,560,-1),ty=R.trayY+33;
+    const S={ctx,R,trays:R.trays,ins:[],fly:[],finals:[],hub:null,math:null};
+    D2.forEach((pair,r)=>pair.forEach((v,k)=>S.ins.push(mkBlk(ctx,R.CX[r]-24+k*48,96,42,30,''+v,COLORS[r]))));
+    S.hub=centerHub(ctx);
+    S.math=ctx.el('text',{x:480,y:352,'text-anchor':'middle',fill:'#fde047','font-size':13.5,'font-weight':700,class:'svgtext hide'});
+    S.math.textContent='1+2+3+4=10 ｜ 10+20+30+40=100';
+    for(let r=0;r<4;r++)S.finals.push([
+      mkBlk(ctx,R.CX[r]-25,ty,44,30,'10','#22d3ee',12.5),
+      mkBlk(ctx,R.CX[r]+25,ty,44,30,'100','#22d3ee',12.5)
+    ]);
+    S.finals.flat().forEach(g=>g.classList.add('hide'));
+    return S;
+  },
+  steps:[
+    {n:'Step 1/4 · 全员同形状输入',d:'<b>全员提供同形状输入 → 逐元素归约 → 结果全员一致</b>。这是数据并行"对答案"的标准动作（第 1 课动画的完整版）。',
+     act(S){S.ins.forEach(g=>g.classList.add('pulse'));}},
+    {n:'Step 2/4 · 汇聚归约',d:'数据流向汇合点、逐位求和得 <b>[10, 100]</b>。<b>注意：中心点只是语义示意</b>——真实实现不存在固定中心节点，底层可采用 <b>Ring / Tree / Mesh / NHR</b> 等不同算法；实际选择会综合考虑<b>消息规模、通信拓扑、Rank 数、硬件与算法配置</b>等因素（第 3 课细讲）。',
+     act(S){const {ctx}=S;
+       S.hub.classList.remove('hide');
+       for(let r=0;r<4;r++)[0,1].forEach(k=>{
+         const g=mkBlk(ctx,S.R.CX[r]-24+k*48,96,42,30,''+D2[r][k],COLORS[r]);
+         g.style.transitionDelay=(r*.12+k*.06)+'s';
+         flyTo(ctx,g,480+(r-1.5)*12,258+k*17);
+         S.fly.push(g);
+       });
+       ctx.later(()=>{S.math.classList.remove('hide');},1200);}},
+    {n:'Step 3/4 · 结果回传全员',d:'归约结果回传——<b>每一个 Rank</b> 都拿到完整的 [10, 100]，从此全员一致。',
+     act(S){const {ctx,R}=S,ty=R.trayY+33;
+       hideFly(S);
+       for(let r=0;r<4;r++)[0,1].forEach(k=>{
+         const g=mkBlk(ctx,480+(r-1.5)*10+(k?22:-22),258,44,30,k?'100':'10','#22d3ee',12.5);
+         g.style.transitionDelay=(r*.08+k*.04)+'s';
+         flyTo(ctx,g,R.CX[r]-25+k*50,ty);
+         S.fly.push(g);
+       });}},
+    {n:'Step 4/4 · 完成：全员一致',d:'全员输出一致 [10, 100]。<b>SUM 得到的是总和、不是平均</b>——要平均还得除以 P（框架是否自动处理以实现为准）。<br>📌 <b>典型场景</b>：<b>数据并行梯度同步</b>。',
+     act(S){finishScene(S);okAll(S,'✓ [10, 100]');}},
+  ]
+};
+
+const DEMO_REDUCESCATTER={
+  intro:'初始状态：输入与"动手实践"环节<b>完全一致</b>（每 Rank 4 个元素）。ReduceScatter 的使命：<b>先归约、再分片，每人只留一片</b>。点击"下一步"。',
+  init(ctx){
+    const R=buildCards(ctx,560,-1),ty=R.trayY+33;
+    const S={ctx,R,trays:R.trays,ins:[],fly:[],finals:[],hub:null,math:null};
+    const FS=[12,11,9.5,9];
+    D4.forEach((row,r)=>row.forEach((v,j)=>S.ins.push(mkBlk(ctx,R.CX[r]-51+j*34,97,34,26,''+v,COLORS[r],FS[j]))));
+    S.hub=centerHub(ctx);
+    S.math=ctx.el('text',{x:480,y:352,'text-anchor':'middle',fill:'#fde047','font-size':13.5,'font-weight':700,class:'svgtext hide'});
+    S.math.textContent='逐位求和 → [10, 100, 1000, 10000]';
+    const F=[10,100,1000,10000],FF=[11,10.5,10,9.5];
+    for(let r=0;r<4;r++)S.finals.push(mkBlk(ctx,R.CX[r],ty,56,28,''+F[r],'#22d3ee',FF[r]));
+    S.finals.forEach(g=>g.classList.add('hide'));
+    return S;
+  },
+  steps:[
+    {n:'Step 1/4 · 输入就位',d:'每 Rank 4 个元素（R0: [1,10,100,1000]……）。<b>记住这些数</b>——动手实践环节用同一组输入对答案。',
+     act(S){S.ins.forEach(g=>g.classList.add('pulse'));}},
+    {n:'Step 2/4 · 第一步：完整归约',d:'先做与 AllReduce <b>完全相同</b>的归约——逐位求和，得 [10, 100, 1000, 10000]。',
+     act(S){const {ctx}=S;
+       S.hub.classList.remove('hide');
+       for(let r=0;r<4;r++)for(let j=0;j<4;j++){
+         const g=mkBlk(ctx,S.R.CX[r]-51+j*34,97,34,26,''+D4[r][j],COLORS[r],[12,11,9.5,9][j]);
+         g.style.transitionDelay=(r*.08+j*.03)+'s';
+         flyTo(ctx,g,480+(r-1.5)*10+j*4-6,258);
+         S.fly.push(g);
+       }
+       ctx.later(()=>{S.math.classList.remove('hide');},1300);}},
+    {n:'Step 3/4 · 第二步：按 Rank 分片',d:'归约结果<b>均分 4 片</b>，第 i 片飞向 Rank i——<b>每人只留自己那片</b>（N/P = 1 个元素）。',
+     act(S){const {ctx,R}=S,ty=R.trayY+33,F=[10,100,1000,10000],FF=[11,10.5,10,9.5];
+       hideFly(S);
+       F.forEach((v,r)=>{
+         const g=mkBlk(ctx,480,258,56,28,''+v,'#22d3ee',FF[r]);
+         g.style.transitionDelay=(r*.12)+'s';
+         flyTo(ctx,g,R.CX[r],ty);
+         S.fly.push(g);
+       });}},
+    {n:'Step 4/4 · 完成：各留一片',d:'输出：R0=[10]、R1=[100]、R2=[1000]、R3=[10000]。<b>ReduceScatter + AllGather ≡ AllReduce</b>（数据语义等价，动手实践环节亲手验证）。<br>📌 <b>典型场景</b>：<b>ZeRO / FSDP</b> 分片训练——每卡只留自己负责的那段，显著<b>省显存</b>。',
+     act(S){finishScene(S);okAll(S,'✓ 只留一片');}},
+  ]
+};
+
+const DEMO_ALLTOALL={
+  intro:'初始状态：每 Rank 的输入切成 4 块，<b>块名 = 源字母 + 目标编号</b>（A1 = "Rank A 的、发给 Rank 1 的块"）。AllToAll 的使命：按目标<b>全网重新分发</b>。点击"下一步"。',
+  init(ctx){
+    const R=buildCards(ctx,560,-1),ty=R.trayY+33;
+    const S={ctx,R,trays:R.trays,ins:[],fly:[],finals:[]};
+    for(let r=0;r<4;r++)for(let j=0;j<4;j++)
+      S.ins.push(mkBlk(ctx,R.CX[r]-51+j*34,97,34,26,LET[r]+j,COLORS[r],11));
+    for(let r=0;r<4;r++)S.finals.push([0,1,2,3].map(k=>mkBlk(ctx,R.CX[r]-57+k*38,ty,38,30,LET[k]+r,COLORS[k],11)));
+    S.finals.flat().forEach(g=>g.classList.add('hide'));
+    return S;
+  },
+  steps:[
+    {n:'Step 1/4 · 备好发往各目标的数据',d:'每 Rank 都备了 4 块数据，<b>第 r 块的目标是 Rank r</b>：A1→R1、C3→R3……"每人对不同的人说不同的话"。',
+     act(S){S.ins.forEach(g=>g.classList.add('pulse'));}},
+    {n:'Step 2/4 · 全网大交换',d:'16 个数据块<b>同时按目标飞行</b>——每个源向不同目标发不同的块，同时接收来自所有源的块。这是十种原语里数据流向最"热闹"的一个。',
+     act(S){const {ctx,R}=S,ty=R.trayY+33;
+       for(let s=0;s<4;s++)for(let t=0;t<4;t++){
+         const g=mkBlk(ctx,R.CX[s]-51+t*34,97+(t-1.5)*5,38,30,LET[s]+t,COLORS[s],11);
+         g.style.transitionDelay=(s*.1+t*.04)+'s';
+         flyTo(ctx,g,R.CX[t]-57+s*38,ty);
+         S.fly.push(g);
+       }}},
+    {n:'Step 3/4 · 按来源顺序落位',d:'收到的块<b>按来源 Rank 顺序排列</b>：R1 的输出 = [A1, B1, C1, D1]——来自 4 个不同 Rank（看颜色）。',
+     act(S){
+       hideFly(S);
+       S.finals.flat().forEach(g=>g.classList.remove('hide'));
+       S.ins.forEach(g=>{g.classList.remove('pulse');g.style.opacity=.45;});}},
+    {n:'Step 4/4 · 完成：转置式重排',d:'各 Rank 结果<b>互不相同</b>（对比 AllGather 的全员相同）——整体效果像矩阵<b>转置</b>。基础 AllToAll 要求发给各目标<b>数据量相同</b>（MoE 不等长时需填充或用可变接口）。<br>📌 <b>典型场景</b>：<b>MoE 专家路由</b>、张量重排。',
+     act(S){finishScene(S);okAll(S,'✓ 收到 4 块');}},
+  ]
+};
+
+/* ---------------- 引擎实例化 ---------------- */
+createEngine({svg:'svgB',tabs:'tabsB',play:'btnBPlay',next:'btnBNext',reset:'btnBReset',
+  stepper:'stepperB',narr:'narrB',
+  demos:{broadcast:DEMO_BROADCAST,scatter:DEMO_SCATTER,gather:DEMO_GATHER,reduce:DEMO_REDUCE}});
+createEngine({svg:'svgC',tabs:'tabsC',play:'btnCPlay',next:'btnCNext',reset:'btnCReset',
+  stepper:'stepperC',narr:'narrC',
+  demos:{allgather:DEMO_ALLGATHER,allreduce:DEMO_ALLREDUCE,reducescatter:DEMO_REDUCESCATTER,alltoall:DEMO_ALLTOALL}});
+
+/* ================================================================
+   动画：Barrier 同步栅栏
+================================================================ */
+(function(){
+  const runners=[...document.querySelectorAll('#barLanes .bar-runner')];
+  const gate=$('barGate'),gateLabel=$('barGateLabel'),btn=$('btnBarPlay'),status=$('barStatus');
+  const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+  const DUR=[900,1400,2000,2600];
+  let runId=0,playing=false;
+  btn.addEventListener('click',async()=>{
+    if(playing)return;
+    const id=++runId;playing=true;
+    btn.textContent='… 演示中';
+    gate.classList.remove('open');gateLabel.textContent='Barrier';gateLabel.style.color='';
+    runners.forEach(r=>{r.className='bar-runner';r.style.transition='none';r.style.left='2%';});
+    void $('barLanes').offsetWidth;
+    runners.forEach(r=>{r.style.transition='';});
+    status.innerHTML='各 Rank 快慢不同，先后抵达同步点……';
+    await sleep(80);
+    if(id!==runId)return;
+    runners.forEach((r,i)=>{r.style.transitionDuration=DUR[i]+'ms';r.style.left='54%';});
+    let prev=0;
+    for(let i=0;i<4;i++){
+      await sleep(DUR[i]-prev+40);prev=DUR[i]+40;
+      if(id!==runId)return;
+      runners[i].classList.add('wait');
+      status.innerHTML=`<b>Rank ${i}</b> 到达同步点，等待中……（已到 ${i+1}/4）`;
+    }
+    await sleep(350);
+    if(id!==runId)return;
+    status.innerHTML='<b>全员到齐！</b>栅栏放行 🎉';
+    gate.classList.add('open');gateLabel.textContent='放行 ✓';gateLabel.style.color='#6ee7b7';
+    await sleep(250);
+    if(id!==runId)return;
+    runners.forEach(r=>{r.classList.remove('wait');r.classList.add('go');r.style.transitionDuration='900ms';r.style.left='93%';});
+    await sleep(1050);
+    if(id!==runId)return;
+    status.innerHTML='<span class="status-main">✓ 全员越过同步点，<b>各自继续</b>后续任务。</span><span class="status-note">注意：放行 ≠ 同一瞬间执行（调度仍有先后）。</span>';
+    playing=false;btn.textContent='↺ 再看一遍';
+  });
+})();
+
+/* ================================================================
+   动画：Send/Recv 点对点传输
+================================================================ */
+(function(){
+  const pkt=$('srPacket'),ok=$('srOk'),btn=$('btnSRPlay');
+  const P0={x:80,y:106},P2={x:80,y:164};
+  const lp=t=>({x:80,y:P0.y+(P2.y-P0.y)*t});
+  let runId=0,playing=false;
+  pkt.style.transition='none';
+  btn.addEventListener('click',()=>{
+    if(playing)return;
+    const id=++runId;playing=true;
+    btn.textContent='… 传输中';btn.disabled=true;
+    ok.style.opacity=0;
+    pkt.setAttribute('transform','translate(80,106)');
+    pkt.style.opacity=1;
+    const T=1200,t0=performance.now();
+    function frame(now){
+      if(id!==runId)return;
+      const t=Math.min(1,(now-t0)/T);
+      const p=lp(t);
+      pkt.setAttribute('transform',`translate(${p.x},${p.y})`);
+      if(t<1)requestAnimationFrame(frame);
+      else{
+        pkt.style.opacity=0;
+        ok.style.opacity=1;
+        playing=false;btn.textContent='↺ 再发一次';btn.disabled=false;
+      }
+    }
+    requestAnimationFrame(frame);
+  });
+})();
+
+/* ================================================================
+   动画：三问选型向导
+================================================================ */
+(function(){
+  const q1=$('wzQ1'),q2=$('wzQ2'),q3=$('wzQ3'),q3o=$('wzQ3opts'),res=$('wzRes');
+  const P={
+    'Broadcast':{n:'📢 Broadcast',d:'root 的完整输入<b>原样复制</b>，通信域内所有 Rank 获得相同数据。',s:'<b>模型参数 / 初始化信息</b>分发（Rank 0 读取后同步给全员）。'},
+    'Scatter':{n:'🍕 Scatter',d:'root 将完整输入<b>均分 P 份</b>，第 i 片发给 Rank i；各 Rank 分片<b>等长、内容不同</b>。',s:'<b>数据分片、任务分发</b>。'},
+    'Gather':{n:'🧺 Gather',d:'收集各 Rank 输入，<b>按 Rank 编号顺序拼接</b>，完整结果只保存在 root。',s:'分布式推理结果<b>集中保存</b>。'},
+    'Reduce':{n:'➕ Reduce',d:'各 Rank 同形状输入<b>逐元素归约</b>（SUM / PROD / MAX / MIN），结果只给 root，长度与单个输入相同。',s:'<b>全局统计量</b>（样本数、损失和）汇总。'},
+    'AllGather':{n:'🔗 AllGather',d:'拼接规则同 Gather，但完整结果<b>人手一份</b>（每 Rank 得 P×N 个元素）。',s:'<b>参数 / 特征分片</b>收集，每卡用全量数据继续计算。'},
+    'AllReduce':{n:'Σ AllReduce',d:'逐元素归约，<b>结果全员一致</b>（长度 N 不变）。',s:'<b>数据并行梯度同步</b>（第 1 课"对答案"的主角）。'},
+    'ReduceScatter':{n:'✂️ ReduceScatter',d:'先归约再按 Rank <b>分片</b>，每 Rank 只保留自己那一片（N/P 个元素）。',s:'<b>ZeRO / FSDP 分片训练</b>，省显存。'},
+    'AllToAll':{n:'🔀 AllToAll',d:'每 Rank 把第 r 块发给 Rank r，各 Rank 收到<b>发给自己的块</b>，结果互不相同（"转置"式重排）。',s:'<b>MoE 专家路由</b>、张量重排。'},
+    'Barrier':{n:'🚧 Barrier',d:'通信域内全部 Rank <b>到齐才放行</b>，不传任何业务数据。',s:'初始化完成后<b>统一开训</b>、性能测试<b>对齐起点</b>。'},
+    'Send/Recv':{n:'📮 Send / Recv',d:'只在<b>两个指定 Rank</b>之间点对点传输，两端须在对象、数量、类型、顺序上配对。',s:'<b>流水线并行</b>传递激活值 / 梯度。'}
+  };
+  const Q3={
+    root:[
+      ['复制：全员拿<b>同一份</b>完整数据','Broadcast'],
+      ['切分：各 Rank 拿<b>不同分片</b>','Scatter'],
+      ['拼接：只有 root 拿完整拼接结果','Gather'],
+      ['归约：只有 root 拿归约结果','Reduce']
+    ],
+    all:[
+      ['拼接：全员拿<b>相同</b>的完整拼接结果','AllGather'],
+      ['归约：全员拿<b>相同</b>的完整归约结果','AllReduce'],
+      ['归约 + 分片：每 Rank <b>只拿一片</b>','ReduceScatter'],
+      ['重排：各 Rank 拿<b>发给自己的</b>块','AllToAll']
+    ]
+  };
+  function showResult(key){
+    const p=P[key];
+    $('wzPName').textContent=p.n;
+    $('wzPDesc').innerHTML=p.d;
+    $('wzPScene').innerHTML=p.s;
+    res.classList.add('show');
+  }
+  function markDone(col){col.classList.remove('on');col.classList.add('done');}
+  q1.querySelectorAll('.wz-opt').forEach(b=>{
+    b.addEventListener('click',()=>{
+      q1.querySelectorAll('.wz-opt').forEach(x=>x.classList.remove('sel'));
+      b.classList.add('sel');
+      markDone(q1);
+      if(b.dataset.res)showResult(b.dataset.res);
+      else q2.classList.add('on');
+    });
+  });
+  q2.querySelectorAll('.wz-opt').forEach(b=>{
+    b.addEventListener('click',()=>{
+      q2.querySelectorAll('.wz-opt').forEach(x=>x.classList.remove('sel'));
+      b.classList.add('sel');
+      markDone(q2);
+      q3.classList.add('on');
+      q3o.innerHTML='';
+      Q3[b.dataset.src].forEach(([label,key])=>{
+        const btn=document.createElement('button');
+        btn.className='wz-opt';btn.innerHTML=label;
+        btn.addEventListener('click',()=>{
+          q3o.querySelectorAll('.wz-opt').forEach(x=>x.classList.remove('sel'));
+          btn.classList.add('sel');
+          markDone(q3);
+          showResult(key);
+        });
+        q3o.appendChild(btn);
+      });
+    });
+  });
+  $('btnWzReset').addEventListener('click',()=>{
+    [q1,q2,q3].forEach(c=>{
+      c.classList.remove('on','done');
+      c.querySelectorAll('.wz-opt').forEach(x=>x.classList.remove('sel'));
+    });
+    q3o.innerHTML='';res.classList.remove('show');
+    q1.classList.add('on');
+  });
+})();
+
+/* ================================================================
+   课后练习：即点即判
+================================================================ */
+document.querySelectorAll('.quiz[data-answer]').forEach(quiz=>{
+  const answer=quiz.dataset.answer;
+  const opts=quiz.querySelectorAll('.opt');
+  const explain=quiz.querySelector('.explain');
+  opts.forEach(opt=>{
+    opt.addEventListener('click',()=>{
+      if(quiz.classList.contains('done'))return;
+      quiz.classList.add('done');
+      const pick=opt.querySelector('.tag').textContent.trim();
+      if(pick===answer){
+        quiz.classList.add('right');
+        opt.classList.add('correct');
+        explain.innerHTML='✅ <b>回答正确！</b>'+explain.innerHTML.replace('<b>解析：</b>','');
+      }else{
+        quiz.classList.add('wrong');
+        opt.classList.add('incorrect');
+        opts.forEach(o=>{if(o.querySelector('.tag').textContent.trim()===answer)o.classList.add('correct');});
+        explain.innerHTML='❌ <b>再想想～</b>'+explain.innerHTML;
+      }
+      explain.classList.add('show');
+    });
+  });
+});
+})();
+</script>
+
+<div class="hc-footnav">
+  <a class="hc-fn prev" href="../01/"><span>← 上一课</span><b>AI训推为什么需要集合通信</b></a>
+  <a class="hc-fn next" href="../03/"><span>下一课 →</span><b>经典算法：从 Ring 到 NHR AllReduce</b></a>
+</div>
+</body>
+</html>

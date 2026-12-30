@@ -1,0 +1,1093 @@
+<!DOCTYPE html>
+
+<html lang="zh-CN"><head><meta charset="utf-8"/><meta content="width=device-width,initial-scale=1.0" name="viewport"/><title>大话集合通信 · 第10课：手写一个AllReduce（下）</title><style>
+:root{
+  --primary:#2563eb; --primary-dark:#1e40af; --accent:#f59e0b; --green:#10b981;
+  --ink:#1e293b; --ink-soft:#475569; --bg:#f1f5f9; --card:#ffffff;
+  --canvas:#0b1220; --canvas-ink:#e2e8f0; --line:#e2e8f0;
+  --c0:#38bdf8; --c1:#34d399; --c2:#f472b6; --c3:#fbbf24;
+  --c4:#a78bfa; --danger:#ef4444; --radius:16px;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{font-family:"PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);line-height:1.82}
+a{color:inherit}
+code{font-family:Consolas,Menlo,monospace;background:#eef2ff;color:#1d4ed8;padding:2px 6px;border-radius:6px;font-size:.95em}
+strong,b{font-weight:800}
+.hero{background:linear-gradient(135deg,#1e3a8a 0%,#2563eb 55%,#0ea5e9 100%);color:#fff;padding:48px 24px 40px}
+.hero-inner{max-width:1100px;margin:0 auto}
+.series{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.3);padding:4px 14px;border-radius:999px;font-size:14px;letter-spacing:2px}
+.hero h1{font-size:clamp(26px,4vw,40px);margin:16px 0 8px;font-weight:800;line-height:1.25}
+.hero .sub{opacity:.94;font-size:16px;max-width:900px}
+.meta{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+.meta span{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.25);border-radius:8px;padding:4px 12px;font-size:13px}
+nav{position:sticky;top:0;z-index:99;background:rgba(255,255,255,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);box-shadow:0 2px 10px rgba(15,23,42,.05)}
+nav .nav-inner{max-width:1100px;margin:0 auto;display:flex;gap:4px;overflow-x:auto;padding:0 12px}
+nav a{white-space:nowrap;padding:13px 14px;font-size:14px;color:var(--ink-soft);text-decoration:none;border-bottom:3px solid transparent;font-weight:600}
+nav a:hover{color:var(--primary);border-color:var(--primary)}
+main{max-width:1100px;margin:0 auto;padding:32px 20px 80px}
+.card{background:var(--card);border-radius:var(--radius);box-shadow:0 4px 20px rgba(15,23,42,.06);padding:36px 40px;margin-bottom:36px;border-top:4px solid var(--primary);overflow:hidden}
+.card.orange{border-top-color:var(--accent)}
+.card.green{border-top-color:var(--green)}
+.sec-tag{display:inline-block;background:#eff6ff;color:var(--primary);font-size:13px;font-weight:700;padding:3px 12px;border-radius:999px;letter-spacing:1px;margin-bottom:10px}
+.card h2{font-size:26px;margin-bottom:18px;display:flex;align-items:center;gap:10px;line-height:1.35;flex-wrap:wrap}
+.card h3{font-size:19px;margin:24px 0 12px;color:var(--primary-dark);line-height:1.45}
+.card p{margin:10px 0;color:var(--ink);font-size:15.5px}
+.card ul{margin:10px 0 10px 20px}
+.card li{margin:8px 0;font-size:15px}
+.subh{font-size:15px;color:#64748b;margin:-6px 0 16px;font-weight:700}
+.grid2,.grid3,.grid4{display:grid;gap:16px}
+.grid2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.grid3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.grid4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.goal-major{display:flex;gap:20px;background:#f8fafc;border:1px solid var(--line);border-left:5px solid var(--primary);border-radius:14px;padding:20px 24px;margin-bottom:16px;align-items:flex-start;transition:box-shadow .25s,transform .25s}
+.goal-major:hover{box-shadow:0 6px 20px rgba(37,99,235,.12);transform:translateX(3px)}
+.goal-major .gn{flex:none;width:52px;height:52px;border-radius:14px;background:linear-gradient(135deg,#2563eb,#0ea5e9);color:#fff;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800;box-shadow:0 4px 12px rgba(37,99,235,.35)}
+.goal-major h3{margin:2px 0 4px;font-size:17.5px;color:var(--primary-dark)}
+.gq{margin:0;color:#475569}
+.metaphor,.warn,.keypoint,.source-note{border-radius:14px;padding:14px 16px;margin:14px 0;border:1px solid #dbeafe;background:#eff6ff}
+.warn{background:#fff7ed;border-color:#fed7aa}
+.keypoint{background:#ecfdf5;border-color:#a7f3d0}
+.source-note{background:#f8fafc;border-color:#cbd5e1}
+.metaphor .t,.warn .t,.keypoint .t,.source-note .t{display:inline-block;font-weight:800;margin-bottom:6px;color:#1e40af}
+.warn .t{color:#9a3412}.keypoint .t{color:#065f46}.source-note .t{color:#0f172a}
+.stage{background:var(--canvas);color:var(--canvas-ink);padding:18px;border-radius:18px;margin:18px 0;overflow:hidden}
+.stage h4{font-size:18px;margin-bottom:12px;color:#fff}
+.pill{display:inline-flex;align-items:center;padding:2px 10px;border-radius:999px;background:rgba(255,255,255,.13);border:1px solid rgba(255,255,255,.18);font-size:12px;margin-left:8px;color:#cbd5e1}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.tab,.btn{appearance:none;border:none;cursor:pointer;font-weight:700;border-radius:10px;padding:10px 14px;font-size:14px}
+.tab{background:#111827;color:#cbd5e1;border:1px solid #334155}
+.tab.on{background:#1d4ed8;color:#fff;border-color:#60a5fa}
+.btn{background:#1d4ed8;color:#fff}
+.btn.secondary{background:#111827;color:#cbd5e1;border:1px solid #334155}
+.btn.ghost{background:#fff;color:var(--primary);border:1px solid #bfdbfe}
+.narr{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);padding:12px 14px;border-radius:12px;color:#dbeafe;font-size:14px}
+.step-no{display:inline-grid;place-items:center;width:24px;height:24px;background:#fbbf24;border-radius:50%;color:#111827;font-weight:900;font-size:12px;margin-right:8px}
+.tbl-wrap{overflow:auto;border:1px solid var(--line);border-radius:14px;margin:14px 0}
+.tbl{width:100%;border-collapse:collapse;background:#fff;table-layout:fixed}
+.tbl th,.tbl td{padding:12px 14px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top;font-size:14px;line-height:1.7;overflow-wrap:anywhere;word-break:break-word}
+.tbl th{background:#f8fafc;color:#0f172a;font-weight:800}
+.tbl tr:last-child td{border-bottom:none}
+
+.codebox{background:#1e1e1e;border-radius:16px;margin:14px 0;overflow:hidden;border:1px solid #2d2d30;box-shadow:0 8px 24px rgba(15,23,42,.12)}
+.codebox .bar{display:flex;align-items:center;gap:8px;padding:10px 14px;background:#252526;border-bottom:1px solid #2d2d30}
+.codebox .label{margin-left:8px;color:#d4d4d4;font-size:13px;font-weight:700}
+.codebox pre{padding:16px 18px;color:#d4d4d4;font-size:13.5px;line-height:1.72;overflow:auto;white-space:pre-wrap;word-break:break-word;max-width:100%;background:#1e1e1e}
+.tok-comment{color:#6a9955}.tok-key{color:#569cd6}.tok-str{color:#ce9178}.tok-num{color:#b5cea8}.tok-fn{color:#dcdcaa}.tok-type{color:#4ec9b0}.tok-cmd{color:#c586c0}.tok-op{color:#d4d4d4}
+.roadmap-arrow,.trace-arrow,.flow-arrow,.bridge-line{font-size:18px}
+.codebox .bar i{width:10px;height:10px;border-radius:50%;background:#ef4444}
+.codebox .bar i:nth-child(2){background:#f59e0b}.codebox .bar i:nth-child(3){background:#10b981}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.chips span{background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;padding:4px 10px;border-radius:999px;font-size:13px;font-weight:700}
+.kv{display:grid;grid-template-columns:160px 1fr;gap:12px;align-items:start;margin:10px 0;padding:12px 14px;background:#f8fafc;border:1px solid var(--line);border-radius:12px}
+.kv b{color:#0f172a}
+.kv span{color:#475569}
+.mini-card{background:#f8fafc;border:1px solid var(--line);border-radius:14px;padding:16px}
+.mini-card h4{margin-bottom:8px;color:#1e40af;font-size:16px}
+.formula-card{background:#0f172a;color:#e2e8f0;border-radius:16px;padding:18px;border:1px solid #1e293b;margin:14px 0}
+.formula-card h4{color:#93c5fd;margin-bottom:10px}
+.formula{font-size:18px;font-weight:800;color:#7dd3fc;line-height:1.7;word-break:break-word}
+#labRing{width:100%;max-width:430px;display:block;margin:4px auto 0}
+#labRing .ring-edge{stroke:#334155;stroke-width:2;fill:none}
+#labRing .ring-edge.on{stroke:#38bdf8;stroke-width:3;animation:lab-flow 1s linear infinite}
+@keyframes lab-flow{to{stroke-dashoffset:-12}}
+#labRing .ring-node{fill:#172236;stroke:#475569;stroke-width:1.5}
+#labRing .ring-node.cur{fill:#0c2640;stroke:#7dd3fc}
+#labRing text{fill:#cbd5e1;font-weight:700;font-size:12px}
+#labRing .edge-label{fill:#7dd3fc;font-size:11.5px;font-weight:800;stroke:#0b1220;stroke-width:3px;paint-order:stroke}
+.api-table{border:1px solid var(--line);border-radius:14px;overflow:hidden;margin:12px 0;background:#fff}
+.api-row{display:grid;grid-template-columns:150px minmax(120px,auto) 1fr;gap:14px;align-items:center;padding:12px 16px}
+.api-row+.api-row{border-top:1px solid #eef2f7;background:#f8fafc}
+.api-key{font-weight:800;color:#1e40af;font-size:14.5px;line-height:1.55}
+.api-desc{font-size:14px;color:#334155;line-height:1.7;min-width:0}
+.api-table .chips{margin:0}
+.buffer-lab{display:grid;grid-template-columns:360px 1fr;gap:18px;align-items:start}
+.buffer-controls{background:#f8fafc;border:1px solid var(--line);border-radius:14px;padding:16px}
+.buffer-controls .row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.buffer-controls label{font-size:12px;color:#64748b;font-weight:700}
+.buffer-controls input,.buffer-controls select{width:100%;padding:8px 9px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;margin-top:4px}
+.buffer-result{background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:12px;margin-top:12px;color:#1e3a8a;font-size:13.5px}
+.buffer-viz{background:#0f172a;border-radius:14px;padding:18px;border:1px solid #1e293b;overflow:hidden}
+.buffer-viz h4{color:#93c5fd;margin-bottom:8px}
+.bufbar{display:flex;height:42px;border-radius:10px;overflow:hidden;border:1px solid #334155;background:#111827;margin-top:10px}
+.bufseg{flex:1;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;color:#fff;border-right:1px solid rgba(255,255,255,.16)}
+.bufseg:last-child{border-right:none}
+.bufseg:nth-child(1){background:rgba(56,189,248,.55)}
+.bufseg:nth-child(2){background:rgba(52,211,153,.55)}
+.bufseg:nth-child(3){background:rgba(244,114,182,.55)}
+.bufseg:nth-child(4){background:rgba(251,191,36,.55)}
+.trace-stage{background:#0f172a;border-radius:16px;padding:18px;border:1px solid #1e293b;margin:16px 0;overflow:hidden}
+.trace-scroll{overflow:auto;padding-bottom:2px}
+.trace-line{display:grid;grid-template-columns:repeat(7,minmax(110px,1fr));gap:10px;min-width:820px}
+.trace-node{background:#111827;border:1px solid #334155;border-radius:12px;padding:12px;text-align:center;position:relative;transition:.28s}
+.trace-node b{display:block;color:#e5e7eb;font-size:12.5px;line-height:1.25}.trace-node span{display:block;color:#94a3b8;font-size:10.5px;line-height:1.3;margin-top:3px}
+.trace-node.active{border-color:#60a5fa;box-shadow:0 0 0 2px rgba(96,165,250,.18) inset;transform:translateY(-2px)}
+.trace-node.done{border-color:#1d4ed8;background:#0b1733}
+.trace-node .pulse{position:absolute;left:50%;top:-6px;transform:translateX(-50%);width:12px;height:12px;border-radius:50%;background:#fde047;box-shadow:0 0 16px rgba(253,224,71,.8);opacity:0}
+.trace-node.active .pulse{opacity:1;animation:beat 1.05s infinite}
+@keyframes beat{50%{transform:translateX(-50%) scale(1.3)}}
+.ctrl{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.trace-desc{margin-top:12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:12px 14px;color:#dbeafe;font-size:14px}
+.object-bridge{display:grid;grid-template-columns:1fr 56px 1fr 56px 1fr;gap:10px;align-items:stretch;margin:18px 0}
+.objcard,.kernel-card{border-radius:14px;padding:16px;min-width:0}
+.objcard{background:#f8fafc;border:1px solid var(--line)}
+.objcard h4{margin-bottom:8px;color:#1e40af;font-size:16px}.objcard ul{margin:0 0 0 16px}
+.kernel-card{background:#eff6ff;color:#0f172a;border:1px solid #bfdbfe}
+.kernel-card h4{margin-bottom:8px;color:#1d4ed8;font-size:16px}.kernel-card p,.kernel-card li{color:#334155}.kernel-card code{background:#dbeafe;color:#1d4ed8}
+.bridge-arrow{display:grid;place-items:center;color:#60a5fa;font-size:26px;font-weight:900}
+.rankmap-lab{display:grid;grid-template-columns:1fr 80px 1fr;gap:14px;align-items:center}
+.rank-list{background:#f8fafc;border:1px solid var(--line);border-radius:14px;padding:16px}
+.rank-list h4{margin-bottom:10px;color:#1e40af}
+.rank-pill{display:flex;justify-content:space-between;gap:8px;background:#fff;border:1px solid #cbd5e1;border-radius:8px;padding:8px 10px;margin:8px 0;font-size:13px}
+.rank-arrow{display:grid;place-items:center;color:#2563eb;font-size:28px;font-weight:900}
+.ring-lab{display:grid;grid-template-columns:420px 1fr;gap:18px;align-items:start}
+.ring-toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.orbit-wrap{background:#050b14;border:1px solid #1e293b;border-radius:16px;padding:12px;overflow:hidden}
+.orbit-wrap svg{width:100%;height:auto;display:block;min-height:380px}
+.ring-side{display:grid;gap:14px}
+.ring-state{background:#f8fafc;border:1px solid var(--line);border-radius:14px;padding:16px}
+.ring-state h4{margin-bottom:8px;color:#1e40af}
+.rank-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.rank-box{border:1px solid #dbeafe;background:#fff;border-radius:12px;padding:12px;min-width:0}
+.rank-box b{display:block;margin-bottom:6px;color:#0f172a}
+.rank-box .owned,.rank-box .move{font-size:13px;color:#475569}
+.slice-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.slice{display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:28px;padding:0 8px;border-radius:999px;font-weight:800;font-size:12px;color:#111827}
+.s0{background:#38bdf8}.s1{background:#34d399}.s2{background:#f472b6}.s3{background:#fbbf24}
+.note-list{display:grid;gap:10px;margin-top:12px}
+.note-item{display:flex;gap:10px;align-items:flex-start;background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:12px}
+.note-item .dot{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:#dbeafe;color:#1d4ed8;font-weight:900;flex:0 0 26px}
+.formula-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.formula-cell{background:#f8fafc;border:1px solid var(--line);border-radius:14px;padding:16px}
+.formula-cell h4{font-size:16px;color:#1e40af;margin-bottom:8px}
+.formula-lab{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start}
+.formula-controls{background:#f8fafc;border:1px solid var(--line);border-radius:14px;padding:16px}
+.formula-controls .row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.formula-controls label{font-size:12px;font-weight:700;color:#64748b}
+.formula-controls input{width:100%;padding:8px 9px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;margin-top:4px}
+.formula-result{margin-top:12px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:12px;color:#1e3a8a;font-size:13.5px}
+.scope-grid,.source-road,.impl-road,.verify-stack{display:grid;gap:14px}
+.scope-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.scope-box{background:#f8fafc;border:1px solid var(--line);border-radius:14px;padding:16px}.scope-box h4{margin-bottom:8px;color:#1e40af}.scope-box.off{background:#fff7ed;border-color:#fed7aa}.scope-box.off h4{color:#9a3412}
+.source-road{grid-template-columns:repeat(5,minmax(0,1fr));align-items:center}
+.source-node{background:#f8fafc;border:1px solid var(--line);border-radius:14px;padding:14px;min-height:100px}
+.source-node b{display:block;color:#0f172a;margin-bottom:6px}.source-node span{font-size:13px;color:#475569}
+.source-arrow{display:grid;place-items:center;color:#60a5fa;font-size:28px;font-weight:900}
+.impl-road{grid-template-columns:repeat(4,minmax(0,1fr))}
+.impl-step{background:#f8fafc;border:1px solid var(--line);border-radius:14px;padding:16px}
+.impl-step .n{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#1d4ed8;color:#fff;font-weight:900;margin-bottom:8px}
+.impl-step h4{font-size:16px;color:#1e40af;margin-bottom:6px}
+.todo{background:#fff;border:1px dashed #93c5fd;border-radius:14px;padding:16px;margin:14px 0}
+.todo-tag{display:inline-block;background:#dbeafe;color:#1d4ed8;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:800;margin-bottom:8px}
+.fold details{border:1px solid var(--line);border-radius:14px;background:#f8fafc;margin:14px 0;overflow:hidden}
+.fold summary{padding:14px 16px;font-weight:800;color:#1e40af;cursor:pointer}
+.fold-body{padding:0 16px 16px}
+.verify-stack{grid-template-columns:repeat(4,minmax(0,1fr))}
+.verify-card{background:#f8fafc;border:1px solid var(--line);border-radius:14px;padding:16px}
+.verify-card h4{color:#1e40af;margin-bottom:8px;font-size:16px}
+.quiz{border:1px solid var(--line);border-radius:16px;padding:18px;margin:14px 0;background:#fff}
+.qtitle{font-size:16px;font-weight:800;color:#0f172a;margin-bottom:12px;line-height:1.6}
+.qn{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#dbeafe;color:#1d4ed8;font-size:12px;font-weight:900;margin-right:8px}
+.opts{display:grid;gap:10px}
+.opt{padding:12px 14px;border:1px solid var(--line);border-radius:12px;cursor:pointer;transition:.2s;background:#f8fafc;font-size:14.5px}
+.opt:hover{border-color:#93c5fd;transform:translateY(-1px)}
+.opt .tag{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#e2e8f0;margin-right:8px;font-size:12px;font-weight:900;color:#111827}
+.opt.ok{border-color:#10b981;background:#ecfdf5}.opt.bad{border-color:#ef4444;background:#fef2f2}
+.explain{display:none;margin-top:12px;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:12px;padding:12px 14px;color:#475569;font-size:14px}
+.explain.show{display:block}
+.glossary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.gitem{background:#f8fafc;border:1px solid var(--line);border-radius:14px;padding:16px}
+.gitem b{display:block;color:#0f172a;font-size:16px;margin-bottom:4px}
+.gitem .en{display:block;color:#1d4ed8;font-size:12px;font-weight:800;margin-bottom:8px;letter-spacing:.4px}
+.gitem p{margin:0;font-size:14px;color:#475569}
+.next{background:linear-gradient(135deg,#1d4ed8 0%,#0ea5e9 100%);color:#fff;border-radius:18px;padding:32px;box-shadow:0 10px 30px rgba(37,99,235,.2)}
+.next h2{font-size:28px;line-height:1.35;margin-bottom:12px}.next p{font-size:15.5px;opacity:.95;max-width:900px}
+.next .chips span{background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.22);color:#fff}
+footer{text-align:center;color:#64748b;padding:26px 20px 50px;font-size:13px}
+/* svg helper */
+.svgtext{font-family:"PingFang SC","Microsoft YaHei",sans-serif}
+.hide{display:none}
+.linkline{stroke:#334155;stroke-width:4;stroke-linecap:round;fill:none}
+.spark{filter:drop-shadow(0 0 8px rgba(253,224,71,.8))}
+.smallflow{opacity:.9}
+.smallflow circle{animation:smallFlow 4s linear infinite}
+.smallflow circle:nth-child(2){animation-delay:1s}.smallflow circle:nth-child(3){animation-delay:2s}.smallflow circle:nth-child(4){animation-delay:3s}
+@keyframes smallFlow{0%{offset-distance:0%}100%{offset-distance:100%}}
+.flowDot{offset-path:path('M110 70 L310 70');}
+@media (max-width:980px){
+  .grid4,.grid3,.verify-stack,.impl-road,.scope-grid,.source-road,.glossary{grid-template-columns:1fr 1fr}
+  .buffer-lab,.ring-lab{grid-template-columns:1fr}
+  .object-bridge{grid-template-columns:1fr;}.bridge-arrow{transform:rotate(90deg)}
+  .rankmap-lab{grid-template-columns:1fr}.rank-arrow{transform:rotate(90deg)}
+}
+@media (max-width:760px){
+  .card{padding:26px 18px}
+  main{padding:24px 12px 60px}
+  .card h2{font-size:22px}
+  .buffer-controls .row,.formula-controls .row,.grid2,.grid3,.grid4,.verify-stack,.impl-road,.scope-grid,.source-road,.glossary,.rank-grid,.formula-grid{grid-template-columns:1fr}
+  .trace-line{min-width:0;grid-template-columns:1fr}
+  .tbl{min-width:620px}
+  .meta span{font-size:12px}
+}
+
+
+.rs-semantics{display:grid;grid-template-columns:1fr 90px 1fr;gap:18px;align-items:center;margin:18px 0}.rs-mid{display:grid;place-items:center;color:#60a5fa;font-size:24px;font-weight:900}.rs-panel{background:#f8fafc;border:1px solid var(--line);border-radius:14px;padding:18px}.rs-panel h4{color:#1e40af;margin-bottom:10px}.rs-row{display:grid;grid-template-columns:72px repeat(4,1fr);gap:6px;align-items:center;margin:7px 0}.rs-row b{font-size:12px}.rs-cell{height:34px;border-radius:8px;display:grid;place-items:center;font-size:12px;font-weight:800;color:#111827}.s0{background:#38bdf8}.s1{background:#34d399}.s2{background:#f472b6}.s3{background:#fbbf24}
+.reduce-stage,.rs-lab,.compose-stage{background:#0b1220;color:#e2e8f0;border-radius:18px;padding:20px;margin:18px 0;overflow:hidden}.reduce-stage svg,.rs-lab svg,.compose-stage svg{display:block;width:100%;max-width:920px;height:auto;margin:0 auto}.reduce-controls{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:14px}.reduce-note,.rs-desc{margin-top:14px;background:#111827;border:1px solid #334155;border-radius:12px;padding:12px 14px;color:#cbd5e1;font-size:14px}
+.rs-status{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:14px}.rs-rank{background:#0f172a;border:1px solid #334155;border-radius:14px;padding:12px}.rs-rank h4{color:#f8fafc;margin-bottom:8px}.rs-rank .mini{font-size:11px;color:#94a3b8}.contrib-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-top:8px}.contrib{border:1px solid #475569;border-radius:7px;padding:6px 3px;text-align:center;font-size:11px;color:#cbd5e1;background:#111827}.contrib.done{border-color:#10b981;background:#064e3b;color:#ecfdf5}.contrib b{display:block;color:#fff;font-size:11px}.contrib span{display:block;font-size:10px;margin-top:2px}
+.compare-table,.splitbar{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0}.compare-card,.splitbox{border:1px solid var(--line);border-radius:14px;padding:16px;background:#f8fafc}.compare-card h4,.splitbox h4{color:#1e40af;margin-bottom:8px}.compare-card .formula{font-size:14px;color:#0f172a;background:#fff;border:1px solid #cbd5e1;border-radius:8px;padding:8px 10px;margin:6px 0}
+.compose-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px}.compose-step{background:#111827;border:1px solid #334155;border-radius:12px;padding:12px;text-align:center;color:#cbd5e1}.compose-step b{display:block;color:#fff;margin-bottom:5px}.compose-step.active{border-color:#38bdf8;background:#0c4a6e}.compose-step.done{border-color:#10b981;background:#064e3b}
+.source-tree{font-family:Consolas,Menlo,monospace;background:#0f172a;color:#d4d4d4;border-radius:14px;padding:16px 18px;line-height:1.8;overflow:hidden;overflow-wrap:anywhere;word-break:break-word;border:1px solid #1e293b}.source-tree .hi{color:#4ec9b0;font-weight:700}.source-tree .muted{color:#6a9955}
+.allreduce-eq{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;gap:12px;align-items:center;margin:18px 0}.eqbox{background:#f8fafc;border:1px solid var(--line);border-radius:14px;padding:16px;text-align:center}.eqbox strong{display:block;color:#1e40af;font-size:17px}.eqsign{font-size:28px;font-weight:900;color:#2563eb}
+@media(max-width:900px){.rs-semantics{grid-template-columns:1fr}.rs-mid{transform:rotate(90deg)}.rs-status{grid-template-columns:1fr 1fr}.compare-table,.splitbar{grid-template-columns:1fr}.allreduce-eq{grid-template-columns:1fr}.eqsign{text-align:center;transform:rotate(90deg)}}
+@media(max-width:560px){.rs-status{grid-template-columns:1fr}.rs-row{grid-template-columns:58px repeat(4,1fr)}.compose-steps{grid-template-columns:1fr}}
+
+
+/* 自学路线与数值实验 */
+body{overflow-wrap:anywhere}.opt{text-align:left;color:var(--ink);font-family:inherit}button,input,select{font-family:inherit}button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #f59e0b;outline-offset:4px}section,details[id]{scroll-margin-top:72px}
+.reading-map{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:16px 0}.reading-map a{display:block;border:1px solid #bfdbfe;border-radius:13px;padding:16px;background:#eff6ff;text-decoration:none}.reading-map b{display:block;color:#1e40af}.reading-map span{display:block;color:#475569;font-size:14px;margin-top:6px}
+.learn-detail{background:#fff;border:1px solid #dbeafe;border-top:4px solid #2563eb;border-radius:16px;margin:0 0 36px;box-shadow:0 4px 20px rgba(15,23,42,.05);overflow:hidden}.learn-detail>summary{padding:24px 28px;cursor:pointer;font-size:20px;font-weight:800;color:#1e40af;background:linear-gradient(120deg,#eff6ff,#fff)}.learn-detail>summary small{display:block;font-size:14px;font-weight:500;color:#475569;margin-top:7px}.deep-content{padding:0 18px 20px}.deep-content>.card{box-shadow:none;border:1px solid #e2e8f0;padding:24px;margin:20px 0}.deep-content .sec-tag{letter-spacing:0}.deep-content>p{padding:12px;color:#475569}
+.code-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:14px 0}.code-tools button,.copy-code{border:1px solid #bfdbfe;background:#eff6ff;color:#1d4ed8;border-radius:8px;padding:8px 12px;font-weight:700;cursor:pointer}.copy-code{margin-left:auto;padding:4px 9px;font-size:12px;background:#33333a;color:#dbeafe;border-color:#52525b;white-space:nowrap}.codebox .bar{flex-wrap:wrap}.codebox pre{white-space:pre;word-break:normal;overflow:auto;font-size:13px}.code-fold>summary{cursor:pointer;color:#1d4ed8;font-weight:700;padding:12px 0}.code-fold .codebox{margin-top:0}.path-list code{overflow-wrap:anywhere;word-break:break-word}
+.flow-explain{background:#0f172a;border-radius:16px;padding:20px;margin:20px 0;color:#dbeafe}.flow-buttons{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}.flow-buttons button{padding:12px 8px;background:#172236;border:1px solid #334155;color:#cbd5e1;border-radius:10px;cursor:pointer;line-height:1.5}.flow-buttons button.on{background:#1e40af;border-color:#93c5fd;color:white}.flow-message{margin-top:14px;padding:16px;border:1px solid #334155;border-radius:12px;min-height:100px;line-height:1.8}.flow-message b{color:#7dd3fc}
+.number-lab{background:#0b1220;border:1px solid #1e293b;border-radius:18px;padding:22px;margin:20px 0;color:#cbd5e1}.number-lab h3{color:#e2e8f0;margin:0 0 8px}.number-lab p{color:#cbd5e1}.lab-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:14px 0}.lab-toolbar label{font-size:14px}.lab-toolbar select{padding:8px 12px;border:1px solid #475569;border-radius:9px;background:#172236;color:#e2e8f0}.lab-toolbar .lab-step{margin-left:auto;border-radius:99px;background:#1e3a8a;color:#bfdbfe;padding:5px 12px;font-size:13px}.number-lab .btn:disabled{opacity:.45;cursor:default}.number-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.number-rank{background:#111c2e;border:1px solid #334155;border-radius:13px;padding:13px;min-width:0}.number-rank h4{color:#e2e8f0;font-size:14px;margin-bottom:10px}.number-cells{display:flex;gap:6px}.number-cell{flex:1;min-width:0;border:1px solid #475569;background:#172236;border-radius:8px;padding:7px 2px;text-align:center;font-variant-numeric:tabular-nums;font-size:13px}.number-cell small{display:block;font-size:10px;color:#94a3b8}.number-cell.changed{border-color:#34d399;background:#063b36;color:#a7f3d0;animation:cell-in .5s ease}.number-cell.own{box-shadow:inset 0 2px #38bdf8}.packet-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:14px}.packet-row{padding:10px 12px;border:1px solid #334155;background:#172236;border-radius:10px;font-size:13px}.packet-row b{color:#7dd3fc}.packet-row small{display:block;color:#94a3b8;margin-top:3px}.lab-note{padding:13px 14px;border-left:3px solid #38bdf8;background:#142035;margin-top:14px;font-size:14px}.lab-status{margin-top:12px;line-height:1.7;color:#a7f3d0;font-size:14px}.course-complete{padding:18px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:12px;margin-top:18px}.course-complete label{display:block;margin:8px 0;cursor:pointer;font-size:15px}.course-complete input{accent-color:#059669;margin-right:8px}.jump-course{display:inline-block;padding:12px 18px;background:#fff;color:#1d4ed8;border-radius:10px;text-decoration:none;font-weight:800;margin-top:14px}.file-note{font-size:13px;color:#64748b} .small-print{font-size:14px;color:#64748b}
+@keyframes cell-in{from{transform:translateY(4px);filter:brightness(1.4)}to{transform:translateY(0);filter:brightness(1)}}
+@media(max-width:760px){.api-row{grid-template-columns:1fr;gap:8px;padding:12px}.reading-map{grid-template-columns:1fr}.number-lab{padding:15px}.flow-buttons{grid-template-columns:repeat(2,minmax(0,1fr))}.number-grid,.packet-list{grid-template-columns:1fr}.lab-toolbar .lab-step{margin-left:0}.learn-detail>summary{padding:20px 18px}.deep-content{padding:0 8px 12px}.deep-content>.card{padding:20px 14px}.codebox pre{font-size:12px}.card h2{font-size:23px}.tbl{min-width:600px}.number-cell{font-size:14px}nav .nav-inner{scroll-behavior:smooth}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}}
+.svg-scroll{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}.swipe-hint{display:none}
+@media(max-width:760px){.swipe-hint{display:block;font-size:12px;color:#93c5fd;margin:10px 0}.svg-scroll svg{width:var(--diagram-width)!important;min-width:var(--diagram-width)!important;max-width:none!important;height:auto!important;min-height:0!important}.kv{grid-template-columns:100px minmax(0,1fr)}.orbit-wrap-full{min-height:0!important}}
+@media print{nav,.ctrl,.lab-toolbar,.code-tools,.copy-code,.reading-map{display:none}.hero{padding:25px}.card,.learn-detail{break-inside:avoid;box-shadow:none}.codebox pre{white-space:pre-wrap}.number-lab,.stage{print-color-adjust:exact}}
+/* 两阶段源码走读 */
+#patchedTrace .trace-line{grid-template-columns:1.35fr .18fr 1fr .18fr 1fr .18fr 1fr;align-items:stretch;min-width:0}
+#patchedTrace .trace-scroll{padding:12px 0 8px}
+#patchedTrace .trace-node{display:flex;flex-direction:column;justify-content:center;min-height:92px;overflow-wrap:anywhere}
+#patchedTrace .trace-desc{min-height:80px;overflow-wrap:anywhere}
+#patchedTrace .trace-arrow{display:grid;place-items:center;color:#60a5fa}
+@media(max-width:760px){#patchedTrace .trace-line{grid-template-columns:1fr}}
+/* 代码字体与第9课一致 */
+pre,code,kbd,samp{font-family:"Cascadia Mono",Consolas,Menlo,monospace}
+.full-code{width:100%;max-width:100%;margin:18px 0;overflow:hidden}
+.full-code pre{width:100%;max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;tab-size:4;font-family:"Cascadia Mono",Consolas,Menlo,monospace;font-size:13px;line-height:1.72}
+.full-code .label{overflow-wrap:anywhere}
+</style><link rel="stylesheet" href="../../assets/lesson.css">
+</head><body>
+<div class="hc-bar" role="navigation" aria-label="站点导航">
+  <div class="hc-bar-in">
+    <a class="hc-brand" href="../../">📡 大话集合通信</a>
+    <div class="hc-links">
+      <a href="../../">首页</a>
+      <a class="hc-opt" href="../../#lessons">课程目录</a>
+      <a href="../../?focus=search">🔍 搜索</a>
+      <a class="hc-opt" href="https://github.com/chenyizhuohw/basic_hccl" target="_blank" rel="noopener">GitHub</a>
+    </div>
+    <div class="hc-pager"><a href="../09/" title="手写一个AllReduce（上）">← 上一课</a><a href="../11/" title="资源管理：Thread/Channel/Notify 三兄弟">下一课 →</a></div>
+  </div>
+</div>
+<div class="hero"><div class="hero-inner"><span class="series">大话集合通信 · 第 10 课</span><h1>第 10 课：手写一个 AllReduce（下）</h1><p class="sub">AllGather已经解决了“把结果传给所有人”。本课加入ReduceScatter，让每一片沿Ring累积全部Rank的贡献，再复用AllGather得到完整结果。先用数值动画核对每轮收发，再把两阶段接入 HCCL。</p><div class="meta"><span>⏱ 120min · 阅读40min＋实践80min</span><span>📐 前置：第9课的切片、轮次和 AllGather</span><span>🧗 难度 ★★★★☆</span><span>📦 交付物：HCCL 练习补丁与定向 ST 结果</span></div></div></div>
+<nav><div class="nav-inner"><a href="#goal">🎯 学习目标</a><a href="#roadmap">🧭 学习路线</a><a href="#semantics">📦 数据语义</a><a href="#reduce">➕ 规约动作</a><a href="#ring">💍 Ring动画</a><a href="#formula">🧮 切片公式</a><a href="#compose">🧩 两阶段衔接</a><a href="#api">🧾 参数与Buffer</a><a href="#lab">🧪 数值实验</a><a href="#reading">🔍 对照源码</a><a href="#device">🧰 HCCL实践</a><a href="#quiz">✍️ 自测</a><a href="#glossary">📚 术语表</a></div></nav>
+<main><section class="card" id="goal"><span class="sec-tag">本课导学 · 从数据流走到代码</span><h2>🎯 本课完成什么</h2><div class="goal-major"><span class="gn">1</span><div><h3>写出接收后的规约</h3><p class="gq">在Ring计划中加入SUM，把收到的部分结果与本地对应切片合并，跟踪每份贡献的来源。</p></div></div><div class="goal-major"><span class="gn">2</span><div><h3>看清两阶段怎样交接</h3><p class="gq">用数值实验观察每个 Rank 怎样得到一片完整规约结果，再把这片数据交给 AllGather。</p></div></div><div class="goal-major"><span class="gn">3</span><div><h3>在HCCL中运行两阶段</h3><p class="gq">复用第9课的AG模板，接入RS计划与AllReduce执行器，编译并跑通4 Rank的ST。</p></div></div><div class="keypoint"><span class="t">📦 学习成果</span><p>在数值实验中核对每个 Rank 的结果，再用 HCCL 的任务图校验和两阶段日志检查课程路径。</p></div></section><section class="card orange" id="roadmap"><span class="sec-tag">第1章 · 第9课与第10课在哪里接起来</span><h2>🧭 第9课负责传播，第10课加入规约</h2><div class="allreduce-eq"><div class="eqbox"><strong>ReduceScatter</strong><span>Move + Reduce<br/>本课</span></div><div class="eqsign">＋</div><div class="eqbox"><strong>AllGather</strong><span>Move<br/>第9课</span></div><div class="eqsign">＝</div><div class="eqbox"><strong>Ring AllReduce</strong><span>每个 Rank 得到完整规约结果</span></div></div><div class="keypoint"><span class="t">连接点</span>ReduceScatter 结束时，Rank 0～3 分别拥有完全规约好的 S0、S1、S2、S3。第9课的 AllGather 正好从“每个 Rank 各有一片”开始，因此两个阶段可以首尾相接。</div><div class="keypoint"><span class="t">从上一课带来什么</span><p>每轮先构造全部消息，再按接收计划更新状态；AG只覆盖目标位置。本课RS在接收时增加SUM，并记录贡献来源，最后仍用同一个AllGather函数传播结果。</p></div></section><section class="card" id="semantics"><span class="sec-tag">第2章 · ReduceScatter 到底要得到什么</span><h2>📦 ReduceScatter 的语义：对应切片做规约，最后每个 Rank 留下一片</h2><p>以 4 Rank、SUM 为例。每个 Rank 的输入都包含 4 个逻辑切片，S0～S3 分别对应最终应该交给 Rank 0～3 的结果位置。从语义上可以把 ReduceScatter 理解成“对应切片先做 Reduce，再把结果分给对应 Rank”；但在下面的 Ring 实现里，搬运与规约会在 <code>P-1</code> 轮中交错进行，并不是先调用一个完整 Reduce，再调用一个独立 Scatter。</p><div class="rs-semantics"><div class="rs-panel"><h4>开始：每个 Rank 都有 4 片本地输入</h4><div class="rs-row"><b>Rank 0</b><span class="rs-cell s0">1</span><span class="rs-cell s1">10</span><span class="rs-cell s2">100</span><span class="rs-cell s3">1000</span></div><div class="rs-row"><b>Rank 1</b><span class="rs-cell s0">2</span><span class="rs-cell s1">20</span><span class="rs-cell s2">200</span><span class="rs-cell s3">2000</span></div><div class="rs-row"><b>Rank 2</b><span class="rs-cell s0">3</span><span class="rs-cell s1">30</span><span class="rs-cell s2">300</span><span class="rs-cell s3">3000</span></div><div class="rs-row"><b>Rank 3</b><span class="rs-cell s0">4</span><span class="rs-cell s1">40</span><span class="rs-cell s2">400</span><span class="rs-cell s3">4000</span></div></div><div class="rs-mid">→</div><div class="rs-panel"><h4>结束：对应位置先规约，再分散</h4><div class="rs-row"><b>Rank 0</b><span class="rs-cell s0">10</span><span></span><span></span><span></span></div><div class="rs-row"><b>Rank 1</b><span></span><span class="rs-cell s1">100</span><span></span><span></span></div><div class="rs-row"><b>Rank 2</b><span></span><span></span><span class="rs-cell s2">1000</span><span></span></div><div class="rs-row"><b>Rank 3</b><span></span><span></span><span></span><span class="rs-cell s3">10000</span></div></div></div><div class="metaphor"><span class="t">和 AllGather 的差别</span>AllGather 的数据块只需要搬到更多 Rank；ReduceScatter 中同一个目标切片会经过多个 Rank 的贡献，收到以后必须先规约成本地新的部分结果，再继续往下传。</div></section><section class="card orange" id="reduce"><span class="sec-tag">第3章 · 原子动作：Reduce</span><h2>➕ 收到数据以后，为什么要先规约再继续发送</h2><p>假设 S2 在 Rank 0 本地的值是 100，远端传来另一个 Rank 对 S2 的贡献 400。ReduceScatter 不是把 400 覆盖到本地 S2，而是按规约类型 <code>op</code> 把两份贡献合成为新的部分结果；下一轮发送的就是这份新结果。切换下方的 SUM / MAX / MIN / PROD，观察同一次收发在不同规约类型下的差别。</p><div class="reduce-stage"><div class="swipe-hint">↔ 左右滑动查看完整动画</div><div class="svg-scroll" style="--diagram-width:900px"><svg id="reduceSvg" viewbox="0 0 900 300"></svg></div><div class="tabs" id="reduceOpTabs" style="justify-content:center;margin:14px 0 0"><button class="tab on" data-op="SUM">SUM 求和</button><button class="tab" data-op="MAX">MAX 取最大</button><button class="tab" data-op="MIN">MIN 取最小</button><button class="tab" data-op="PROD">PROD 求积</button></div><div class="reduce-controls"><button class="btn" id="reduceNext">▶ 下一步</button><button class="btn secondary" id="reduceReset">↺ 重置</button></div><div class="reduce-note" id="reduceNote"></div></div><div class="keypoint"><span class="t">部分结果会继续流动</span>Ring ReduceScatter 的每一片数据不会在第一次 Reduce 后停下来。它还要继续沿 Ring 向前传播，途中不断吸收新的 Rank 贡献，直到这片数据包含全部 P 个 Rank 的规约结果。</div></section><section class="card" id="ring"><span class="sec-tag">第4章 · 4 Rank Ring ReduceScatter</span><h2>💍 三轮之后，每个 Rank 留下一片完整规约结果</h2><p>Ring 的邻居关系与第9课相同：Rank r 始终向后继发送、从前驱接收。变化的是：发送的是已经累积了一部分贡献的切片；接收后必须立即规约到本地对应切片。</p><div class="rs-lab"><div class="ring-toolbar" style="justify-content:center"><button class="btn" id="rsPlay">⏵ 自动播放</button><button class="btn secondary" id="rsNext">▶ 下一轮</button><button class="btn secondary" id="rsReset">↺ 重置</button></div><div class="swipe-hint">↔ 左右滑动查看完整动画</div><div class="svg-scroll" style="--diagram-width:900px"><svg id="rsSvg" viewbox="0 0 900 540"></svg></div><div class="rs-status" id="rsStatus"></div><div class="rs-desc" id="rsDesc"></div></div><div class="tbl-wrap"><table class="tbl"><tr><th>轮次</th><th>Rank 0</th><th>Rank 1</th><th>Rank 2</th><th>Rank 3</th></tr><tr><td>0</td><td>发 S3 / 收 S2</td><td>发 S0 / 收 S3</td><td>发 S1 / 收 S0</td><td>发 S2 / 收 S1</td></tr><tr><td>1</td><td>发 S2(Σ2) / 收 S1(Σ2)</td><td>发 S3(Σ2) / 收 S2(Σ2)</td><td>发 S0(Σ2) / 收 S3(Σ2)</td><td>发 S1(Σ2) / 收 S0(Σ2)</td></tr><tr><td>2</td><td>发 S1(Σ3) / 收 S0(Σ3)</td><td>发 S2(Σ3) / 收 S1(Σ3)</td><td>发 S3(Σ3) / 收 S2(Σ3)</td><td>发 S0(Σ3) / 收 S3(Σ3)</td></tr></table></div><div class="keypoint"><span class="t">结束状态</span>第 2 轮结束后，Rank 0 的 S0、Rank 1 的 S1、Rank 2 的 S2、Rank 3 的 S3 都已经包含 4 个 Rank 的贡献。正好得到下一阶段 AllGather 需要的起点。</div></section><section class="card orange" id="formula"><span class="sec-tag">第5章 · 把传播规律写成公式</span><h2>🧮 ReduceScatter 与 AllGather 的切片公式</h2><p>以下公式只对应本课采用的单向 Ring 编号约定。设当前 algorithm rank 为 r，子通信域大小为 P，轮次为 s（0≤s≤P−2）。本课单层示例中 algorithm rank 与 userRank 相同；若实际实现重排了 Rank，切片归属和最终输出必须按映射还原。P=1 没有通信轮次，只保留本地结果：</p><div class="compare-table"><div class="compare-card"><h4>ReduceScatter</h4><div class="formula">sendTo = (r + 1) mod P</div><div class="formula">recvFrom = (r + P - 1) mod P</div><div class="formula">txSlice = (r + P - s - 1) mod P</div><div class="formula">rxSlice = (r + P - s - 2) mod P</div></div><div class="compare-card"><h4>第9课 AllGather</h4><div class="formula">sendTo = (r + 1) mod P</div><div class="formula">recvFrom = (r + P - 1) mod P</div><div class="formula">txSlice = (r + P - s) mod P</div><div class="formula">rxSlice = (r + P - s - 1) mod P</div></div></div><div class="formula-card"><h4>为什么 ReduceScatter 要再提前一片</h4><p style="color:#cbd5e1">最后一轮时，Rank r 必须收到并完成属于自己的最终切片 S[r]。把 s=P-2 代入 <code>rxSlice</code>，正好得到 r。</p><div class="formula">rxSlice = (r + P - (P-2) - 2) mod P = r</div></div><div class="formula-lab"><div class="formula-controls"><h4 style="color:#1e40af;margin-bottom:10px">代入一次：r / P / s</h4><div class="row"><label>algorithm rank r<input id="fcR" min="0" type="number" value="0"/></label><label>子域大小 P<input id="fcP" max="16" min="1" type="number" value="4"/></label><label>轮次 s<input id="fcS" min="0" type="number" value="0"/></label></div><div class="formula-result" id="fcResult"></div></div><div class="stage" style="margin:0"><h4 style="color:#e2e8f0">这一轮谁发给谁、动哪两片</h4><div class="swipe-hint">↔ 左右滑动查看完整动画</div><div class="svg-scroll" style="--diagram-width:560px"><svg id="fcSvg" style="width:100%;max-width:560px;height:auto;display:block;margin:0 auto" viewbox="0 0 560 300"></svg></div></div></div></section><section class="card" id="compose"><span class="sec-tag">第6章 · 两课合流</span><h2>🧩 ReduceScatter 的终点，正好是 AllGather 的起点</h2><div class="compose-stage"><div class="ring-toolbar" style="justify-content:center"><button class="btn" id="composeNext">▶ 下一阶段</button><button class="btn secondary" id="composeReset">↺ 重置</button></div><div class="swipe-hint">↔ 左右滑动查看完整动画</div><div class="svg-scroll" style="--diagram-width:920px"><svg id="composeSvg" viewbox="0 0 920 360"></svg></div><div class="compose-steps"><div class="compose-step active" id="cp0"><b>① ReduceScatter</b>4 Rank → 4 个最终切片</div><div class="compose-step" id="cp1"><b>② AllGather</b>传播 4 个最终切片</div><div class="compose-step" id="cp2"><b>③ AllReduce</b>每个 Rank 获得完整规约结果</div></div></div><div class="keypoint"><span class="t">Ring AllReduce 的完整过程</span>先用 ReduceScatter 让每个最终切片吸收所有 Rank 的贡献，并把 S0～S3 留在对应 Rank；再用 AllGather 把这些已经规约完成的切片传播给所有 Rank。第二阶段不再做 Reduce，只负责数据传播。这里表达的是经典 Ring AllReduce 的算法阶段分解，并不表示 HCCL 产品实现一定会串行调用两个独立的公共 API。</div></section><section class="card orange" id="api"><span class="sec-tag">第7章 · 一次 API 调用带来了什么</span><h2>🧾 HcclReduceScatter 比 HcclAllGather 多了什么</h2><div class="codebox"><div class="bar"><i></i><i></i><i></i><span class="label">include/hccl.h</span></div><pre>extern HcclResult HcclReduceScatter(
+    void* sendBuf,
+    void* recvBuf,
+    uint64_t recvCount,
+    HcclDataType dataType,
+    HcclReduceOp op,
+    HcclComm comm,
+    aclrtStream stream);</pre></div><div class="compare-table"><div class="compare-card"><h4>第9课 AllGather</h4><p><code>sendCount</code> 表示当前 Rank 提供多少元素。</p><div class="formula">inputSize = sendCount × typeSize</div><div class="formula">outputSize = inputSize × rankSize</div></div><div class="compare-card"><h4>本课 ReduceScatter</h4><p><code>recvCount</code> 表示当前 Rank 最终接收多少元素。</p><div class="formula">outputSize = recvCount × typeSize</div><div class="formula">inputSize = outputSize × rankSize</div></div></div><div class="grid3"><div class="mini-card"><h4>recvCount</h4><p>定义最终落到当前 Rank 的结果元素数量。</p></div><div class="mini-card"><h4>op</h4><p>指定 SUM、MIN、MAX、PROD 等规约类型，是本课新增的核心语义。</p></div><div class="mini-card"><h4>comm / stream</h4><p>通信域与设备任务顺序和第9课一致，不再重复展开。</p></div></div><div class="source-note"><span class="t">真实仓依据</span>HCCL 当前公开头文件直接声明 <code>HcclReduceScatter(...)</code>；官方样例位于 <code>examples/<wbr/>02_collectives/<wbr/>04_reduce_scatter/<wbr/></code>。</div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>4 Rank、AllReduce 每 Rank 64个元素</th><th>每Rank输入</th><th>每Rank输出</th><th>count参数</th></tr></thead><tbody><tr><td>AllReduce</td><td>64</td><td>64</td><td>count=64</td></tr><tr><td>ReduceScatter</td><td>64</td><td>16</td><td>recvCount=16</td></tr><tr><td>AllGather</td><td>16</td><td>64</td><td>sendCount=16</td></tr></tbody></table></div><div class="keypoint"><span class="t">先限定等长切片</span><p>本练习每Rank输入的总元素数N须能被P整除，每片m=N/P。课程 Ring 只接受等长切片。若 <code>N</code> 不能被 <code>P</code> 整除，这个课程算法不参与选路。</p></div></section><section class="card orange" id="lab"><span class="sec-tag">第8章 · 两阶段数值实验</span><h2>🧪 从局部贡献算到完整结果</h2><p>用一个数代表一片数据。先观察 ReduceScatter 怎样累积贡献，再看 AllGather 如何传播已经规约完成的切片。</p><div class="number-lab" data-mode="ar" id="numberLab"><h3>🧪 逐轮查看收发和规约</h3><p>4P时使用本课的四组输入。每轮先形成全部发送消息，再统一接收规约；RS结束后，只取每个Rank自己的最终切片进入AG。上方的小环是链路图：每一步高亮本轮正在传递的链路，链路旁标注它携带的切片。</p><div class="lab-toolbar"><label>Rank数量 <select aria-label="数值实验Rank数量" id="numberP"><option>1</option><option>2</option><option>3</option><option selected="">4</option></select></label><button class="btn" id="numberNext" type="button">下一步 →</button><button class="btn secondary" id="numberPlay" type="button">⏵ 自动播放</button><button class="btn secondary" id="numberReset" type="button">↺ 重置</button><span class="lab-step" id="numberStep"></span></div><svg aria-hidden="true" id="labRing" viewBox="0 0 320 170"></svg><div class="number-grid" id="numberGrid"></div><div class="packet-list" id="numberPackets"></div><div aria-live="polite" class="lab-note" id="numberNote"></div><div class="lab-status" id="numberStatus"></div></div><div class="keypoint"><span class="t">核对 Rank 0 的 S0</span><p>4 Rank 示例中，S0 的四份贡献是1、2、3、4。ReduceScatter 第2轮结束时，Rank 0 的 <code>S0 = 10</code>，已包含所有 Rank 的贡献。切换到 AllGather 后，各 Rank 只提供自己负责的最终切片，三轮后每个 Rank 都得到 <code>[10, 100, 1000, 10000]</code>。</p></div>
+<p>数值实验在每轮开始时先取出各 Rank 要发送的数据，再统一接收。规约前检查两组来源是否重叠，结束时检查每片是否包含全部 Rank。选更少的 Rank 也可以观察两阶段如何衔接。只有1个 Rank 时没有远端通信。</p>
+</section><section class="card" id="reading">
+<span class="sec-tag">第9章 · 基线源码与通信资源</span>
+<h2>🔍 对照HCCL：两阶段怎样接起来</h2>
+<p>这里读的是应用课程补丁前的<code>770af06f</code>。沿已注册的AICPU算法<code>AicpuAllReduceSoleMeshConcur</code>，看同一个AllReduce Executor怎样准备RS和AG的资源，并在常规CCL Buffer路径中交接本Rank的规约结果。实际选路取决于本次调用条件。</p>
+
+<h3>第 1 站 · 一个AllReduce算法名绑定两个模板</h3>
+<p>第9课的公开<code>HcclAllGather</code>为AllGather选择算法。本例从<code>HcclAllReduce</code>进入，选中的AllReduce算法名对应一个执行器。在注册处可以同时看到RS和AG的模板类型。</p>
+<div class="codebox full-code"><div class="bar"><i></i><i></i><i></i><span class="label">src/ops/all_reduce/algorithm/executor/ins_v2_all_reduce_two_shot_sole_executor.cc · 将RS和AG模板绑定到同一个执行器（节选）</span></div><pre>REGISTER_EXECUTOR_BY_TWO_TEMPS(
+    HcclCMDType::HCCL_CMD_ALLREDUCE, AicpuAllReduceSoleMeshConcur, InsV2AllReduceTwoShotSoleExecutor, TopoMatchOneLevel,
+    InsTempReduceScatterMesh1DZAxisDetour, InsTempAllGatherMesh1D1DZAxisDetour);</pre></div>
+<p><code>TopoMatchOneLevel</code>提供单层拓扑匹配。两个模板依次负责规约分片和结果传播。第10章会在同一个执行器上新增课程算法名，绑定RS Ring模板和第9课的AG Ring模板。</p>
+
+<h3>第 2 站 · Executor给两个模板准备资源</h3>
+<p>Host侧<code>CalcRes()</code>分别调用两个模板的资源计算函数。合并时，从Thread数量及主Thread的Notify数量分别取两阶段较大值，从Thread的Notify需求按索引合并，单层Channel请求采用RS侧的结果。</p>
+<div class="codebox full-code"><div class="bar"><i></i><i></i><i></i><span class="label">src/ops/all_reduce/algorithm/executor/ins_v2_all_reduce_two_shot_sole_executor.cc · 分别计算并合并两阶段的资源请求（节选）</span></div><pre>    CHK_RET(reduceScatterTempAlg-&gt;CalcRes(comm, param, topoInfo, resReqReduceScatter));
+    CHK_RET(allGatherTempAlg-&gt;CalcRes(comm, param, topoInfo, resReqAllGather));
+
+    resourceRequest.slaveThreadNum = std::max(resReqReduceScatter.slaveThreadNum, resReqAllGather.slaveThreadNum);
+    // ……省略 Notify 数量合并……
+    resourceRequest.channels.resize(SOLE_EXECUTOR_LEVEL_NUM);
+    resourceRequest.channels[0] = resReqReduceScatter.channels[0];</pre></div>
+<p>进入<code>OrchestrateLoop()</code>后，<code>GenTempResource()</code>给两个阶段各准备一份<code>TemplateResource</code>。两份描述使用同一层的Channel映射，并各自从上下文取所需的Thread。</p>
+
+<h3>第 3 站 · RS写到哪里，AG就从哪里取</h3>
+<p>常规路径中，<code>GenBaseTempAlgParams()</code>把RS的输出指针和AG的输入指针都设为本地CCL Buffer首地址<code>resCtx.cclMem.addr</code>。RS输出和AG输入的基础偏移都是0。执行器另设<code>inCclBuffOffset_</code>作为RS工作区的起始偏移。</p>
+<div class="codebox full-code"><div class="bar"><i></i><i></i><i></i><span class="label">src/ops/all_reduce/algorithm/executor/ins_v2_all_reduce_two_shot_sole_executor.cc · 设置RS输出与AG输入缓冲区（节选）</span></div><pre>    SetTemplateBuffInfo(
+        tempAlgParamsReduceScatter, BufferType::INPUT, BufferType::HCCL_BUFFER, param.inputPtr, resCtx.cclMem.addr,
+        resCtx.cclMem);
+
+    SetTemplateBuffInfo(
+        tempAlgParamsAllGather, BufferType::HCCL_BUFFER, BufferType::OUTPUT, resCtx.cclMem.addr, param.outputPtr,
+        resCtx.cclMem);</pre></div>
+<p>沿用每Rank输入64个<code>int32</code>、4 Rank的例子。如果一批处理完，RS交给AG的是本Rank负责的16个已规约元素，共64B。以Rank 0为例，RS把完整的<code>S0</code>写到交接位置，AG从那里取<code>S0</code>，再收集其余Rank的结果。</p>
+<div class="codebox full-code"><div class="bar"><i></i><i></i><i></i><span class="label">src/ops/all_reduce/algorithm/executor/ins_v2_all_reduce_two_shot_sole_executor.cc · 按批编排RS和AG（节选）</span></div><pre>        GenTempAlgParamsReduceScatter(loop, currDataCount, processedDataCount, tempAlgParamsReduceScatter);
+    // ……省略对称内存分支……
+        CHK_RET(algTemplateReduceScatter-&gt;KernelRun(param, tempAlgParamsReduceScatter, templateResourceReduceScatter));
+    // ……省略对称内存分支……
+        GenTempAlgParamsAllGather(loop, currDataCount, processedDataCount, tempAlgParamsAllGather);
+    // ……省略对称内存分支……
+        CHK_RET(algTemplateAllGather-&gt;KernelRun(param, tempAlgParamsAllGather, templateResourceAllGather));</pre></div>
+<div class="keypoint"><span class="t">每批先规约，再传播</span><p><code>OrchestrateLoop()</code>先编排RS，再设置本批AG的参数并编排AG。两个<code>KernelRun()</code>都是模板内部入口，阶段之间的位置和依赖由执行器与模板共同落实。</p></div>
+
+<span id="resource-preview"></span><h3>🧰 一轮通信里的Thread、Channel与Notify</h3>
+<p>模板把通信步骤交给HCOMM数据面执行。HCCL通过<code>src/common/hcomm_dlsym/</code>动态加载HCOMM接口。看一轮接收规约时，可以从下面三个问题定位代码。</p>
+<div class="tbl-wrap"><table class="tbl"><thead><tr><th>资源</th><th>它回答的问题</th><th>在代码中看哪里</th></tr></thead><tbody>
+<tr><td>Thread</td><td>通信任务在哪个有序执行上下文中提交？</td><td><code>TemplateResource.threads</code>提供句柄，数据面接口接收<code>ThreadHandle</code>。</td></tr>
+<tr><td>Channel</td><td>本轮从哪个远端读，或向哪个远端写？</td><td><code>TemplateResource.channels</code>按对端Rank关联Channel。Ring用固定前驱和后继。</td></tr>
+<tr><td>Notify</td><td>什么时候能读取对端切片，或者继续下一步？</td><td>收发封装通过<code>Record</code>和<code>Wait</code>表达依赖，通知本身不搬运切片。</td></tr>
+</tbody></table></div>
+<div class="stage" style="margin-top:20px"><h4>🖥 一轮通信步骤里，三个资源怎样配合</h4><div class="swipe-hint">↔ 左右滑动查看完整图示</div><div class="svg-scroll" style="--diagram-width:920px">
+<svg style="width:100%;max-width:920px;height:auto;margin:0 auto;display:block" viewbox="0 0 920 320">
+<defs><marker id="rArrowFinal" markerheight="7" markerwidth="7" orient="auto" refx="6" refy="3.5"><path d="M0,0 L0,7 L7,3.5 z" fill="#60a5fa"></path></marker></defs>
+<rect fill="#111827" height="108" rx="16" stroke="#38bdf8" stroke-width="2" width="220" x="60" y="74"></rect>
+<text class="svgtext" fill="#fff" font-size="18" font-weight="800" text-anchor="middle" x="170" y="112">Thread</text>
+<text class="svgtext" fill="#cbd5e1" font-size="12" text-anchor="middle" x="170" y="139">排有序通信任务</text>
+<text class="svgtext" fill="#93c5fd" font-size="11" text-anchor="middle" x="170" y="161">组织读写、规约和通知</text>
+<rect fill="#111827" height="108" rx="16" stroke="#34d399" stroke-width="2" width="220" x="350" y="74"></rect>
+<text class="svgtext" fill="#fff" font-size="18" font-weight="800" text-anchor="middle" x="460" y="112">Channel</text>
+<text class="svgtext" fill="#cbd5e1" font-size="12" text-anchor="middle" x="460" y="139">连接具体远端 Rank</text>
+<text class="svgtext" fill="#a7f3d0" font-size="11" text-anchor="middle" x="460" y="161">数据读写落到 ChannelHandle</text>
+<rect fill="#111827" height="108" rx="16" stroke="#fbbf24" stroke-width="2" width="220" x="640" y="74"></rect>
+<text class="svgtext" fill="#fff" font-size="18" font-weight="800" text-anchor="middle" x="750" y="108">Notify</text>
+<text class="svgtext" fill="#fde68a" font-size="11" text-anchor="middle" x="750" y="136">Thread Notify：本地线程间同步</text>
+<text class="svgtext" fill="#fde68a" font-size="11" text-anchor="middle" x="750" y="158">Channel Notify：通道两端同步</text>
+<line marker-end="url(#rArrowFinal)" stroke="#60a5fa" stroke-width="2.6" x1="280" x2="340" y1="128" y2="128"></line>
+<line marker-end="url(#rArrowFinal)" stroke="#60a5fa" stroke-width="2.6" x1="570" x2="630" y1="128" y2="128"></line>
+<text class="svgtext" fill="#93c5fd" font-size="10.5" text-anchor="middle" x="310" y="111">指定通道</text>
+<text class="svgtext" fill="#93c5fd" font-size="10.5" text-anchor="middle" x="600" y="111">按依赖同步</text>
+<rect fill="#0f172a" height="56" rx="14" stroke="#334155" width="600" x="160" y="224"></rect>
+<text class="svgtext" fill="#bae6fd" font-size="13" font-weight="700" text-anchor="middle" x="460" y="249">Thread 决定任务顺序 · Channel 决定远端数据通路 · Notify 决定何时继续</text>
+<text class="svgtext" fill="#cbd5e1" font-size="11" text-anchor="middle" x="460" y="269">资源怎样计算、申请、绑定和回收，放到第 11 课继续展开</text>
+</svg>
+</div></div>
+<div class="keypoint"><span class="t">接下来应用课程补丁</span><p>到<a href="#device">第10章工程实践</a>查看新增的双Ring注册，再跟着Rank 0追踪<code>S0</code>的规约、交接和写出，最后用4 Rank定向ST验证。</p></div>
+</section>
+<section class="card orange" id="device">
+<span class="sec-tag">第10章 · 工程实践</span>
+<h2>🧰 接入 Ring AllReduce 并运行校验</h2>
+<p>继续使用第9课的 <code>hccl_ring_practice</code>。设备模板练习采用 <code>AICPU_TS</code>、单机4 Rank、单层 <code>MESH_1D</code>，组内 Rank 顺序为 <code>[0, 1, 2, 3]</code>。数据为 <code>int32</code>，规约为 <code>SUM</code>，输入输出不重叠。每 Rank 输入64个元素，切成4片，每片16个元素。可在CPU机器上用仓内ST仿真验证HCCL路径。</p>
+<h3>1. 在第9课分支应用增量补丁</h3>
+<p>先按<a data-course-link href="../09/#device">第9课工程实践</a>在固定基线 <code>770af06f</code> 上应用新版第9课补丁。打开 <code>ins_temp_all_gather_ring_course.h</code>，确认 <code>InsTempAllGatherRingCourse</code> 直接继承 <code>InsAlgTemplateBase</code>。接着下载本页的增量补丁，在同一个课程仓中应用。</p>
+<p>本课新增的 <code>InsTempReduceScatterRingCourse</code> 也直接继承 <code>InsAlgTemplateBase</code>。两个模板共用 <code>GetRingCourseStep()</code>，增量补丁同时移除为旧版第10课保留的步骤适配函数。</p>
+<div class="ctrl"><button type="button" class="btn" data-download="patch10" data-filename="lesson10-ring-allreduce.patch">↓ lesson10-ring-allreduce.patch</button></div><div class="fold"><details><summary>展开完整补丁 · lesson10-ring-allreduce.patch</summary><div class="fold-body"><div class="codebox full-code"><div class="bar"><i></i><i></i><i></i><span class="label">lesson10-ring-allreduce.patch</span></div><pre id="patch10">diff --git a/src/hccl_aicpu_kernel.cmake b/src/hccl_aicpu_kernel.cmake
+index b320c82e..258e97c6 100644
+--- a/src/hccl_aicpu_kernel.cmake
++++ b/src/hccl_aicpu_kernel.cmake
+@@ -86,6 +86,7 @@ add_library(hccl_aicpu_kernel SHARED
+     ${CMAKE_CURRENT_SOURCE_DIR}/ops/reduce_scatter/algorithm/executor/ins_v2_reduce_scatter_sequence_executor_3level.cc
+     ${CMAKE_CURRENT_SOURCE_DIR}/ops/reduce_scatter/algorithm/template/aicpu/ins_temp_reduce_scatter_mesh_1D.cc
+     ${CMAKE_CURRENT_SOURCE_DIR}/ops/reduce_scatter/algorithm/template/aicpu/ins_temp_reduce_scatter_nhr.cc
++    ${CMAKE_CURRENT_SOURCE_DIR}/ops/reduce_scatter/algorithm/template/aicpu/ins_temp_reduce_scatter_ring_course.cc
+     ${CMAKE_CURRENT_SOURCE_DIR}/ops/all_reduce/algorithm/template/aicpu/ins_temp_reduce_scatter_hd.cc
+     ${CMAKE_CURRENT_SOURCE_DIR}/ops/reduce_scatter/algorithm/template/aicpu/ins_temp_reduce_scatter_mesh_1D_meshchunk.cc
+     ${CMAKE_CURRENT_SOURCE_DIR}/ops/reduce_scatter/algorithm/template/aicpu/ins_temp_reduce_scatter_aicpu_reduce_nhr.cc
+diff --git a/src/ops/all_reduce/algorithm/executor/ins_v2_all_reduce_two_shot_sole_executor.cc b/src/ops/all_reduce/algorithm/executor/ins_v2_all_reduce_two_shot_sole_executor.cc
+index 88cd18e0..12f3f92d 100644
+--- a/src/ops/all_reduce/algorithm/executor/ins_v2_all_reduce_two_shot_sole_executor.cc
++++ b/src/ops/all_reduce/algorithm/executor/ins_v2_all_reduce_two_shot_sole_executor.cc
+@@ -11,6 +11,9 @@
+ #include "ins_v2_all_reduce_two_shot_sole_executor.h"
+ #include "executor_common_ops.h"
+ #include "ins_temp_reduce_scatter_mesh_1D_Z_axis_detour.h"
++#include "ins_temp_reduce_scatter_ring_course.h"
++#include "ins_temp_all_gather_ring_course.h"
++#include "ring_course_common.h"
+ #include "ins_temp_all_gather_mesh_1D_Z_axis_detour.h"
+ #include "alg_attrs_registry.h"
+ #include "auto_selector_base.h"
+@@ -402,4 +405,18 @@ REGISTER_ALG_ATTRS(
+         u64 perRankSize = opParam.DataDes.count * DATATYPE_SIZE_TABLE[opParam.DataDes.dataType];
+         return perRankSize &gt; 4ULL * 1024 * 1024 * 1024;
+     });
++
++REGISTER_EXECUTOR_BY_TWO_TEMPS(
++    HcclCMDType::HCCL_CMD_ALLREDUCE, AicpuAllReduceSoleRingCourse, InsV2AllReduceTwoShotSoleExecutor,
++    TopoMatchOneLevel, InsTempReduceScatterRingCourse, InsTempAllGatherRingCourse);
++REGISTER_ALG_ATTRS(
++    AicpuAllReduceSoleRingCourse, a.opType = HcclCMDType::HCCL_CMD_ALLREDUCE; a.engine = OpExecuteConfig::AICPU_TS;
++    a.algoTypes = {AlgoType::UNKNOWN}; topo.maxTopoLevelNum = 1; topo.supportLevel0Topos = LEVEL0_TOPO_MESH_1D;
++    topo.maxSupportRankSize = RING_COURSE_RANKS; topo.topoPrecondCheck = RingCourseTopo;
++    op.supportedDataTypes = {HCCL_DATA_TYPE_INT32}; op.isSupportInplace = false; op.isSupportProd = false;
++    op.opCustomCheck = [](const OpParam&amp; param, const TopoInfoWithNetLayerDetails*) {
++        return RingCourseSmallData(param, 1) &amp;&amp; param.reduceType == HCCL_REDUCE_SUM
++               &amp;&amp; param.DataDes.count % RING_COURSE_RANKS == 0;
++    };
++    op.opPriorityCheck = op.opCustomCheck;);
+ } // namespace ops_hccl
+diff --git a/src/ops/op_common/algorithm/template/ring_course_common.h b/src/ops/op_common/algorithm/template/ring_course_common.h
+index a5d66371..0fbec2e1 100644
+--- a/src/ops/op_common/algorithm/template/ring_course_common.h
++++ b/src/ops/op_common/algorithm/template/ring_course_common.h
+@@ -82,20 +82,6 @@ inline RingCoursePlan GetRingCourseStep(u32 rank, u32 step, u32 shift)
+         (rank + RING_COURSE_RANKS - step - shift - 1) % RING_COURSE_RANKS};
+ }
+ 
+-// 第10课的 ReduceScatter 复用这份计划，并适配到它的步骤描述类型。
+-inline AicpuNHRStepInfo RingCourseStep(u32 rank, u32 step, u32 shift)
+-{
+-    const auto plan = GetRingCourseStep(rank, step, shift);
+-    AicpuNHRStepInfo info;
+-    info.step = step;
+-    info.myRank = rank;
+-    info.toRank = plan.toRank;
+-    info.fromRank = plan.fromRank;
+-    info.nSlices = 1;
+-    info.txSliceIdxs = {plan.txSlice};
+-    info.rxSliceIdxs = {plan.rxSlice};
+-    return info;
+-}
+ } // namespace ops_hccl
+ 
+ #endif
+diff --git a/src/ops/reduce_scatter/algorithm/template/aicpu/CMakeLists.txt b/src/ops/reduce_scatter/algorithm/template/aicpu/CMakeLists.txt
+index 4b49a213..2223fa35 100644
+--- a/src/ops/reduce_scatter/algorithm/template/aicpu/CMakeLists.txt
++++ b/src/ops/reduce_scatter/algorithm/template/aicpu/CMakeLists.txt
+@@ -11,6 +11,7 @@
+ set(src_list
+     ${CMAKE_CURRENT_SOURCE_DIR}/ins_temp_reduce_scatter_mesh_1D.cc
+     ${CMAKE_CURRENT_SOURCE_DIR}/ins_temp_reduce_scatter_nhr.cc
++    ${CMAKE_CURRENT_SOURCE_DIR}/ins_temp_reduce_scatter_ring_course.cc
+     ${CMAKE_CURRENT_SOURCE_DIR}/ins_temp_reduce_scatter_mesh_1D_meshchunk.cc
+     ${CMAKE_CURRENT_SOURCE_DIR}/ins_temp_reduce_scatter_aicpu_reduce_nhr.cc
+     ${CMAKE_CURRENT_SOURCE_DIR}/ins_temp_reduce_scatter_aicpu_reduce_nhr_pcie.cc
+diff --git a/src/ops/reduce_scatter/algorithm/template/aicpu/ins_temp_reduce_scatter_ring_course.cc b/src/ops/reduce_scatter/algorithm/template/aicpu/ins_temp_reduce_scatter_ring_course.cc
+new file mode 100644
+index 00000000..4190a46f
+--- /dev/null
++++ b/src/ops/reduce_scatter/algorithm/template/aicpu/ins_temp_reduce_scatter_ring_course.cc
+@@ -0,0 +1,117 @@
++/**
++ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
++ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
++ * CANN Open Software License Agreement Version 2.0 (the "License").
++ * Please refer to the License for details. You may not use this file except in compliance with the License.
++ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
++ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
++ * See LICENSE in the root of the software repository for the full text of the License.
++ */
++
++
++#include "ins_temp_reduce_scatter_ring_course.h"
++#include "alg_data_trans_wrapper.h"
++#include "ring_course_common.h"
++
++namespace ops_hccl {
++
++std::vector&lt;CostModelParam&gt; InsTempReduceScatterRingCourse::CalcCostCoeff(CalcCostCoeffParam param)
++{
++    const int steps = RING_COURSE_RANKS - 1;
++    const int taskNum = 5 * steps + RING_COURSE_RANKS + 1; // 每轮一次规约传输和四次通知操作
++    auto* costModel = CostModelManager::Global();
++    CostModelParam cost{};
++    costModel-&gt;CalcMeshParam(
++        param.dataRatio * steps, CommTopo::COMM_TOPO_1DMESH, 0, RING_COURSE_RANKS, cost.A);
++    costModel-&gt;CalcLocalCopyParams(param.dataRatio * (RING_COURSE_RANKS + 1), EngineType::AICPU, cost.B);
++    costModel-&gt;CalcLatencyParams(taskNum, EngineType::AICPU, cost.C);
++    costModel-&gt;CalcLaunchParams(taskNum, EngineType::AICPU, cost.D);
++    return {cost};
++}
++
++HcclResult InsTempReduceScatterRingCourse::CalcRes(
++    HcclComm comm, const OpParam&amp; param, const TopoInfoWithNetLayerDetails* topoInfo,
++    AlgResourceRequest&amp; resourceRequest)
++{
++    (void)topoInfo;
++    CHK_PRT_RET(!RingCourseSmallData(param, 1) || param.reduceType != HCCL_REDUCE_SUM ||
++            param.DataDes.count % RING_COURSE_RANKS != 0,
++        HCCL_ERROR("[RingCourse] expected an equal-slice int32 SUM AllReduce"), HCCL_E_NOT_SUPPORT);
++    resourceRequest.channels.resize(1);
++    CHK_RET(CreateRingCourseChannels(comm, param, myRank_, subCommRanks_, resourceRequest.channels.front()));
++    return GetRes(resourceRequest);
++}
++
++HcclResult InsTempReduceScatterRingCourse::GetRes(AlgResourceRequest&amp; resourceRequest) const
++{
++    resourceRequest.slaveThreadNum = 0;
++    resourceRequest.notifyNumOnMainThread = 0;
++    resourceRequest.notifyNumPerThread.clear();
++    return HCCL_SUCCESS;
++}
++
++u64 InsTempReduceScatterRingCourse::CalcScratchMultiple(BufferType inBuffType, BufferType outBuffType)
++{
++    (void)inBuffType;
++    (void)outBuffType;
++    return RING_COURSE_RANKS;
++}
++
++HcclResult InsTempReduceScatterRingCourse::KernelRun(
++    const OpParam&amp; param, const TemplateDataParams&amp; data, TemplateResource&amp; resource)
++{
++    CHK_PRT_RET(param.supportSymmetricMemory,
++        HCCL_ERROR("[RingCourse] expected the CCL buffer path"), HCCL_E_NOT_SUPPORT);
++    const u64 sliceSize = data.sliceSize;
++    CHK_PRT_RET(templateRankSize_ != RING_COURSE_RANKS || resource.threads.empty() || data.repeatNum != 1 ||
++            (data.tailSize != 0 &amp;&amp; data.tailSize != sliceSize),
++        HCCL_ERROR("[RingCourse] expected one thread, one repeat and four equal slices"), HCCL_E_NOT_SUPPORT);
++    u32 rank = 0;
++    const auto&amp; ranks = subCommRanks_.front();
++    CHK_RET(GetAlgRank(myRank_, ranks, rank));
++    const auto neighbors = GetRingCourseStep(rank, 0, 1);
++    const auto send = resource.channels.find(ranks[neighbors.toRank]);
++    const auto recv = resource.channels.find(ranks[neighbors.fromRank]);
++    CHK_PRT_RET(send == resource.channels.end() || recv == resource.channels.end() ||
++            send-&gt;second.size() != 1 || recv-&gt;second.size() != 1,
++        HCCL_ERROR("[RingCourse] expected a channel to each ring neighbor"), HCCL_E_INTERNAL);
++
++    const auto&amp; buff = data.buffInfo;
++    const auto&amp; thread = resource.threads.front();
++    const auto&amp; sendChannel = send-&gt;second.front();
++    const auto&amp; recvChannel = recv-&gt;second.front();
++    const bool read = IsPcieProtocol(resource.channels);
++    void* work = buff.hcclBuff.addr;
++    const u64 base = buff.hcclBuffBaseOff;
++    const u64 count = sliceSize / DATATYPE_SIZE_TABLE[param.DataDes.dataType];
++
++    // 每个切片槽先放入本 Rank 的贡献。
++    for (u32 slice = 0; slice &lt; RING_COURSE_RANKS; ++slice) {
++        const DataSlice src(buff.inputPtr, buff.inBuffBaseOff + slice * data.inputSliceStride, sliceSize, count);
++        const DataSlice dst(work, base + slice * sliceSize, sliceSize, count);
++        CHK_RET(LocalCopy(thread, src, dst));
++    }
++
++    for (u32 step = 0; step &lt; RING_COURSE_RANKS - 1; ++step) {
++        const auto plan = GetRingCourseStep(rank, step, 1);
++        const u64 txOffset = base + plan.txSlice * sliceSize;
++        const u64 rxOffset = base + plan.rxSlice * sliceSize;
++        const SendRecvReduceInfo io{
++            {sendChannel, recvChannel},
++            {{{DataSlice(work, txOffset, sliceSize, count)},
++                {DataSlice(sendChannel.remoteCclMem.addr, txOffset, sliceSize, count)}},
++             {{DataSlice(recvChannel.remoteCclMem.addr, rxOffset, sliceSize, count)},
++                {DataSlice(work, rxOffset, sliceSize, count)}}},
++            param.DataDes.dataType, param.reduceType};
++        CHK_RET(read ? SendRecvReadReduce(io, thread) : SendRecvBatchWriteReduce(io, thread));
++        HCCL_INFO("[RingCourse][RS] rank[%u] step[%u/%u] tx[%u] rx[%u]",
++            myRank_, step, RING_COURSE_RANKS - 1, plan.txSlice, plan.rxSlice);
++    }
++
++    // 把完整的本 Rank 切片交给下一阶段。
++    const DataSlice src(work, base + rank * sliceSize, sliceSize, count);
++    const DataSlice dst(buff.outputPtr, buff.outBuffBaseOff + rank * data.outputSliceStride, sliceSize, count);
++    return LocalCopy(thread, src, dst);
++}
++
++} // namespace ops_hccl
+diff --git a/src/ops/reduce_scatter/algorithm/template/aicpu/ins_temp_reduce_scatter_ring_course.h b/src/ops/reduce_scatter/algorithm/template/aicpu/ins_temp_reduce_scatter_ring_course.h
+new file mode 100644
+index 00000000..d2c28fa2
+--- /dev/null
++++ b/src/ops/reduce_scatter/algorithm/template/aicpu/ins_temp_reduce_scatter_ring_course.h
+@@ -0,0 +1,39 @@
++/**
++ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
++ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
++ * CANN Open Software License Agreement Version 2.0 (the "License").
++ * Please refer to the License for details. You may not use this file except in compliance with the License.
++ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
++ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
++ * See LICENSE in the root of the software repository for the full text of the License.
++ */
++
++#ifndef INS_TEMP_REDUCE_SCATTER_RING_COURSE_H
++#define INS_TEMP_REDUCE_SCATTER_RING_COURSE_H
++
++#include "alg_v2_template_base.h"
++
++namespace ops_hccl {
++
++class InsTempReduceScatterRingCourse : public InsAlgTemplateBase {
++public:
++    using InsAlgTemplateBase::InsAlgTemplateBase;
++
++    static std::vector&lt;CostModelParam&gt; CalcCostCoeff(CalcCostCoeffParam param);
++
++    std::string Describe() const override { return "ReduceScatter Ring course"; }
++    HcclResult CalcRes(
++        HcclComm comm, const OpParam&amp; param, const TopoInfoWithNetLayerDetails* topoInfo,
++        AlgResourceRequest&amp; resourceRequest) override;
++    HcclResult GetRes(AlgResourceRequest&amp; resourceRequest) const override;
++    u64 GetThreadNum() const override { return 1; }
++    u64 CalcScratchMultiple(BufferType inBuffType, BufferType outBuffType) override;
++    void GetNotifyIdxMainToSub(std::vector&lt;u32&gt;&amp; notifyIdxMainToSub) override { notifyIdxMainToSub.clear(); }
++    void GetNotifyIdxSubToMain(std::vector&lt;u32&gt;&amp; notifyIdxSubToMain) override { notifyIdxSubToMain.clear(); }
++    HcclResult KernelRun(
++        const OpParam&amp; param, const TemplateDataParams&amp; data, TemplateResource&amp; resource) override;
++};
++
++} // namespace ops_hccl
++
++#endif // INS_TEMP_REDUCE_SCATTER_RING_COURSE_H
+diff --git a/test/st/algorithm/testcase/all_reduce_testcase.cc b/test/st/algorithm/testcase/all_reduce_testcase.cc
+index 04fca128..5b67a77e 100644
+--- a/test/st/algorithm/testcase/all_reduce_testcase.cc
++++ b/test/st/algorithm/testcase/all_reduce_testcase.cc
+@@ -8,6 +8,8 @@
+  * See LICENSE in the root of the software repository for the full text of the License.
+  */
+ 
++#include &lt;cstdlib&gt;
++#include &lt;cstring&gt;
+ #include &lt;algorithm&gt;
+ #include &lt;thread&gt;
+ #include "gtest/gtest.h"
+@@ -294,3 +296,21 @@ TEST_F(ST_ALL_REDUCE_TEST, st_all_reduce_hcclbuff_add_1)
+     HcclReduceOp reduceOp = HcclReduceOp::HCCL_REDUCE_MIN;
+     RunAllReduceCase(topoMeta, dataCount, dataType, dataTypeSize, reduceOp);
+ }
++
++extern uint32_t logLevel;
++
++TEST_F(ST_ALL_REDUCE_TEST, course_ring_allreduce_4rank)
++{
++    const char* enabled = std::getenv("HCCL_RING_COURSE");
++    if (enabled == nullptr || std::strcmp(enabled, "1") != 0) {
++        GTEST_SKIP() &lt;&lt; "Set HCCL_RING_COURSE=1 to run this exercise";
++    }
++    const uint32_t savedLogLevel = logLevel;
++    logLevel = 1;
++    testing::internal::CaptureStdout();
++    RunAllReduceCase(TopoMeta{{{0, 1, 2, 3}}}, 64, HCCL_DATA_TYPE_INT32, sizeof(int32_t), HCCL_REDUCE_SUM);
++    const auto log = testing::internal::GetCapturedStdout();
++    logLevel = savedLogLevel;
++    EXPECT_NE(log.find("[RingCourse][AG] rank[0] step[2/3] tx[2] rx[1]"), std::string::npos) &lt;&lt; log;
++    EXPECT_NE(log.find("[RingCourse][RS] rank[0] step[2/3] tx[1] rx[0]"), std::string::npos) &lt;&lt; log;
++}
+diff --git a/test/st/algorithm/utils/src/aicpu/CMakeLists.txt b/test/st/algorithm/utils/src/aicpu/CMakeLists.txt
+index 28270d58..2ee932f8 100644
+--- a/test/st/algorithm/utils/src/aicpu/CMakeLists.txt
++++ b/test/st/algorithm/utils/src/aicpu/CMakeLists.txt
+@@ -228,6 +228,7 @@ add_library(hccl_aicpu_kernel SHARED
+     ${HCCL_DEV_BASE}/src/ops/reduce_scatter/algorithm/executor/ins_v2_reduce_scatter_sequence_executor_3level_dpu.cc
+     ${HCCL_DEV_BASE}/src/ops/reduce_scatter/algorithm/template/aicpu/ins_temp_reduce_scatter_mesh_1D.cc
+     ${HCCL_DEV_BASE}/src/ops/reduce_scatter/algorithm/template/aicpu/ins_temp_reduce_scatter_nhr.cc
++    ${HCCL_DEV_BASE}/src/ops/reduce_scatter/algorithm/template/aicpu/ins_temp_reduce_scatter_ring_course.cc
+     ${HCCL_DEV_BASE}/src/ops/reduce_scatter/algorithm/template/aicpu/ins_temp_reduce_scatter_mesh_1D_meshchunk.cc
+     ${HCCL_DEV_BASE}/src/ops/reduce_scatter/algorithm/template/aicpu/ins_temp_reduce_scatter_mesh_1D_Z_axis_detour.cc
+     ${HCCL_DEV_BASE}/src/ops/reduce_scatter/algorithm/template/aicpu/ins_temp_reduce_scatter_mesh_1d_dpu.cc
+</pre></div></div></details></div><div class="codebox full-code"><div class="bar"><i></i><i></i><i></i><span class="label">在课程仓根目录执行</span></div><pre>PATCH10="${PATCH10:-$HOME/Downloads/lesson10-ring-allreduce.patch}"
+# 如果补丁下载到 Windows，可把上一行改成以下形式，并换成实际路径
+# PATCH10="/mnt/c/Users/Admin/Downloads/lesson10-ring-allreduce.patch"
+git apply --check "$PATCH10" &amp;&amp;
+git apply "$PATCH10" &amp;&amp;
+git diff --check</pre></div>
+<h3 id="ringSource">2. 跟着 Rank 0 的 S0 读源码</h3>
+<p>以下摘录来自固定基线 <code>770af06f</code> 依次应用第9课、第10课补丁后的代码。每 Rank 输入64个 <code>int32</code>，每片16个元素、64B。跟着 Rank 0 看 <code>S0</code> 怎样完成规约、交给 AllGather，再写入输出。</p>
+<div class="stage trace-stage" id="patchedTrace"><div class="trace-scroll">
+<div class="trace-line" id="arTraceLine"><div class="trace-node active"><span class="pulse"></span><b>REGISTER_EXECUTOR_BY_TWO_TEMPS</b><span>注册两个 Ring 模板</span></div><div class="trace-arrow">→</div><div class="trace-node"><span class="pulse"></span><b>ReduceScatter</b><span>第2轮完成 S0 的规约</span></div><div class="trace-arrow">→</div><div class="trace-node"><span class="pulse"></span><b>OrchestrateLoop</b><span>把 S0 交给 AllGather</span></div><div class="trace-arrow">→</div><div class="trace-node"><span class="pulse"></span><b>AllGather</b><span>传播并写出4片结果</span></div></div></div>
+<div class="ctrl"><button class="btn" type="button" id="arTraceNext">▶ 下一站</button><button class="btn secondary" type="button" id="arTraceReset">↺ 重置</button></div>
+<div class="trace-desc" id="arTraceDesc" aria-live="polite"></div></div>
+<h4>第 1 站 · 用一个算法名注册两个模板</h4>
+<p>选中 <code>AicpuAllReduceSoleRingCourse</code> 后，<code>InsV2AllReduceTwoShotSoleExecutor</code> 先调用本课的 RS 模板，再调用第9课的 AG 模板。注册项限定单层 <code>MESH_1D</code>、<code>AICPU_TS</code>、单算子模式、4 Rank、非原地 <code>int32 SUM</code>，且每 Rank 输入字节数不超过256KiB、元素数能被4整除。<code>RingCourseTopo</code> 还检查 <code>HCCL_RING_COURSE=1</code>，并排除顶层 UBoE 和第0层 PCIe 混插。</p>
+<div class="codebox full-code"><div class="bar"><i></i><i></i><i></i><span class="label">src/ops/all_reduce/algorithm/executor/ins_v2_all_reduce_two_shot_sole_executor.cc · 绑定 RS 和 AG 模板（节选）</span></div><pre>REGISTER_EXECUTOR_BY_TWO_TEMPS(
+    HcclCMDType::HCCL_CMD_ALLREDUCE, AicpuAllReduceSoleRingCourse, InsV2AllReduceTwoShotSoleExecutor,
+    TopoMatchOneLevel, InsTempReduceScatterRingCourse, InsTempAllGatherRingCourse);
+REGISTER_ALG_ATTRS(
+    AicpuAllReduceSoleRingCourse, a.opType = HcclCMDType::HCCL_CMD_ALLREDUCE; a.engine = OpExecuteConfig::AICPU_TS;
+    a.algoTypes = {AlgoType::UNKNOWN}; topo.maxTopoLevelNum = 1; topo.supportLevel0Topos = LEVEL0_TOPO_MESH_1D;
+    topo.maxSupportRankSize = RING_COURSE_RANKS; topo.topoPrecondCheck = RingCourseTopo;
+    op.supportedDataTypes = {HCCL_DATA_TYPE_INT32}; op.isSupportInplace = false; op.isSupportProd = false;
+    op.opCustomCheck = [](const OpParam&amp; param, const TopoInfoWithNetLayerDetails*) {
+        return RingCourseSmallData(param, 1) &amp;&amp; param.reduceType == HCCL_REDUCE_SUM
+               &amp;&amp; param.DataDes.count % RING_COURSE_RANKS == 0;
+    };
+    op.opPriorityCheck = op.opCustomCheck;);</pre></div>
+<p>Host 的 <code>CalcRes()</code> 分别计算两阶段的需求。两个模板都只使用主 Thread，并且为同一组邻居各请求一条非 RoCE Channel。执行器取两阶段 Thread 需求的最大值，沿用 RS 的 Channel 请求。到了 Device，两个模板复用这组实际资源。</p>
+<h4>第 2 站 · 在 RS 的最后一轮完成 S0</h4>
+<p><code>KernelRun()</code> 先把本 Rank 的4片输入拷到 CCL Buffer 的 RS 工作区。<code>base</code> 是这块工作区相对于 CCL Buffer 起点的偏移。接下来，<code>GetRingCourseStep(rank, step, 1)</code> 用移位量1算出每轮的切片编号，保证最后一轮 Rank <code>r</code> 正好收到 <code>S[r]</code> 的部分结果。</p>
+<div class="codebox full-code"><div class="bar"><i></i><i></i><i></i><span class="label">src/ops/reduce_scatter/algorithm/template/aicpu/ins_temp_reduce_scatter_ring_course.cc · 准备本地贡献并逐轮规约（节选）</span></div><pre>    // 每个切片槽先放入本 Rank 的贡献。
+    for (u32 slice = 0; slice &lt; RING_COURSE_RANKS; ++slice) {
+        const DataSlice src(buff.inputPtr, buff.inBuffBaseOff + slice * data.inputSliceStride, sliceSize, count);
+        const DataSlice dst(work, base + slice * sliceSize, sliceSize, count);
+        CHK_RET(LocalCopy(thread, src, dst));
+    }
+
+    for (u32 step = 0; step &lt; RING_COURSE_RANKS - 1; ++step) {
+        const auto plan = GetRingCourseStep(rank, step, 1);
+        const u64 txOffset = base + plan.txSlice * sliceSize;
+        const u64 rxOffset = base + plan.rxSlice * sliceSize;
+        const SendRecvReduceInfo io{
+            {sendChannel, recvChannel},
+            {{{DataSlice(work, txOffset, sliceSize, count)},
+                {DataSlice(sendChannel.remoteCclMem.addr, txOffset, sliceSize, count)}},
+             {{DataSlice(recvChannel.remoteCclMem.addr, rxOffset, sliceSize, count)},
+                {DataSlice(work, rxOffset, sliceSize, count)}}},
+            param.DataDes.dataType, param.reduceType};
+        CHK_RET(read ? SendRecvReadReduce(io, thread) : SendRecvBatchWriteReduce(io, thread));
+        HCCL_INFO("[RingCourse][RS] rank[%u] step[%u/%u] tx[%u] rx[%u]",
+            myRank_, step, RING_COURSE_RANKS - 1, plan.txSlice, plan.rxSlice);
+    }</pre></div>
+<p>第2轮是第三次通信。Rank 0 把 <code>S1</code> 发给 Rank 1，发送偏移是 <code>base + 64B</code>。它从 Rank 3 得到 <code>S0</code> 的部分结果，目标偏移是 <code>base + 0B</code>。收到的部分结果已有 Rank 1、2、3 的贡献，与 Rank 0 留在该槽的本地贡献做 SUM，得到完整的 <code>S0</code>。</p>
+<p>PCIe 读路径用 <code>SendRecvReadReduce()</code> 从前驱读取并规约，写路径用 <code>SendRecvBatchWriteReduce()</code> 写入对端并规约。两个方向使用固定的邻居 Channel，封装负责这一轮搬运和规约前后的通知。</p>
+<h4>第 3 站 · RS 写出的位置就是 AG 读入的位置</h4>
+<p>常规 CCL Buffer 路径中，执行器用 <code>GenBaseTempAlgParams()</code> 把 RS 的 <code>outputPtr</code> 和 AG 的 <code>inputPtr</code> 都设为本地 CCL Buffer 首地址。RS 工作区从 <code>inCclBuffOffset_</code> 开始，和交接给 AG 的起始区域分开。</p>
+<div class="codebox full-code"><div class="bar"><i></i><i></i><i></i><span class="label">src/ops/all_reduce/algorithm/executor/ins_v2_all_reduce_two_shot_sole_executor.cc · 把两阶段的 Buffer 地址接起来（节选）</span></div><pre>    SetTemplateBuffInfo(
+        tempAlgParamsReduceScatter, BufferType::INPUT, BufferType::HCCL_BUFFER, param.inputPtr, resCtx.cclMem.addr,
+        resCtx.cclMem);
+
+    SetTemplateBuffInfo(
+        tempAlgParamsAllGather, BufferType::HCCL_BUFFER, BufferType::OUTPUT, resCtx.cclMem.addr, param.outputPtr,
+        resCtx.cclMem);</pre></div>
+<div class="codebox full-code"><div class="bar"><i></i><i></i><i></i><span class="label">src/ops/reduce_scatter/algorithm/template/aicpu/ins_temp_reduce_scatter_ring_course.cc · 只写出本 Rank 的最终切片（节选）</span></div><pre>    // 把完整的本 Rank 切片交给下一阶段。
+    const DataSlice src(work, base + rank * sliceSize, sliceSize, count);
+    const DataSlice dst(buff.outputPtr, buff.outBuffBaseOff + rank * data.outputSliceStride, sliceSize, count);
+    return LocalCopy(thread, src, dst);
+}</pre></div>
+<p>RS 的 <code>outBuffBaseOff = 0</code>，<code>outputSliceStride = 0</code>。因此每个 Rank 都把自己完成的那一片拷到<b>自己</b>的 CCL Buffer 起点。AG 用 <code>inBuffBaseOff = 0</code> 和 <code>inputSliceStride = 0</code> 从同一位置取这片。<code>OrchestrateLoop()</code> 先执行 RS 的 <code>KernelRun()</code>，再准备 AG 的参数并执行 AG。两阶段在同一条主 Thread 上依次提交通信操作。</p>
+<h4>第 4 站 · AG 将最终切片传播到用户输出</h4>
+<p>AG 开始时，每个 Rank 只有自己的最终切片。模板把本地片放到对应槽位。Rank 0 的本地片已经在0号槽位，可以跳过这次拷贝。Rank 0 第0轮把 <code>S0</code> 传给 Rank 1，第1轮由 Rank 1 传给 Rank 2，第2轮由 Rank 2 传给 Rank 3。AG 只搬运，整个过程中每片的规约结果保持不变。</p>
+<div class="codebox full-code"><div class="bar"><i></i><i></i><i></i><span class="label">src/ops/all_gather/algorithm/template/aicpu/ins_temp_all_gather_ring_course.cc · 把四片按 Rank 顺序拷到用户输出（节选）</span></div><pre>    // 对称窗口路径已经写入输出。常规路径从 CCL Buffer 按 Rank 顺序拷出。
+    if (!direct) {
+        for (u32 slice = 0; slice &lt; RING_COURSE_RANKS; ++slice) {
+            const DataSlice src(work, base + slice * stride, sliceSize, count);
+            const DataSlice dst(buff.outputPtr, buff.outBuffBaseOff + slice * data.outputSliceStride, sliceSize, count);
+            CHK_RET(LocalCopy(thread, src, dst));
+        }
+    }</pre></div>
+<div class="keypoint"><span class="t">同一片 S0 的三个位置</span><p>Rank 0 先在 RS 工作区的0号槽位完成 <code>S0</code>，再把它拷到本地 CCL Buffer 起点交给 AG。三轮 AG 结束，<code>S0</code> 写到每个 Rank 的用户输出偏移0B处，<code>S1</code>、<code>S2</code>、<code>S3</code> 随后占用64B、128B、192B处的槽位。</p></div>
+<h3>3. 编译并检查两阶段</h3>
+<p>在兼容的 Linux 或 WSL 环境中，按课程仓 <code>docs/zh/build/build.md</code> 准备与固定基线配套的 CANN Toolkit 和构建工具。在同一个 Bash 终端、课程仓根目录依次重建 Host 和运行 ST。定向 ST 使用新构建的库，在 CPU 上仿真950设备的任务图。Device 交叉编译用于单独生成设备产物。</p>
+<div class="codebox full-code"><div class="bar"><i></i><i></i><i></i><span class="label">准备 CANN 环境并重建 Host</span></div><pre>CANN_ROOT="${CANN_ROOT:-${ASCEND_HOME_PATH:-/usr/local/Ascend/cann}}"
+if [ ! -r "$CANN_ROOT/set_env.sh" ] &amp;&amp; [ -r build/course-host/CMakeCache.txt ]; then
+    CANN_ROOT=$(sed -n 's/^ASCEND_INSTALL_PATH:[^=]*=//p' build/course-host/CMakeCache.txt)
+fi
+if [ ! -r "$CANN_ROOT/set_env.sh" ]; then
+    read -r -p '请输入 CANN 安装目录（含 set_env.sh）：' CANN_ROOT
+    CANN_ROOT=$(realpath "$CANN_ROOT")
+fi
+if [ -r "$CANN_ROOT/set_env.sh" ] &amp;&amp; [ -r "$CANN_ROOT/include/version/cann_version.h" ]; then
+    source "$CANN_ROOT/set_env.sh" &amp;&amp;
+    export ASCEND_HOME_PATH="$CANN_ROOT" &amp;&amp;
+    cmake -S . -B build/course-host -DCMAKE_BUILD_TYPE=Release \
+      -DASCEND_INSTALL_PATH="$CANN_ROOT" \
+      -DASCEND_CANN_PACKAGE_PATH="$CANN_ROOT" \
+      -DCANN_3RD_LIB_PATH="$PWD/third_party" &amp;&amp;
+    cmake --build build/course-host --target hccl -j8
+else
+    printf '无法在 %s 找到 CANN 环境脚本或版本头文件。\n' "$CANN_ROOT" &gt;&amp;2
+    false
+fi</pre></div><div class="codebox full-code"><div class="bar"><i></i><i></i><i></i><span class="label">交叉编译 Device AICPU kernel</span></div><pre># 可选：仍在课程仓根目录，沿用上一步的 CANN 环境
+export TOOLCHAIN_DIR="$ASCEND_HOME_PATH/toolkit/toolchain/hcc"
+cmake -S cmake/device -B build/course-device -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/aarch64-hcc-toolchain.cmake" \
+  -DASCEND_INSTALL_PATH="$ASCEND_HOME_PATH" \
+  -DASCEND_CANN_PACKAGE_PATH="$ASCEND_HOME_PATH" \
+  -DCANN_3RD_LIB_PATH="$PWD/third_party" -DBUILD_OPEN_PROJECT=ON &amp;&amp;
+cmake --build build/course-device --target hccl_aicpu_kernel -j8</pre></div><div class="codebox full-code"><div class="bar"><i></i><i></i><i></i><span class="label">运行4 Rank、64元素 int32 SUM 的 AllReduce 用例</span></div><pre>(
+    set -eo pipefail
+
+    cmake -S test/st/algorithm -B build/course-st-10 \
+      -DBUILD_OPEN_PROJECT=ON -DST_TASKS=all_reduce
+    cmake --build build/course-st-10 --target st_all_reduce_test -j8
+
+    course_st="$PWD/build/course-st-10"
+    course_host="$PWD/build/course-host/src"
+    course_runtime="$course_st/course-runtime"
+    install -D "$course_host/libhccl_aicpu_kernel.json" \
+      "$course_runtime/opp/built-in/op_impl/aicpu/config/libhccl_aicpu_kernel.json"
+
+    cd "$course_st"
+    unset HCCL_ALGO HCCL_ALG_TUNER_PLUGIN HCCL_ALGO_PLUGIN_PATH
+    export HCCL_RING_COURSE=1
+    export LD_LIBRARY_PATH="$course_host:$course_host/common/hcomm_dlsym:$course_st/utils/src/hccl_depends_stub:$CANN_ROOT/lib64:${LD_LIBRARY_PATH:-}"
+    export ASCEND_HOME_PATH="$course_runtime"
+
+    ring_test=(./testcase/st_all_reduce_test --gtest_color=no --gtest_filter='*.course_ring_allreduce_4rank')
+    ring_log="$course_st/course-test.log"
+    ring_trace=
+    if command -v strace &gt;/dev/null &amp;&amp; strace -o /dev/null -e trace=none true &gt;/dev/null 2&gt;&amp;1; then
+        ring_trace=$(mktemp --suffix=.trace)
+        printf '完整跟踪文件：%s\n' "$ring_trace"
+        HCCL_DEBUG_CONFIG=ALG strace -f -s 65535 -e trace=write,writev \
+          -o "$ring_trace" "${ring_test[@]}" 2&gt;&amp;1 | tee "$ring_log"
+    else
+        "${ring_test[@]}" 2&gt;&amp;1 | tee "$ring_log"
+    fi
+
+    if ! grep -Fxq '[  PASSED  ] 1 test.' "$ring_log"; then
+        printf '验收失败：定向 ST 必须恰好通过1项。日志：%s\n' "$ring_log" &gt;&amp;2
+        exit 1
+    fi
+    if [ -n "$ring_trace" ]; then
+        grep -oE 'algName\[AicpuAllReduceSoleRingCourse\]|\[RingCourse\]\[(RS|AG)\] rank\[0\] step\[[0-9]+/[0-9]+\] tx\[[0-9]+\] rx\[[0-9]+\]' \
+          "$ring_trace" | awk '!seen[$0]++' || true
+    fi
+)</pre></div>
+<div class="keypoint"><span class="t">验收结果</span>
+<p>定向 ST 必须出现 <code>[  PASSED  ] 1 test.</code>。这表示 <code>CheckAllReduce</code> 的任务图校验，以及 Rank 0 的 RS、AG 末轮日志断言都通过。出现 <code>SKIPPED</code> 时检查 <code>HCCL_RING_COURSE=1</code>，出现零匹配时检查补丁和测试目标是否已更新。</p>
+<p><code>strace</code> 可用时，可在跟踪日志中另外核对算法名 <code>AicpuAllReduceSoleRingCourse</code> 和 Rank 0 的两阶段轮次。第2轮，RS 发 <code>S1</code>、收 <code>S0</code>，AG 发 <code>S2</code>、收 <code>S1</code>。没有跟踪日志也可以按测试断言验收。</p>
+</div>
+<p>ST通过后，如需在兼容NPU上检查真实数据，按仓内构建文档生成并部署同一版本的Host和Device包。真机验收需要同步stream后回读各Rank输出，并核对 <code>algName</code> 和两阶段日志。</p>
+</section><section class="card" id="quiz"><span class="sec-tag">课后自测 · 8道题</span><h2>✍️ 自测：把数据流讲清楚</h2><p>先独立判断，再点选答案查看解释。答错时，回到对应动画或源码走读中的那一步。</p><div class="quiz" data-answer="B"><div class="qtitle"><span class="qn">1</span>64元素AllReduce拆成4P等长RS，recvCount是多少？</div><div class="opts"><button class="opt" type="button"><span class="tag">A</span>64</button><button class="opt" type="button"><span class="tag">B</span>16</button><button class="opt" type="button"><span class="tag">C</span>4</button></div><div class="explain"><b>解析：</b>RS每Rank输出N/P=16个元素。</div></div><div class="quiz" data-answer="A"><div class="qtitle"><span class="qn">2</span>4P、Rank 0、s=0，RS发送哪片？</div><div class="opts"><button class="opt" type="button"><span class="tag">A</span>S3</button><button class="opt" type="button"><span class="tag">B</span>S0</button><button class="opt" type="button"><span class="tag">C</span>S2</button></div><div class="explain"><b>解析：</b>txSlice=(r+P−s−1)%P=3。</div></div><div class="quiz" data-answer="B"><div class="qtitle"><span class="qn">3</span>第1轮发送的RS部分结果包含几份贡献？</div><div class="opts"><button class="opt" type="button"><span class="tag">A</span>1</button><button class="opt" type="button"><span class="tag">B</span>2</button><button class="opt" type="button"><span class="tag">C</span>4</button></div><div class="explain"><b>解析：</b>第0轮接收规约完成后，下一轮发送Σ2。</div></div><div class="quiz" data-answer="A"><div class="qtitle"><span class="qn">4</span>来源集合检查主要发现什么？</div><div class="opts"><button class="opt" type="button"><span class="tag">A</span>同一Rank贡献被重复规约</button><button class="opt" type="button"><span class="tag">B</span>输入数组一定有序</button><button class="opt" type="button"><span class="tag">C</span>设备型号是否支持</button></div><div class="explain"><b>解析：</b>每次规约前检查来源集合不重叠，结束后检查包含全部Rank。</div></div><div class="quiz" data-answer="C"><div class="qtitle"><span class="qn">5</span>RS最后Rank r应留下哪片？</div><div class="opts"><button class="opt" type="button"><span class="tag">A</span>任意一片</button><button class="opt" type="button"><span class="tag">B</span>全部片</button><button class="opt" type="button"><span class="tag">C</span>完整规约的S[r]</button></div><div class="explain"><b>解析：</b>这与AG每Rank提供自己的切片这一布局衔接。</div></div><div class="quiz" data-answer="B"><div class="qtitle"><span class="qn">6</span>AG阶段为什么不再做Reduce？</div><div class="opts"><button class="opt" type="button"><span class="tag">A</span>为了少写代码</button><button class="opt" type="button"><span class="tag">B</span>输入已经是最终规约切片</button><button class="opt" type="button"><span class="tag">C</span>因为只有4个Rank</button></div><div class="explain"><b>解析：</b>AG负责传播已经完成的结果。</div></div><div class="quiz" data-answer="B"><div class="qtitle"><span class="qn">7</span>本课课程算法遇到 N 不能整除 P 时怎样选路？</div><div class="opts"><button class="opt" type="button"><span class="tag">A</span>丢掉余数</button><button class="opt" type="button"><span class="tag">B</span>课程 Ring 不满足选路条件</button><button class="opt" type="button"><span class="tag">C</span>自动认为余数为0</button></div><div class="explain"><b>解析：</b>注册项要求 <code>count % P == 0</code>。一般的 AllReduce 仍由当前环境按适用条件选路。</div></div><div class="quiz" data-answer="C"><div class="qtitle"><span class="qn">8</span>HCCL中谁负责把RS和AG接成一个AllReduce？</div><div class="opts"><button class="opt" type="button"><span class="tag">A</span>两个算法注册后自动拼接</button><button class="opt" type="button"><span class="tag">B</span>只由GetStepInfo负责</button><button class="opt" type="button"><span class="tag">C</span>AllReduce Executor明确编排两阶段</button></div><div class="explain"><b>解析：</b>需要资源、地址和依赖衔接，并注册ALLREDUCE算法。</div></div></section><section class="card orange" id="glossary">
+<span class="sec-tag">术语速查</span>
+<h2>📚 术语表</h2>
+<div class="glossary">
+<div class="gitem"><b>ReduceScatter</b><span class="en">规约分片</span><p>对各Rank的对应数据做规约，每个Rank只得到自己负责的完整结果切片。</p></div>
+<div class="gitem"><b>Σn</b><span class="en">切片的贡献数</span><p>图中用Σn标记已包含n个Rank贡献的切片。ΣP表示已经收齐全部P个Rank的贡献。</p></div>
+<div class="gitem"><b>recvCount</b><span class="en">每Rank接收元素数</span><p><code>HcclReduceScatter</code>的参数。单Rank的输出字节数等于<code>recvCount</code>乘以每个元素的字节数。</p></div>
+<div class="gitem"><b>REGISTER_EXECUTOR_BY_<wbr/>TWO_TEMPS</b><span class="en">双模板注册</span><p>把算子类型、算法名、Executor、拓扑匹配器与RS、AG两个模板绑定到同一注册项。</p></div>
+<div class="gitem"><b>CCL Buffer</b><span class="en">通信缓冲区</span><p>本课走读的常规路径用其中同一位置交接本Rank的规约片，RS写入，AG读取。</p></div>
+<div class="gitem"><b>OrchestrateLoop()</b><span class="en">按批编排</span><p>AllReduce Executor为每批数据准备切片参数，先编排ReduceScatter，再编排AllGather。</p></div>
+</div>
+</section><section class="next"><h2>🚀 下一课：资源层的Thread、Channel与Notify</h2><p>两课从 Ring 数据计划走到 HCCL 两阶段编排和定向 ST。第11课继续理解设备通信资源怎样计算、申请、绑定、复用与回收。</p><a class="jump-course" data-course-link href="../09/">← 返回第9课</a></section></main><footer>大话集合通信系列 · 第10课 / 共16课 · Ring AllReduce：两阶段实现与源码阅读</footer>
+<script>
+if (!/\/courses\/lesson(?:09|10)\/[^/]+$/.test(window.location.pathname)) {
+  for (const link of document.querySelectorAll('a[data-course-link]')) {
+    const href = link.getAttribute('href');
+    link.setAttribute('href', href.slice(href.lastIndexOf('/') + 1));
+  }
+}
+
+const colors=['#38bdf8','#34d399','#f472b6','#fbbf24'];
+let reduceOp='SUM',reduceIdx=0;
+const reduceOps={SUM:{sym:'+',calc:(a,b)=>a+b},MAX:{sym:'max',calc:(a,b)=>Math.max(a,b)},MIN:{sym:'min',calc:(a,b)=>Math.min(a,b)},PROD:{sym:'×',calc:(a,b)=>a*b}};
+function reduceStates(){const op=reduceOps[reduceOp],res=op.calc(100,400);return [['本地 S2 = 100','等待远端数据'],['本地 S2 = 100','收到远端 S2 = 400'],[`执行 ${reduceOp}`,`100 ${op.sym} 400 = ${res}`],['新的部分结果',`S2 = ${res}，继续发送`]]}
+function renderReduce(){const svg=document.getElementById('reduceSvg');const s=reduceStates()[reduceIdx],op=reduceOps[reduceOp],res=op.calc(100,400);let o=`<defs><marker id="ra" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0,0 L0,7 L7,3.5 z" fill="#60a5fa"/></marker></defs>`;o+=`<rect x="70" y="90" width="210" height="100" rx="16" fill="#111827" stroke="#38bdf8"/><text x="175" y="126" text-anchor="middle" fill="#fff" font-size="16" font-weight="800">本地切片</text><text x="175" y="160" text-anchor="middle" fill="#7dd3fc" font-size="16">S2 = 100</text>`;o+=`<rect x="620" y="90" width="210" height="100" rx="16" fill="#111827" stroke="#fbbf24"/><text x="725" y="126" text-anchor="middle" fill="#fff" font-size="16" font-weight="800">远端切片</text><text x="725" y="160" text-anchor="middle" fill="#fde68a" font-size="16">${reduceIdx>=1?'S2 = 400':'等待接收'}</text>`;o+=`<line x1="600" y1="140" x2="305" y2="140" stroke="#60a5fa" stroke-width="3" marker-end="url(#ra)"/>`;if(reduceIdx>=2)o+=`<circle cx="450" cy="235" r="46" fill="#064e3b" stroke="#34d399" stroke-width="2"/><text x="450" y="230" text-anchor="middle" fill="#fff" font-size="22" font-weight="900">${reduceOp==='SUM'?'＋':reduceOp==='PROD'?'×':reduceOp}</text><text x="450" y="254" text-anchor="middle" fill="#a7f3d0" font-size="12">${reduceOp}</text><line x1="280" y1="190" x2="405" y2="225" stroke="#34d399" stroke-width="3"/><line x1="620" y1="190" x2="495" y2="225" stroke="#34d399" stroke-width="3"/>`;if(reduceIdx>=3)o+=`<rect x="345" y="10" width="210" height="64" rx="14" fill="#064e3b" stroke="#34d399"/><text x="450" y="38" text-anchor="middle" fill="#fff" font-size="15" font-weight="800">新部分结果 S2 = ${res}</text><text x="450" y="58" text-anchor="middle" fill="#a7f3d0" font-size="11">进入下一轮发送</text>`;svg.innerHTML=o;document.getElementById('reduceNote').innerHTML=`<b>${s[0]}</b>：${s[1]}`}
+document.getElementById('reduceNext').onclick=()=>{reduceIdx=(reduceIdx+1)%reduceStates().length;renderReduce()};
+document.getElementById('reduceReset').onclick=()=>{reduceIdx=0;renderReduce()};
+document.querySelectorAll('#reduceOpTabs .tab').forEach(t=>t.addEventListener('click',()=>{document.querySelectorAll('#reduceOpTabs .tab').forEach(x=>x.classList.remove('on'));t.classList.add('on');reduceOp=t.dataset.op;reduceIdx=0;renderReduce()}));
+renderReduce();
+const rsSteps=[{name:'初始化',counts:[[1,1,1,1],[1,1,1,1],[1,1,1,1],[1,1,1,1]],packets:[],desc:'每个 Rank 都有 S0～S3 的本地贡献，每片只包含 1 份贡献。'},{name:'第 0 轮',counts:[[1,1,2,1],[1,1,1,2],[2,1,1,1],[1,2,1,1]],packets:[{f:0,s:3,c:1},{f:1,s:0,c:1},{f:2,s:1,c:1},{f:3,s:2,c:1}],desc:'收到前驱的一片后，与本地同一切片做 Reduce，目标切片变成 Σ2。'},{name:'第 1 轮',counts:[[1,3,2,1],[1,1,3,2],[2,1,1,3],[3,2,1,1]],packets:[{f:0,s:2,c:2},{f:1,s:3,c:2},{f:2,s:0,c:2},{f:3,s:1,c:2}],desc:'上一轮得到的 Σ2 继续发送；收到后再与本地贡献规约，形成 Σ3。'},{name:'第 2 轮',counts:[[4,3,2,1],[1,4,3,2],[2,1,4,3],[3,2,1,4]],packets:[{f:0,s:1,c:3},{f:1,s:2,c:3},{f:2,s:3,c:3},{f:3,s:0,c:3}],desc:'最后一轮后，Rank r 的 S[r] 已经包含 4 个 Rank 的贡献。'}];
+let rsIdx=0,rsTimer=null,rsAnimId=null,resumeRSPackets=null;const rsPos=[[90,85],[650,85],[650,360],[90,360]],rsPaths=['M250 135 L650 135','M730 185 L730 360','M650 410 L250 410','M170 360 L170 185'];
+function stopRSAnim(){if(rsAnimId){cancelAnimationFrame(rsAnimId);rsAnimId=null}}
+function renderRSStatus(counts,label){const w=document.getElementById('rsStatus');w.innerHTML='';counts.forEach((arr,r)=>{const d=document.createElement('div');d.className='rs-rank';d.innerHTML=`<h4>Rank ${r}</h4><div class="mini">${label} · Σn 表示该切片已包含 n 份 Rank 贡献</div><div class="contrib-grid">${arr.map((c,s)=>`<div class="contrib ${c===4?'done':''}"><b>S${s}</b><span>Σ${c}</span></div>`).join('')}</div>`;w.appendChild(d)})}
+function animateRSPackets(st,onComplete){
+ const svg=document.getElementById('rsSvg');
+ const paths=st.packets.map(p=>svg.querySelector('#rsP'+p.f));
+ const marks=st.packets.map(p=>svg.querySelector('#rsK'+p.f));
+ marks.forEach((mark,i)=>{
+  const pt=paths[i].getPointAtLength(0);
+  mark.setAttribute('transform',`translate(${pt.x},${pt.y})`);
+ });
+ const duration=1400;
+ let elapsed=0,lastTime;
+ function frame(now){
+  elapsed+=Math.max(0,now-lastTime);
+  lastTime=now;
+  const progress=Math.min(1,elapsed/duration);
+  marks.forEach((mark,i)=>{
+   const pt=paths[i].getPointAtLength(progress*paths[i].getTotalLength());
+   mark.setAttribute('transform',`translate(${pt.x},${pt.y})`);
+  });
+  if(progress<1){
+   rsAnimId=requestAnimationFrame(frame);
+   return;
+  }
+  rsAnimId=null;
+  resumeRSPackets=null;
+  onComplete();
+ }
+ resumeRSPackets=()=>{
+  lastTime=performance.now();
+  rsAnimId=requestAnimationFrame(frame);
+ };
+ resumeRSPackets();
+}
+function renderRS(){stopRSAnim();resumeRSPackets=null;const st=rsSteps[rsIdx],beforeCounts=rsIdx===0?st.counts:rsSteps[rsIdx-1].counts,svg=document.getElementById('rsSvg');let o=`<defs><marker id="rsa" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L0,8 L8,4 z" fill="#64748b"/></marker></defs><text x="450" y="30" text-anchor="middle" fill="#7dd3fc" font-size="15" font-weight="800">ReduceScatter：Move + Reduce</text>`;rsPaths.forEach((d,i)=>o+=`<path id="rsP${i}" d="${d}" stroke="#475569" stroke-width="3.5" fill="none" marker-end="url(#rsa)"/>`);rsPos.forEach((p,r)=>{o+=`<rect x="${p[0]}" y="${p[1]}" width="160" height="100" rx="14" fill="#111827" stroke="#64748b" stroke-width="2"/><text x="${p[0]+80}" y="${p[1]+30}" text-anchor="middle" fill="#fff" font-size="17" font-weight="800">Rank ${r}</text><text x="${p[0]+80}" y="${p[1]+52}" text-anchor="middle" fill="#93c5fd" font-size="11">next ${(r+1)%4} · prev ${(r+3)%4}</text><text x="${p[0]+80}" y="${p[1]+78}" text-anchor="middle" fill="#cbd5e1" font-size="10.5">贡献状态见下方卡片</text>`});st.packets.forEach(p=>{o+=`<g id="rsK${p.f}"><circle r="19" fill="rgba(125,211,252,.22)"/><rect x="-22" y="-13" width="44" height="26" rx="7" fill="${colors[p.s]}" stroke="#fff" stroke-width="1.5"/><text y="3.5" text-anchor="middle" fill="#0f172a" font-size="10" font-weight="900">S${p.s}·Σ${p.c}</text></g>`});o+=`<rect x="345" y="228" width="210" height="78" rx="14" fill="#0f172a" stroke="#334155"/><text x="450" y="258" text-anchor="middle" fill="#fff" font-size="15" font-weight="800">${st.name}</text><text x="450" y="283" text-anchor="middle" fill="#bae6fd" font-size="12">${rsIdx===0?'尚未发送':'接收后立即规约'}</text>`;svg.innerHTML=o;renderRSStatus(beforeCounts,rsIdx===0?'当前状态':'本轮传输前');document.getElementById('rsDesc').textContent=rsIdx===0?st.desc:`${st.name}进行中：数据沿箭头发送；到达并规约后才更新下方贡献状态。`;if(st.packets.length){
+ animateRSPackets(st,()=>{
+  renderRSStatus(st.counts,'本轮完成后');
+  document.getElementById('rsDesc').textContent=st.desc;
+ });
+}}
+
+function stopRS(){if(rsTimer){clearInterval(rsTimer);rsTimer=null}stopRSAnim();document.getElementById('rsPlay').textContent='⏵ 自动播放'}
+document.getElementById('rsPlay').onclick=()=>{
+ if(rsTimer){stopRS();return;}
+ document.getElementById('rsPlay').textContent='⏸ 暂停';
+ if(rsAnimId===null) resumeRSPackets?.();
+ rsTimer=setInterval(()=>{
+  if(resumeRSPackets) return;
+  rsIdx=(rsIdx+1)%rsSteps.length;
+  renderRS();
+ },2000);
+};
+document.getElementById('rsNext').onclick=()=>{stopRS();rsIdx=(rsIdx+1)%rsSteps.length;renderRS()};
+document.getElementById('rsReset').onclick=()=>{stopRS();rsIdx=0;renderRS()};renderRS();
+let cp=0,cpAnimId=null,cpChainTimer=null;
+const cpX=r=>100+r*205;
+function stopComposeAnim(){if(cpAnimId){cancelAnimationFrame(cpAnimId);cpAnimId=null}if(cpChainTimer){clearTimeout(cpChainTimer);cpChainTimer=null}}
+function cpOwned(r,round){const set=new Set([r]);for(let i=0;i<round;i++)set.add((r+3-i)%4);return set}
+function renderCompose(round=0){stopComposeAnim();const svg=document.getElementById('composeSvg');let o=`<defs><marker id="cpa" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L0,8 L8,4 z" fill="#64748b"/></marker></defs>`;
+if(cp===0){o+=`<text x="460" y="32" text-anchor="middle" fill="#7dd3fc" font-size="16" font-weight="800">ReduceScatter 完成：每个 Rank 持有自己的最终切片</text>`;for(let r=0;r<4;r++){const x=cpX(r);o+=`<rect x="${x}" y="110" width="140" height="92" rx="14" fill="#111827" stroke="#64748b"/><text x="${x+70}" y="142" text-anchor="middle" fill="#fff" font-size="15" font-weight="800">Rank ${r}</text><rect x="${x+45}" y="158" width="50" height="28" rx="7" fill="${colors[r]}"/><text x="${x+70}" y="177" text-anchor="middle" fill="#111827" font-size="11" font-weight="900">S${r}·Σ4</text>`}}
+else if(cp===1){o+=`<text x="460" y="32" text-anchor="middle" fill="#7dd3fc" font-size="16" font-weight="800">AllGather 第 ${round+1} / 3 轮：只传播，不再规约</text>`;for(let r=0;r<3;r++){const x=cpX(r);o+=`<line id="cpL${r}" x1="${x+142}" y1="156" x2="${x+203}" y2="156" stroke="#475569" stroke-width="3.5" marker-end="url(#cpa)"/>`}o+=`<path id="cpLw" d="M${cpX(3)+142} 156 C 900 305, 60 305, ${cpX(0)-2} 156" stroke="#475569" stroke-width="3.5" fill="none" marker-end="url(#cpa)"/>`;for(let r=0;r<4;r++){const x=cpX(r),owned=cpOwned(r,round);o+=`<rect x="${x}" y="110" width="140" height="92" rx="14" fill="#111827" stroke="#38bdf8"/><text x="${x+70}" y="140" text-anchor="middle" fill="#fff" font-size="15" font-weight="800">Rank ${r}</text>`;for(let s=0;s<4;s++)o+=`<circle cx="${x+40+s*20}" cy="170" r="8" fill="${owned.has(s)?colors[s]:'#1e293b'}" stroke="${owned.has(s)?'none':'#334155'}"/>`}for(let r=0;r<4;r++){const tx=(r+4-round)%4;o+=`<g id="cpK${r}"><circle r="17" fill="rgba(125,211,252,.22)"/><rect x="-20" y="-12" width="40" height="24" rx="6" fill="${colors[tx%colors.length]}" stroke="#fff" stroke-width="1.5"/><text y="3.5" text-anchor="middle" fill="#0f172a" font-size="10" font-weight="900">S${tx}</text></g>`}}
+else{o+=`<text x="460" y="32" text-anchor="middle" fill="#a7f3d0" font-size="16" font-weight="800">AllReduce 完成：每个 Rank 都得到完整规约结果</text>`;for(let r=0;r<4;r++){const x=cpX(r);o+=`<rect x="${x}" y="105" width="140" height="105" rx="14" fill="#064e3b" stroke="#34d399"/><text x="${x+70}" y="136" text-anchor="middle" fill="#fff" font-size="15" font-weight="800">Rank ${r} ✓</text><text x="${x+70}" y="158" text-anchor="middle" fill="#a7f3d0" font-size="11">完整规约结果</text>`;for(let s=0;s<4;s++)o+=`<circle cx="${x+40+s*20}" cy="184" r="8" fill="${colors[s]}"/>`}}
+svg.innerHTML=o;[0,1,2].forEach(i=>{const e=document.getElementById('cp'+i);e.classList.toggle('active',i===cp);e.classList.toggle('done',i<cp)});
+if(cp===1){const all=[0,1,2].map(r=>svg.querySelector('#cpL'+r));all.push(svg.querySelector('#cpLw'));const marks=[0,1,2,3].map(r=>svg.querySelector('#cpK'+r));if(all.every(Boolean)&&marks.every(Boolean)){const dur=1200;marks.forEach((m,r)=>{const pt=all[r].getPointAtLength(0);m.setAttribute('transform',`translate(${pt.x},${pt.y})`)});const t0=performance.now();function frame(now){let t=(now-t0)/dur;if(t>1)t=1;marks.forEach((m,r)=>{const pt=all[r].getPointAtLength(t*all[r].getTotalLength());m.setAttribute('transform',`translate(${pt.x},${pt.y})`)});if(t<1)cpAnimId=requestAnimationFrame(frame);else cpAnimId=null}cpAnimId=requestAnimationFrame(frame)}cpChainTimer=setTimeout(()=>{if(round<2)renderCompose(round+1);else{cp=2;renderCompose()}},1700)}}
+document.getElementById('composeNext').onclick=()=>{cp=(cp+1)%3;renderCompose()};
+document.getElementById('composeReset').onclick=()=>{cp=0;renderCompose()};renderCompose();
+function fcRead(){const P=Math.max(1,Math.min(16,parseInt(document.getElementById('fcP').value)||4));let r=Math.max(0,parseInt(document.getElementById('fcR').value)||0);if(r>=P)r=P-1;const sMax=Math.max(0,P-2);let s=Math.max(0,parseInt(document.getElementById('fcS').value)||0);if(s>sMax)s=sMax;return {r,P,s,sMax}}
+function renderFC(){const {r,P,s,sMax}=fcRead();document.getElementById('fcR').value=r;document.getElementById('fcP').value=P;document.getElementById('fcS').value=s;document.getElementById('fcS').max=sMax;if(P===1){document.getElementById('fcResult').textContent='P=1：保留本地结果，没有通信轮次。';document.getElementById('fcSvg').innerHTML='<text x="280" y="150" text-anchor="middle" fill="#dbeafe" font-size="17">无需远端规约，直接保留本地结果</text>';return;}const sendTo=(r+1)%P,recvFrom=(r+P-1)%P,tx=(r+P-s-1)%P,rx=(r+P-s-2)%P;document.getElementById('fcResult').innerHTML=`P=${P} · r=${r} · s=${s}（有效范围 0～${sMax}）<br/>sendTo = <b>Rank ${sendTo}</b> · recvFrom = <b>Rank ${recvFrom}</b><br/>txSlice = <b>S${tx}</b> · rxSlice = <b>S${rx}</b>`;const svg=document.getElementById('fcSvg');let o=`<defs><marker id="fca" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0,0 L0,7 L7,3.5 z" fill="#60a5fa"/></marker></defs>`;o+=`<rect x="30" y="105" width="120" height="74" rx="14" fill="#111827" stroke="#34d399"/><text x="90" y="137" text-anchor="middle" fill="#fff" font-size="15" font-weight="800">Rank ${recvFrom}</text><text x="90" y="161" text-anchor="middle" fill="#a7f3d0" font-size="11">前驱 · 发来 S${rx}</text>`;o+=`<rect x="220" y="105" width="120" height="74" rx="14" fill="#111827" stroke="#60a5fa" stroke-width="2"/><text x="280" y="137" text-anchor="middle" fill="#fff" font-size="15" font-weight="800">Rank ${r}</text><text x="280" y="161" text-anchor="middle" fill="#93c5fd" font-size="11">自己 · 规约 S${rx}</text>`;o+=`<rect x="410" y="105" width="120" height="74" rx="14" fill="#111827" stroke="#fbbf24"/><text x="470" y="137" text-anchor="middle" fill="#fff" font-size="15" font-weight="800">Rank ${sendTo}</text><text x="470" y="161" text-anchor="middle" fill="#fde68a" font-size="11">后继 · 收到 S${tx}</text>`;o+=`<line x1="150" y1="142" x2="212" y2="142" stroke="#34d399" stroke-width="3" marker-end="url(#fca)"/><line x1="340" y1="142" x2="402" y2="142" stroke="#fbbf24" stroke-width="3" marker-end="url(#fca)"/>`;o+=`<rect x="240" y="215" width="50" height="26" rx="7" fill="${colors[rx%colors.length]}"/><text x="265" y="233" text-anchor="middle" fill="#0f172a" font-size="11" font-weight="900">S${rx}</text><text x="305" y="233" text-anchor="middle" fill="#cbd5e1" font-size="13" font-weight="800">→</text><rect x="320" y="215" width="50" height="26" rx="7" fill="${colors[rx%colors.length]}"/><text x="345" y="233" text-anchor="middle" fill="#0f172a" font-size="11" font-weight="900">S${rx}</text><text x="280" y="270" text-anchor="middle" fill="#94a3b8" font-size="11">本轮：发送 S${tx}；收到并规约 S${rx}。${s<P-2?'下一轮转发该片。':'RS结束，保留最终片。'}</text>`;svg.innerHTML=o}
+['fcR','fcP','fcS'].forEach(id=>document.getElementById(id).addEventListener('input',renderFC));renderFC();
+document.querySelectorAll('.quiz').forEach(box=>{const ans=box.dataset.answer,ex=box.querySelector('.explain');box.querySelectorAll('.opt').forEach(opt=>opt.addEventListener('click',()=>{box.querySelectorAll('.opt').forEach(o=>o.classList.remove('ok','bad'));const t=opt.querySelector('.tag').textContent.trim();opt.classList.add(t===ans?'ok':'bad');ex.classList.add('show')}))});
+
+const arTraceNotes=[
+ ['REGISTER_EXECUTOR_BY_TWO_TEMPS','算法名选中后，执行器先调用 ReduceScatter，再调用 AllGather。'],
+ ['ReduceScatter','第2轮，Rank 0 发 <code>S1</code>、收 <code>S0</code>，把 Rank 3 传来的部分结果与本地贡献相加。'],
+ ['OrchestrateLoop','RS 把完整的 <code>S0</code> 放到本地 CCL Buffer 起点，AG 从这个位置取本地输入。'],
+ ['AllGather','<code>S0</code> 沿环传给其他 Rank，最终位于每个 Rank 的输出偏移0B处。']
+];
+let arTraceIndex=0;
+const arTraceNodes=[...document.querySelectorAll('#arTraceLine .trace-node')];
+function renderArTrace(){
+ arTraceNodes.forEach((node,index)=>{
+  node.classList.toggle('active',index===arTraceIndex);
+  node.classList.toggle('done',index<arTraceIndex);
+ });
+ const [name,note]=arTraceNotes[arTraceIndex];
+ document.getElementById('arTraceDesc').innerHTML=`<b>${name}：</b>${note}`;
+}
+document.getElementById('arTraceNext').onclick=()=>{arTraceIndex=(arTraceIndex+1)%arTraceNotes.length;renderArTrace()};
+document.getElementById('arTraceReset').onclick=()=>{arTraceIndex=0;renderArTrace()};
+renderArTrace();
+
+function escapeHtml(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function highlightCodeBlock(pre){
+  const text = pre.textContent;
+  const tokens = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\/\/[^\r\n]*|^[ \t]*#[^\r\n]*|\b0x[0-9a-fA-F]+\b|\b\d+(?:\.\d+)?\b|\b[A-Za-z_][A-Za-z0-9_]*\b/gm;
+  let html = '', offset = 0;
+  for (const match of text.matchAll(tokens)) {
+    const token = match[0];
+    let kind = '';
+    if (/^(\/\/|[ \t]*#)/.test(token)) kind = 'comment';
+    else if (/^["']/.test(token)) kind = 'str';
+    else if (/^\d/.test(token)) kind = 'num';
+    else if (/^(class|public|protected|private|virtual|override|return|if|else|for|while|switch|case|break|continue|const|auto|explicit|static|namespace|include|extern|void|bool|throw)$/.test(token)) kind = 'key';
+    else if (/^(HcclResult|OpParam|TopoInfoWithNetLayerDetails|TemplateProp|AicpuNHRStepInfo|HcclDataType|HcclReduceOp|HcclComm|HcclChannelDesc|u32|u64|uint32_t|uint64_t|std|vector|string|set|ThreadHandle|ChannelHandle|RingStepPlan)$/.test(token)) kind = 'type';
+    else if (/^(rg|cd|mkdir|git|grep|cmake|make|python|bash|export|source)$/.test(token)) kind = 'cmd';
+    else if (/^\s*\(/.test(text.slice(match.index + token.length))) kind = 'fn';
+    html += escapeHtml(text.slice(offset, match.index));
+    html += kind ? '<span class="tok-' + kind + '">' + escapeHtml(token) + '</span>' : escapeHtml(token);
+    offset = match.index + token.length;
+  }
+  pre.innerHTML = html + escapeHtml(text.slice(offset));
+}
+document.querySelectorAll('.codebox pre').forEach(highlightCodeBlock);
+
+</script>
+<script>(function (root) {
+  'use strict';
+  function checkStep(r,p,s) {
+    if (![r,p,s].every(Number.isInteger) || p<2 || p>16 || r<0 || r>=p || s<0 || s>=p-1) throw new Error('通信轮次要求 P≥2、0≤r<P、0≤s≤P−2');
+  }
+  function agPlan(r,p,s) { checkStep(r,p,s); return {sendTo:(r+1)%p,recvFrom:(r+p-1)%p,txSlice:(r+p-s)%p,rxSlice:(r+p-s-1)%p}; }
+  function rsPlan(r,p,s) { checkStep(r,p,s); return {sendTo:(r+1)%p,recvFrom:(r+p-1)%p,txSlice:(r+p-s-1)%p,rxSlice:(r+p-s-2)%p}; }
+  function validate(input) {
+    if (!Array.isArray(input) || input.length<1 || input.length>16) throw new Error('Rank数量应在1～16之间');
+    const n=input[0].length;
+    if (!input.every(row=>Array.isArray(row)&&row.length===n&&row.every(Number.isSafeInteger))) throw new Error('每个Rank的输入长度必须相同，元素应为安全整数');
+    return {p:input.length,n};
+  }
+  const clone=x=>x.map(row=>row.slice());
+  function packetsFor(work,m,plan,step,sources) {
+    const p=work.length, packets=[];
+    for(let r=0;r<p;r++) {
+      const tx=plan(r,p,step), rx=plan(tx.sendTo,p,step);
+      if(rx.recvFrom!==r || rx.rxSlice!==tx.txSlice) throw new Error('发送与接收计划不配对');
+      packets.push({from:r,to:tx.sendTo,slice:tx.txSlice,values:work[r].slice(tx.txSlice*m,(tx.txSlice+1)*m),sources:sources ? sources[r][tx.txSlice].slice() : [tx.txSlice]});
+    }
+    return packets;
+  }
+  function allGather(input,plan) {
+    plan=plan||agPlan;
+    const {p,n:m}=validate(input), work=Array.from({length:p},()=>Array(p*m).fill(null));
+    for(let r=0;r<p;r++) work[r].splice(r*m,m,...input[r]);
+    const states=[{phase:'AG',step:-1,work:clone(work),packets:[],label:'初始化：每个Rank已有自己的一片'}];
+    if(m>0) for(let s=0;s<p-1;s++) {
+      const packets=packetsFor(work,m,plan,s);
+      for(const msg of packets) {
+        if(msg.values.some(x=>x===null)) throw new Error('发送切片尚未就绪');
+        work[msg.to].splice(msg.slice*m,m,...msg.values);
+      }
+      states.push({phase:'AG',step:s,work:clone(work),packets:packets,label:'AllGather 第'+s+'轮完成'});
+    }
+    return {output:clone(work),states:states};
+  }
+  function allReduce(input) {
+    const {p,n}=validate(input);
+    if(n%p!==0) throw new Error('等长练习要求总元素数能被Rank数量整除');
+    const m=n/p,work=clone(input),sources=Array.from({length:p},(_,r)=>Array.from({length:p},()=>[r]));
+    const states=[{phase:'RS',step:-1,work:clone(work),packets:[],label:'初始化：每片只有本Rank的贡献'}];
+    if(m>0) for(let s=0;s<p-1;s++) {
+      const packets=packetsFor(work,m,rsPlan,s,sources);
+      for(const msg of packets) {
+        const own=sources[msg.to][msg.slice];
+        if(msg.sources.some(r=>own.includes(r))) throw new Error('同一Rank的贡献被重复规约');
+        for(let i=0;i<m;i++) {
+          const at=msg.slice*m+i, sum=work[msg.to][at]+msg.values[i];
+          if(!Number.isSafeInteger(sum)) throw new Error('规约结果超出安全整数范围');
+          work[msg.to][at]=sum;
+        }
+        sources[msg.to][msg.slice]=own.concat(msg.sources).sort((a,b)=>a-b);
+      }
+      states.push({phase:'RS',step:s,work:clone(work),packets:packets,label:'ReduceScatter 第'+s+'轮完成'});
+    }
+    const rsOutput=work.map((row,r)=>row.slice(r*m,(r+1)*m));
+    if(m>0) for(let r=0;r<p;r++) if(sources[r][r].length!==p) throw new Error('最终切片缺少Rank贡献');
+    const ag=allGather(rsOutput);
+    return {output:ag.output,rsOutput:rsOutput,states:states.concat(ag.states)};
+  }
+  root.CourseRing={agPlan:agPlan,rsPlan:rsPlan,allGather:allGather,allReduce:allReduce};
+})(globalThis);
+</script><script>(function(){
+'use strict';
+const flow=document.getElementById('frameworkFlow');
+if(flow){const messages=[
+'<b>API请求 → OpParam</b><br>应用给出输入、输出、元素数、类型、通信域和stream。HCCL将本次任务整理成内部参数；设备地址是任务描述的一部分，Host不会把它当成普通CPU数组直接相加。',
+'<b>Selector → Registry</b><br>Selector结合设备、拓扑和数据规模选择算法名；Registry把这个名字连接到Executor、拓扑匹配器和Template。注册成功以后，还需要满足候选条件才能被本次调用选中。',
+'<b>Executor::CalcRes → 资源准备</b><br>Executor和Template先给出Channel、Thread及通知等资源需求。框架据此获取资源，并把数据描述与资源上下文交给后续执行。',
+'<b>AICPU编排 → Template → HCOMM</b><br>本课AICPU路径在设备侧进入Orchestrate，再调用Template。步骤计划被换算成实际地址，通过HCOMM原语执行搬运、规约和同步。'];
+const buttons=flow.querySelectorAll('[data-flow]');buttons.forEach(b=>b.addEventListener('click',()=>{buttons.forEach(x=>x.classList.remove('on'));b.classList.add('on');document.getElementById('flowMessage').innerHTML=messages[Number(b.dataset.flow)]}));buttons[0].click();}
+const lab=document.getElementById('numberLab');
+if(lab){let index=0,states=[],timer=null,p=4,result;const ar=lab.dataset.mode==='ar';
+const next=document.getElementById('numberNext'),play=document.getElementById('numberPlay');
+function stop(){if(timer!==null){clearInterval(timer);timer=null;}play.textContent='⏵ 自动播放';}
+function build(){stop();p=Number(document.getElementById('numberP').value);const input=Array.from({length:p},(_,r)=>ar?Array.from({length:p},(_,s)=>(r+1)*Math.pow(10,s)):[r+1]);result=ar?CourseRing.allReduce(input):CourseRing.allGather(input);const expected=ar?input[0].map((_,i)=>input.reduce((sum,row)=>sum+row[i],0)):input.flat();result.verified=result.output.length===p&&result.output.every(row=>row.length===expected.length&&row.every((v,i)=>v===expected[i]));states=result.states;index=0;render();}
+function renderLabRing(st){
+ const svg=document.getElementById('labRing');if(!svg)return;
+ const cx=160,cy=85,R=58;
+ let out='<defs><marker id="labArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker><marker id="labArrowOn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#38bdf8"/></marker></defs>';
+ const pts=[];
+ for(let r=0;r<p;r++){
+  const a=p===1?0:(-90+r*360/p)*Math.PI/180;
+  pts.push(p===1?[cx,cy,0]:[cx+R*Math.cos(a),cy+R*Math.sin(a),a]);
+ }
+ const act=new Map();st.packets.forEach(x=>act.set(x.from,x.slice));
+ if(p>1)for(let r=0;r<p;r++){
+  const t=(r+1)%p,eR=p===2?(r===0?R-10:R+10):R,g=Math.min(24,180/p-14)*Math.PI/180;
+  const a1=pts[r][2]+g,a2=pts[t][2]-g+(t===0?2*Math.PI:0);
+  const on=act.has(r);
+  out+='<path class="ring-edge'+(on?' on':'')+'" d="M'+(cx+eR*Math.cos(a1)).toFixed(1)+','+(cy+eR*Math.sin(a1)).toFixed(1)+' A'+eR+','+eR+' 0 0 1 '+(cx+eR*Math.cos(a2)).toFixed(1)+','+(cy+eR*Math.sin(a2)).toFixed(1)+'" marker-end="url(#'+(on?'labArrowOn':'labArrow')+')"'+(on?' stroke-dasharray="7 5"':'')+'/>';
+  if(on){
+   const am=(a1+a2)/2;
+   out+='<text class="edge-label" text-anchor="middle" x="'+(cx+(eR+10)*Math.cos(am)).toFixed(1)+'" y="'+(cy+(eR+10)*Math.sin(am)+3).toFixed(1)+'">S'+act.get(r)+'</text>';
+  }
+ }
+ for(let r=0;r<p;r++){
+  out+='<circle class="ring-node'+(act.has(r)?' cur':'')+'" cx="'+pts[r][0].toFixed(1)+'" cy="'+pts[r][1].toFixed(1)+'" r="15"/>';
+  out+='<text text-anchor="middle" x="'+pts[r][0].toFixed(1)+'" y="'+(pts[r][1]+4).toFixed(1)+'">R'+r+'</text>';
+ }
+ svg.innerHTML=out;
+}
+function render(){const st=states[index];document.getElementById('numberStep').textContent=(index+1)+' / '+states.length+' · '+st.phase;
+const changed=new Set(st.packets.map(x=>x.to+':'+x.slice));document.getElementById('numberGrid').innerHTML=st.work.map((row,r)=>'<div class="number-rank"><h4>Rank '+r+'</h4><div class="number-cells">'+row.map((v,s)=>'<div class="number-cell '+(changed.has(r+':'+s)?'changed ':'')+(s===r?'own':'')+'"><small>S'+s+'</small>'+(v===null?'·':v)+'</div>').join('')+'</div></div>').join('');
+document.getElementById('numberPackets').innerHTML=st.packets.map(msg=>'<div class="packet-row"><b>Rank '+msg.from+' → Rank '+msg.to+'</b> · S'+msg.slice+' = '+msg.values.join(', ')+'<small>'+(st.phase==='RS'?'发送前包含贡献：'+msg.sources.map(r=>'R'+r).join(' + '):'只搬运，接收后写入相同切片位置')+'</small></div>').join('');
+const text=st.step<0?(st.phase==='RS'?'每个Rank的输入包含全部切片，本地每片各有一份贡献。':(ar?'RS完成：仅将Rank r的最终S[r]作为AG输入。工作区其余位置重新留空。':'初始化：自己的切片已放入输出对应位置，其余切片等待接收。')):(st.phase==='RS'?'本轮接收后：绿色位置完成一次SUM。其他位置保留工作数据；RS结束时只输出本Rank的S[r]。':(index===states.length-1?'最后一轮完成：每个Rank都已收到完整结果。':'本轮接收后：绿色位置得到新切片，下一轮转发它。'));
+document.getElementById('numberNote').textContent=st.label+'。'+text;
+document.getElementById('numberStatus').textContent=index===states.length-1?(result.verified?'✓ '+p+'P结果核对通过：每个Rank得到 ['+result.output[0].join(', ')+']。':'结果与参考值不一致，请检查切片与收发计划。'):'蓝色上沿标出本Rank负责的切片；绿色标出本轮接收更新的位置。';next.disabled=index>=states.length-1;if(next.disabled)stop();renderLabRing(st);}
+next.addEventListener('click',()=>{stop();if(index<states.length-1){index++;render();}});play.addEventListener('click',()=>{if(timer!==null){stop();return;}if(index===states.length-1){index=0;render();}if(states.length===1)return;play.textContent='⏸ 暂停';timer=setInterval(()=>{if(index<states.length-1){index++;render();}else stop();},1600);});document.getElementById('numberReset').addEventListener('click',build);document.getElementById('numberP').addEventListener('change',build);build();document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});}
+document.querySelectorAll('[data-download]').forEach(button=>button.addEventListener('click',()=>{const pre=document.getElementById(button.dataset.download),blob=new Blob([pre.textContent],{type:'text/plain;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=button.dataset.filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}));
+document.querySelectorAll('.codebox').forEach(box=>{const bar=box.querySelector('.bar'),pre=box.querySelector('pre');if(!bar||!pre)return;const button=document.createElement('button');button.type='button';button.className='copy-code';button.textContent='复制代码';bar.appendChild(button);button.addEventListener('click',async()=>{try{if(navigator.clipboard&&window.isSecureContext)await navigator.clipboard.writeText(pre.textContent);else{const area=document.createElement('textarea');area.value=pre.textContent;area.style.position='fixed';area.style.left='-10000px';document.body.appendChild(area);area.select();if(!document.execCommand('copy'))throw new Error('copy');area.remove();}button.textContent='已复制';}catch(e){button.textContent='请选中代码复制';}setTimeout(()=>button.textContent='复制代码',1800);});});
+document.querySelectorAll('a[href^="#"]').forEach(a=>a.addEventListener('click',()=>{const target=document.getElementById(a.hash.slice(1));if(!target)return;if(target.tagName==='DETAILS')target.open=true;let parent=target.parentElement;while(parent){if(parent.tagName==='DETAILS')parent.open=true;parent=parent.parentElement;}}));
+})();
+</script>
+<div class="hc-footnav">
+  <a class="hc-fn prev" href="../09/"><span>← 上一课</span><b>手写一个AllReduce（上）</b></a>
+  <a class="hc-fn next" href="../11/"><span>下一课 →</span><b>资源管理：Thread/Channel/Notify 三兄弟</b></a>
+</div>
+</body></html>

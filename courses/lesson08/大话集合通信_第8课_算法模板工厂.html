@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>大话集合通信 · 第8课：算法模板工厂</title>
+<style>
+:root{
+  --primary:#2563eb; --primary-dark:#1e40af; --accent:#f59e0b; --green:#10b981;
+  --ink:#1e293b; --ink-soft:#475569; --bg:#f1f5f9; --card:#ffffff;
+  --canvas:#0b1220; --canvas-ink:#e2e8f0; --line:#e2e8f0;
+  --radius:16px;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{font-family:"PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);line-height:1.8}
+
+/* ===== 顶部横幅 ===== */
+.hero{background:linear-gradient(135deg,#1e3a8a 0%,#2563eb 55%,#0ea5e9 100%);color:#fff;padding:48px 24px 40px}
+.hero-inner{max-width:1100px;margin:0 auto}
+.series{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.3);padding:4px 14px;border-radius:999px;font-size:14px;letter-spacing:2px}
+.hero h1{font-size:clamp(26px,4vw,40px);margin:16px 0 8px;font-weight:800}
+.hero .sub{opacity:.92;font-size:16px;max-width:860px}
+.hero .sub b{color:#fff}
+.meta{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+.meta span{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.25);border-radius:8px;padding:4px 12px;font-size:13px}
+
+/* ===== 导航 ===== */
+nav{position:sticky;top:0;z-index:99;background:rgba(255,255,255,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);box-shadow:0 2px 10px rgba(15,23,42,.05)}
+nav .nav-inner{max-width:1100px;margin:0 auto;display:flex;gap:4px;overflow-x:auto;padding:0 12px}
+nav a{white-space:nowrap;padding:13px 14px;font-size:14px;color:var(--ink-soft);text-decoration:none;border-bottom:3px solid transparent;font-weight:600}
+nav a:hover{color:var(--primary);border-color:var(--primary)}
+
+/* ===== 布局 ===== */
+main{max-width:1100px;margin:0 auto;padding:32px 20px 80px}
+.card{background:var(--card);border-radius:var(--radius);box-shadow:0 4px 20px rgba(15,23,42,.06);padding:36px 40px;margin-bottom:36px;border-top:4px solid var(--primary)}
+.card.orange{border-top-color:var(--accent)}
+.card.green{border-top-color:var(--green)}
+.sec-tag{display:inline-block;background:#eff6ff;color:var(--primary);font-size:13px;font-weight:700;padding:3px 12px;border-radius:999px;letter-spacing:1px;margin-bottom:10px}
+.card h2{font-size:26px;margin-bottom:20px;display:flex;align-items:center;gap:10px}
+.card h3{font-size:19px;margin:26px 0 12px;color:var(--primary-dark)}
+.card p{margin-bottom:14px;color:#334155}
+.card ul,.card ol{margin:0 0 16px 24px;color:#334155}
+.card li{margin-bottom:8px}
+b,strong{color:var(--ink)}
+code{font-family:"Cascadia Code",Consolas,monospace;background:#e2e8f0;padding:1px 6px;border-radius:5px;font-size:13px;color:#1e293b}
+.hl{background:linear-gradient(transparent 62%,#fde68a 62%);font-weight:700}
+.term{border-bottom:2px dashed var(--accent);cursor:help;font-weight:600}
+
+/* 提示框 */
+.metaphor,.keypoint,.warn{border-radius:12px;padding:16px 20px;margin:18px 0;font-size:15px}
+.metaphor{background:#fffbeb;border:1px solid #fde68a;border-left:5px solid var(--accent)}
+.keypoint{background:#ecfdf5;border:1px solid #a7f3d0;border-left:5px solid var(--green)}
+.warn{background:#fef2f2;border:1px solid #fecaca;border-left:5px solid #ef4444}
+.metaphor .t,.keypoint .t,.warn .t{font-weight:800;display:block;margin-bottom:6px}
+
+/* 学习目标卡片 */
+.goal-major{display:flex;gap:20px;background:#f8fafc;border:1px solid var(--line);border-left:5px solid var(--primary);border-radius:14px;padding:20px 24px;margin-bottom:16px;align-items:flex-start;transition:box-shadow .25s,transform .25s}
+.goal-major:hover{box-shadow:0 6px 20px rgba(37,99,235,.12);transform:translateX(3px)}
+.goal-major .gn{flex:none;width:52px;height:52px;border-radius:14px;background:linear-gradient(135deg,#2563eb,#0ea5e9);color:#fff;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800;box-shadow:0 4px 12px rgba(37,99,235,.35)}
+.goal-major .gb{flex:1;min-width:0}
+.goal-major h3{margin:2px 0 4px;font-size:17.5px;color:var(--primary-dark)}
+.goal-major .gq{font-size:15px;color:#475569;margin:0 0 10px;font-style:italic}
+.goal-major ul{margin:0;list-style:none}
+.goal-major .gref{margin:10px 0 0;font-size:12.5px;color:var(--ink-soft)}
+.goal-major .gref a{color:var(--primary);text-decoration:none;border-bottom:1px dashed var(--primary);margin:0 2px}
+.goal-major .gref a:hover{border-bottom-style:solid}
+
+/* 双栏对比（组合爆炸 vs 解耦） */
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:16px 0}
+.comp{background:#f8fafc;border:1px solid var(--line);border-radius:14px;padding:20px 22px;border-top:4px solid #ef4444}
+.comp.ok{border-top-color:var(--green)}
+.comp h4{font-size:16.5px;margin-bottom:10px}
+.comp.bad h4{color:#c2410c}
+.comp.ok h4{color:var(--primary-dark)}
+.comp ul{margin:0 0 0 20px}
+.comp li{margin-bottom:6px;font-size:14.5px;color:#334155}
+.comp p{font-size:13.5px;color:#64748b;margin:10px 0 0}
+
+/* 数据流步骤 */
+.flow{display:flex;align-items:stretch;gap:0;margin:18px 0;flex-wrap:wrap}
+.fbox{flex:1;min-width:150px;background:#f8fafc;border:1px solid var(--line);border-top:3px solid var(--primary);border-radius:10px;padding:14px 12px;text-align:center}
+.fbox .fn{font-weight:800;color:var(--primary-dark);display:block;font-size:15px}
+.fbox .fd{font-size:12.5px;color:#64748b;display:block;margin-top:3px}
+.farrow{align-self:center;color:#94a3b8;font-size:20px;flex:none;padding:0 6px}
+
+/* 三列/四列小卡片 */
+.fact-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:16px 0}
+.fact-grid.four{grid-template-columns:repeat(4,1fr)}
+.fact{background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:16px 18px;border-top:3px solid var(--primary)}
+.fact .fb-no{font-size:12px;font-weight:800;color:var(--accent);letter-spacing:1px}
+.fact h4{font-size:15.5px;color:var(--primary-dark);margin:4px 0 6px}
+.fact p{font-size:13.5px;color:#475569;margin:0}
+.fact ul{font-size:13px;color:#475569;margin:8px 0 0 18px}
+.fact li{margin-bottom:4px}
+.fact code{font-size:12px}
+
+/* 深色画布（继承树等） */
+.stage{background:var(--canvas);border-radius:14px;padding:18px;margin:20px 0;color:var(--canvas-ink);overflow-x:auto}
+.stage h4{color:#93c5fd;font-size:15px;margin-bottom:10px}
+.stage svg{display:block;margin:0 auto;max-width:100%;height:auto}
+.stage text{font-family:inherit}
+.stage .legend{font-size:12.5px;color:#8b9bb4;margin-top:10px}
+.stage .legend b{color:#fff}
+
+/* 代码块 */
+.codebox{background:#0f172a;border-radius:12px;margin:18px 0;overflow:hidden;border:1px solid #1e293b}
+.codebox .bar{display:flex;align-items:center;gap:8px;background:#1e293b;padding:9px 16px;font-size:12.5px;color:#cbd5e1}
+.codebox .bar i{width:11px;height:11px;border-radius:50%;display:inline-block}
+.codebox .bar i:nth-child(1){background:#ef4444}.codebox .bar i:nth-child(2){background:#f59e0b}.codebox .bar i:nth-child(3){background:#22c55e}
+.codebox pre{padding:18px 20px;overflow-x:auto;font-size:13.5px;line-height:1.75;font-family:"Cascadia Code",Consolas,"Courier New",monospace;color:#e2e8f0}
+.kw{color:#c084fc}.fn{color:#7dd3fc}.cm{color:#8b9bb4;font-style:italic}.st{color:#fdba74}.num{color:#f472b6}.ty{color:#5eead4}.nm{color:#fdba74}
+
+/* 折叠提示框 */
+.fold{background:#f8fafc;border:1px solid var(--line);border-radius:12px;margin:18px 0;overflow:hidden}
+.fold details>summary{cursor:pointer;font-weight:800;color:var(--primary-dark);padding:14px 18px;list-style:none;display:flex;align-items:center;gap:8px;font-size:15px;background:#eff6ff;user-select:none}
+.fold details>summary::-webkit-details-marker{display:none}
+.fold details>summary::after{content:"▾";margin-left:auto;transition:transform .2s;color:var(--primary)}
+.fold details[open]>summary::after{transform:rotate(180deg)}
+.fold .fold-body{padding:8px 18px 18px}
+.fold .fold-body p{font-size:14.5px;color:#475569;margin:10px 0}
+
+/* 表格 */
+.tbl{width:100%;border-collapse:collapse;margin:18px 0;font-size:14px;min-width:620px}
+.tbl-wrap{overflow-x:auto}
+.tbl th{background:#1e40af;color:#fff;padding:11px 13px;text-align:left;font-weight:700}
+.tbl td{padding:10px 13px;border-bottom:1px solid var(--line);color:#334155;vertical-align:top}
+.tbl tr:nth-child(even) td{background:#f8fafc}
+.tbl td:first-child{font-weight:700;white-space:nowrap;color:var(--primary-dark)}
+.tbl code{color:var(--primary-dark)}
+.tbl .muted{color:#64748b;font-weight:400}
+
+/* 练习题 */
+.quiz{background:#f8fafc;border:1px solid var(--line);border-radius:14px;padding:22px 26px;margin-bottom:20px}
+.quiz .qtitle{font-weight:800;margin-bottom:14px;font-size:16px}
+.quiz .qtitle .qn{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:8px;background:var(--primary);color:#fff;font-size:14px;margin-right:10px;vertical-align:-4px}
+.opts{display:grid;gap:10px}
+.opt{cursor:pointer;background:#fff;border:1.5px solid #cbd5e1;border-radius:10px;padding:11px 16px;font-size:15px;transition:.2s;user-select:none}
+.opt:hover{border-color:var(--primary);background:#eff6ff}
+.opt .tag{display:inline-block;width:24px;font-weight:800;color:var(--primary)}
+.quiz.right .opt.correct{background:#ecfdf5;border-color:var(--green);font-weight:700}
+.quiz.wrong .opt.correct{background:#ecfdf5;border-color:var(--green)}
+.quiz.wrong .opt.incorrect{background:#fef2f2;border-color:#ef4444}
+.quiz.done .opt{cursor:default}
+.explain{display:none;margin-top:14px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:13px 16px;font-size:14.5px;color:#1e3a8a}
+.explain.show{display:block;animation:fadein .4s}
+.explain b{color:var(--primary-dark)}
+details.think{margin-top:14px}
+details.think summary{cursor:pointer;font-weight:700;color:var(--primary);padding:8px 0}
+details.think .explain{display:block}
+@keyframes fadein{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+/* 术语表 */
+.glossary{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+.gitem{background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:13px 16px}
+.gitem b{color:var(--primary-dark)}
+.gitem .en{color:var(--ink-soft);font-size:13px;margin-right:6px}
+.gitem p{margin:4px 0 0;font-size:14px}
+.gitem code{font-size:12px}
+
+/* 下节预告 & 页脚 */
+.next{background:linear-gradient(135deg,#1e3a8a,#2563eb);color:#fff;border-radius:var(--radius);padding:32px 40px;margin-bottom:36px}
+.next h2{color:#fff;margin-bottom:12px}
+.next p{color:#dbeafe}.next p b{color:#fff;font-weight:800}
+.next .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.next .chips span{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:3px 12px;font-size:13px}
+footer{text-align:center;color:var(--ink-soft);font-size:13px;padding-bottom:40px}
+
+@media (max-width:760px){
+  .card{padding:26px 20px}
+  .two-col{grid-template-columns:1fr}
+  .fact-grid,.fact-grid.four{grid-template-columns:1fr}
+  nav a{padding:12px 10px;font-size:13px}
+}
+</style>
+</head>
+<body>
+
+<!-- ============ 顶部 ============ -->
+<div class="hero">
+  <div class="hero-inner">
+    <span class="series">📡 大话集合通信系列 · 共 16 课</span>
+    <h1>第 8 课：算法模板工厂</h1>
+    <p class="sub">HCCL 源码详解，从五层架构走进 L1 算子层核心。这一课回答一个工程难题：<b>几十种算子 × 算法 × 引擎的组合，HCCL 是怎么做到不靠“一份拷贝一份”而把代码干净复用的？</b>答案就是——<b>继承 + 工厂 + 注册</b>组成的“算法模板工厂”。</p>
+    <div class="meta">
+      <span>⏱ 时长：60 min（讲授 45 + 动手 15）</span>
+      <span>📚 分类：进阶 · 源码架构</span>
+      <span>🧩 前置要求：已完成第 4 课「五层架构」、第 7 课「Communicator」</span>
+      <span>⚠️ 源码持续演进，细节以最新代码库为准</span>
+    </div>
+  </div>
+</div>
+
+<nav>
+  <div class="nav-inner">
+    <a href="#goals">🎯 学习目标</a>
+    <a href="#why">🧱 为什么需要</a>
+    <a href="#inherit">🌳 继承层次</a>
+    <a href="#params">🎚️ 参数化机制</a>
+    <a href="#registry">📋 注册机制</a>
+    <a href="#newtemp">🛠️ 如何新增模板</a>
+    <a href="#summary">✅ 总结</a>
+    <a href="#exercises">✍️ 课后练习</a>
+    <a href="#lab">💻 动手实践</a>
+    <a href="#glossary">📔 术语表</a>
+  </div>
+</nav>
+
+<main>
+
+<!-- ============ 学习目标 ============ -->
+<section class="card" id="goals">
+  <span class="sec-tag">开课前 · 先明确靶心</span>
+  <h2>🎯 本课学习目标</h2>
+  <p>三条目标层层递进：<b>先懂为什么（动机）→ 再认是什么（机制）→ 最后动手验（实践）</b>。</p>
+
+  <div class="goal-major">
+    <span class="gn">1</span>
+    <div class="gb">
+      <h3>💬 说清楚动机</h3>
+      <p class="gq">为什么算子层必须引入“模板工厂”？组合爆炸的问题有多痛？</p>
+      <p class="gref">对应章节：<a href="#why">🧱 为什么需要</a></p>
+    </div>
+  </div>
+
+  <div class="goal-major">
+    <span class="gn">2</span>
+    <div class="gb">
+      <h3>💡 理清三大机制</h3>
+      <p class="gq">掌握模板的继承层次（绑定引擎）、三层参数化机制、以及 V1/V2 两套注册中心的差异。</p>
+      <p class="gref">对应章节：<a href="#inherit">🌳 继承层次</a> · <a href="#params">🎚️ 参数化机制</a> · <a href="#registry">📋 注册机制</a></p>
+    </div>
+  </div>
+
+  <div class="goal-major">
+    <span class="gn">3</span>
+    <div class="gb">
+      <h3>🔧 动手新增模板</h3>
+      <p class="gq">能按“继承 → 注册 → 对接 → 验证”四步骨架，独立新增一个模板子类并编译通过。</p>
+      <p class="gref">对应章节：<a href="#newtemp">🛠️ 如何新增模板</a> · <a href="#lab">💻 动手实践</a></p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ CH1 为什么需要模板工厂 ============ -->
+<section class="card orange" id="why">
+  <span class="sec-tag">CHAPTER 01 · 动机</span>
+  <h2>🧱 为什么需要“模板工厂”</h2>
+  <p>集合通信算子层面对的问题，本质是一个<b>三维笛卡尔积</b>——<span class="hl">算子 × 算法 × 引擎</span>。如果每一条组合都各自为政，代码会立刻陷入拷贝泥潭。</p>
+
+  <div class="two-col">
+    <div class="comp bad">
+      <h4>问题：组合爆炸</h4>
+      <ul>
+        <li><b>算子</b>：AllReduce / AllGather / Broadcast / ReduceScatter / Reduce / Send / Recv …</li>
+        <li><b>算法</b>：Ring / Mesh / NHR / Recursive / Halving–Doubling …</li>
+        <li><b>引擎</b>：AICPU / AIV / CCU / DPU …</li>
+      </ul>
+      <p>数十种组合若各自为政，就得写“一份算子 × 一份算法 × 一份引擎”的重复代码，无法维护。</p>
+    </div>
+    <div class="comp ok">
+      <h4>方案：三层解耦</h4>
+      <p>用 <b>继承 + 工厂 + 注册</b> 把三件事彻底切开：</p>
+      <ul>
+        <li><b>算子</b>决定“通信什么”</li>
+        <li><b>算法</b>决定“数据流怎么组织”</li>
+        <li><b>引擎</b>决定“由谁来跑”</li>
+      </ul>
+      <p>Selector 决定“用哪个算法 + 哪个引擎”，Template 只决定“数据怎么搬”。</p>
+    </div>
+  </div>
+
+  <h3>一次调用，模板工厂怎么流转</h3>
+  <div class="flow">
+    <div class="fbox"><span class="fn">OpParam</span><span class="fd">算子入口</span></div>
+    <div class="farrow">➜</div>
+    <div class="fbox"><span class="fn">Selector</span><span class="fd">选算法 + 引擎</span></div>
+    <div class="farrow">➜</div>
+    <div class="fbox"><span class="fn">Executor</span><span class="fd">具体执行</span></div>
+    <div class="farrow">➜</div>
+    <div class="fbox"><span class="fn">Template</span><span class="fd">数据怎么搬</span></div>
+  </div>
+
+  <div class="keypoint"><span class="t">📌 一句话总结</span>
+    先由 <b>Executor</b> 接手（Selector 已决定算法与引擎），Executor 再按其具体设计选用对应的 <b>Template</b>，Template 只负责“<b>数据怎么搬</b>”。
+  </div>
+</section>
+
+<!-- ============ CH2 继承层次 ============ -->
+<section class="card" id="inherit">
+  <span class="sec-tag">CHAPTER 02 · 继承</span>
+  <h2>🌳 模板的继承层次</h2>
+  <div class="keypoint"><span class="t">📌 核心结论</span>
+    <b>模板绑定的是“引擎”而非“算子”</b>。同一引擎下的不同算子，只是同一基类的不同子类——AllReduce / AllGather / Broadcast 在 AICPU 下都继承自 <code>InsAlgTemplateBase</code>，在 CCU 下都继承自 <code>CcuAlgTemplateBase</code>。
+  </div>
+
+  <h3>五大基类继承关系（V2 + V1 遗留）</h3>
+  <div class="stage">
+    <h4>▍算法模板继承树</h4>
+    <svg width="900" height="360" viewBox="0 0 900 360" role="img" aria-label="模板继承树">
+      <!-- Common root (V2) -->
+      <g>
+        <rect x="330" y="20" width="240" height="62" rx="12" fill="#1e3a8a" stroke="#3b82f6" stroke-width="2"/>
+        <text x="450" y="46" text-anchor="middle" fill="#fff" font-size="15" font-weight="700">CommonAlgTemplateBase</text>
+        <text x="450" y="67" text-anchor="middle" fill="#93c5fd" font-size="12">V2 抽象根</text>
+      </g>
+      <!-- AIV independent -->
+      <g>
+        <rect x="30" y="170" width="200" height="62" rx="12" fill="#78350f" stroke="#f59e0b" stroke-width="2"/>
+        <text x="130" y="196" text-anchor="middle" fill="#fff" font-size="14" font-weight="700">AivAlgTemplateBase</text>
+        <text x="130" y="218" text-anchor="middle" fill="#fcd34d" font-size="11">AIV · 独立（不继承）</text>
+      </g>
+      <!-- Ins inherits Common -->
+      <line x1="450" y1="82" x2="345" y2="168" stroke="#10b981" stroke-width="2.5"/>
+      <g>
+        <rect x="245" y="170" width="200" height="62" rx="12" fill="#064e3b" stroke="#10b981" stroke-width="2"/>
+        <text x="345" y="196" text-anchor="middle" fill="#fff" font-size="14" font-weight="700">InsAlgTemplateBase</text>
+        <text x="345" y="218" text-anchor="middle" fill="#86efac" font-size="11">AICPU / DPU</text>
+      </g>
+      <!-- CCU inherits Common -->
+      <line x1="450" y1="82" x2="555" y2="168" stroke="#a855f7" stroke-width="2.5"/>
+      <g>
+        <rect x="455" y="170" width="200" height="62" rx="12" fill="#3b0764" stroke="#a855f7" stroke-width="2"/>
+        <text x="555" y="196" text-anchor="middle" fill="#fff" font-size="14" font-weight="700">CcuAlgTemplateBase</text>
+        <text x="555" y="218" text-anchor="middle" fill="#d8b4fe" font-size="11">CCU</text>
+      </g>
+      <!-- V1 legacy independent -->
+      <g>
+        <rect x="670" y="170" width="200" height="62" rx="12" fill="#334155" stroke="#64748b" stroke-width="2"/>
+        <text x="770" y="196" text-anchor="middle" fill="#fff" font-size="14" font-weight="700">AlgTemplateBase</text>
+        <text x="770" y="218" text-anchor="middle" fill="#cbd5e1" font-size="11">V1 遗留</text>
+      </g>
+      <!-- subclass hints -->
+      <text x="130" y="258" text-anchor="middle" fill="#fcd34d" font-size="11">AivTempAllReduceMesh1DOneShot</text>
+      <text x="130" y="275" text-anchor="middle" fill="#fcd34d" font-size="11">AivTempAllGatherMesh1D…</text>
+      <text x="345" y="258" text-anchor="middle" fill="#86efac" font-size="11">InsTempAllReduceNHR</text>
+      <text x="345" y="275" text-anchor="middle" fill="#86efac" font-size="11">InsTempAllGatherMesh1D…</text>
+      <text x="555" y="258" text-anchor="middle" fill="#d8b4fe" font-size="11">CcuTempAllReduceMesh1D</text>
+      <text x="555" y="275" text-anchor="middle" fill="#d8b4fe" font-size="11">CcuTempBroadcastMesh1D…</text>
+      <text x="770" y="258" text-anchor="middle" fill="#cbd5e1" font-size="11">ScatterRing / ScatterMesh…</text>
+      <!-- legend -->
+      <line x1="260" y1="320" x2="310" y2="320" stroke="#10b981" stroke-width="2.5"/>
+      <text x="318" y="324" fill="#8b9bb4" font-size="11">实线 = 继承关系</text>
+      <text x="520" y="324" fill="#8b9bb4" font-size="11">无连线 = 独立基类（AIV / V1 不继承 Common）</text>
+    </svg>
+    <div class="legend">实线表示继承；AIV（独立、不继承 Common）与 V1（遗留）单独成一系。点击「课后练习」前，请先记住：<b>子类都带“引擎前缀”</b>（Ins / Ccu / Aiv）。</div>
+  </div>
+
+  <div class="note fold">
+    <details>
+      <summary>💡 基类虚函数接口一览</summary>
+      <div class="fold-body">
+      <div class="tbl-wrap">
+      <table class="tbl">
+        <tr><th>基类</th><th>核心虚函数</th><th>说明</th></tr>
+        <tr>
+          <td><code>CommonAlgTemplateBase</code><br><span class="muted">V2 抽象根</span></td>
+          <td>
+            <code>Describe()</code> 返回模板名；<code>CalcRes(...)</code> 算资源；<code>GetRes(...)</code> 取回资源；<code>GetThreadNum()</code> 取线程数；<code>CalcScratchMultiple(...)</code> 算 scratch 倍率；<code>KernelRun(...)</code> 运行 kernel；<code>FastLaunch(...)</code> 快速启动……
+          </td>
+          <td>所有 V2 模板的公共抽象接口</td>
+        </tr>
+        <tr>
+          <td><code>InsAlgTemplateBase</code><br><span class="muted">AICPU/DPU</span></td>
+          <td>保留 <code>Describe()</code> 纯虚；新增 <code>DPUKernelRun(...)</code>、<code>GetNotifyIdxMainToSub()</code>、<code>GetNotifyIdxSubToMain()</code>……</td>
+          <td>AICPU/DPU 主从 notify 映射</td>
+        </tr>
+        <tr>
+          <td><code>CcuAlgTemplateBase</code><br><span class="muted">CCU</span></td>
+          <td>保留 <code>Describe()</code> 纯虚；新增静态 <code>GetChannelDieId(...)</code>、<code>CalcDieSplitRatio(...)</code>、<code>SplitChannelsByDie(...)</code>……</td>
+          <td>CCU 双 Die 通道切分</td>
+        </tr>
+        <tr>
+          <td><code>AivAlgTemplateBase</code><br><span class="muted">AIV 独立</span></td>
+          <td><code>Describe()</code>、<code>CalcRes(...)</code>、<code>CalNumBlocks(...)</code>、<code>KernelRun(...)</code>、<code>FastLaunch(...)</code>……</td>
+          <td>不继承 Common；AIV 专属 block 计算</td>
+        </tr>
+        <tr>
+          <td><code>AlgTemplateBase</code><br><span class="muted">V1 遗留</span></td>
+          <td><code>RunAsync(...)</code> 异步执行入口、<code>Prepare(...)</code> 准备输入/输出/scratch……</td>
+          <td>V1 的 RunAsync + Prepare 模式</td>
+        </tr>
+      </table>
+      </div>
+      </div>
+    </details>
+  </div>
+
+  <div class="metaphor"><span class="t">💬 一句话理解</span>
+    AllReduce 在三种引擎上都有对应模板：<code>InsTempAllReduceNHR</code>（AICPU）/ <code>CcuTempAllReduceMesh1D</code>（CCU）/ <code>AivTempAllReduceMesh1DOneShot</code>（AIV）。<b>同一算子，三种引擎，各有一套模板</b>——印证“模板按引擎划分”。
+  </div>
+</section>
+
+<!-- ============ CH3 参数化机制 ============ -->
+<section class="card" id="params">
+  <span class="sec-tag">CHAPTER 03 · 参数化</span>
+  <h2>🎚️ 算法模板的参数化机制</h2>
+  <p>一个模板类写死的只是<b>数据搬动的组织方式（骨架）</b>，而每次运行时“搬多少、切片多大、用几条通道、几个线程”都不同。<b>参数化机制</b>把这些差异统一抽象成三层参数，让同一份模板只靠换参数就能适配不同场景。</p>
+
+  <div class="fact-grid">
+    <div class="fact">
+      <span class="fb-no">第 1 层 · 最外</span>
+      <h4>OpParam</h4>
+      <p>算子入口，最通用。描述算子全貌，进 <code>CalcRes</code> 算资源需求。</p>
+      <ul>
+        <li>comm / stream / rank / root</li>
+        <li>reduceType / dataType</li>
+        <li>inputPtr / outputPtr / tag</li>
+        <li>engine / algType</li>
+      </ul>
+    </div>
+    <div class="fact">
+      <span class="fb-no">第 2 层 · 随调用变</span>
+      <h4>TemplateDataParams</h4>
+      <p>数据切片参数，随每次调用变化，由执行器逐 <code>loop</code> 灌给 <code>KernelRun</code>。</p>
+      <ul>
+        <li>count / sliceSize / stride</li>
+        <li>repeatNum / tailSize</li>
+        <li>allRankSliceSize</li>
+        <li>Serialize() / DeSerialize()（Host↔Device）</li>
+      </ul>
+    </div>
+    <div class="fact">
+      <span class="fb-no">第 3 层 · 最内</span>
+      <h4>TemplateResource</h4>
+      <p>执行资源，是 <code>CalcRes + GetRes</code> 落实出的可执行产物，最具体。</p>
+      <ul>
+        <li>channels: map&lt;rank, ChannelInfo&gt;</li>
+        <li>threads: vector&lt;ThreadHandle&gt;</li>
+        <li>ccuKernels / dieSplitRatio</li>
+      </ul>
+    </div>
+  </div>
+
+  <p><b>三者是“分工”而不是“单一路径”：</b><code>OpParam</code> 进 <code>CalcRes</code> 算资源；<code>TemplateDataParams</code> 由执行器逐 <code>loop</code> 灌给 <code>KernelRun</code>；<code>TemplateResource</code> 是 <code>CalcRes + GetRes</code> 的产物。关键结构体：<code>BuffInfo</code>（buffer 描述）、<code>ChannelInfo</code>（通道信息）、<code>AlgResourceRequest</code>（资源申请）。</p>
+
+  <h3>参数兑现：CalcRes 把参数变成可执行资源</h3>
+  <div class="flow">
+    <div class="fbox"><span class="fn">OpParam</span><span class="fd">算子全貌</span></div>
+    <div class="farrow">➜</div>
+    <div class="fbox"><span class="fn">CalcRes</span><span class="fd">算资源</span></div>
+    <div class="farrow">➜</div>
+    <div class="fbox"><span class="fn">AlgResourceRequest</span><span class="fd">资源申请</span></div>
+    <div class="farrow">➜</div>
+    <div class="fbox"><span class="fn">GetRes</span><span class="fd">落实</span></div>
+    <div class="farrow">➜</div>
+    <div class="fbox"><span class="fn">TemplateResource</span><span class="fd">可执行</span></div>
+  </div>
+
+  <div class="keypoint"><span class="t">📌 这样设计的好处</span>
+    参数自外向内逐层“换形”：算子只管全貌，数据层管这次怎么切，最后落脚到用什么跑。<b>模板类只写骨架，具体数值全由参数决定</b>，因此一份模板能服务多种数据规模、拓扑与算例——这正是“模板 + 工厂”批量复用算子的本质。
+  </div>
+</section>
+
+<!-- ============ CH4 注册机制 ============ -->
+<section class="card orange" id="registry">
+  <span class="sec-tag">CHAPTER 04 · 注册</span>
+  <h2>📋 注册机制：V1 与 V2 两套注册中心并存</h2>
+
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>对比项</th><th>V1（alg_template_register.h）</th><th>V2（coll_alg_v2_exec_registry.h）</th></tr>
+    <tr><td>Key 类型</td><td><code>TemplateType</code> 枚举</td><td><code>std::string</code> 字符串</td></tr>
+    <tr><td>存储容器</td><td><code>vector&lt;AlgTemplateCreator&gt;</code> 按枚举下标</td><td><code>CollAlgExecRegistryV2</code> 二级 map（先算子类型再 tag）+ <code>AlgAttrsRegistry</code> 属性表</td></tr>
+    <tr><td>查找复杂度</td><td>O(1) 数组下标</td><td>O(log n) 红黑树</td></tr>
+    <tr><td>工厂模板</td><td><code>REGISTER_TEMPLATE(type, algTempBase)</code> 独立注册表</td><td>模板作为 <code>REGISTER_EXEC_V2</code> 的 <code>InsAlgTemplate</code> 参数直接绑定进执行器，无需单独模板注册表</td></tr>
+    <tr><td>编译期检查</td><td>无</td><td><code>static_assert(std::is_base_of&lt;InsAlgTemplateBase, P&gt;)</code></td></tr>
+    <tr><td>返回类型</td><td><code>AlgTemplateBase*</code></td><td><code>unique_ptr&lt;InsAlgTemplateBase&gt;</code></td></tr>
+    <tr><td>算法属性注册</td><td>无</td><td><code>REGISTER_ALG_ATTRS(name, topo/op 断言)</code> 写入 <code>AlgAttrsRegistry</code>，供 cost-model / Selector 筛选</td></tr>
+    <tr><td>多模板绑定</td><td>一执行器一模板</td><td><code>REGISTER_EXEC_V2</code> / <code>_MULTI</code> / <code>BY_TOPO</code> / <code>BY_TWO_TEMPS</code> / <code>BY_FOUR_TEMPS</code></td></tr>
+    <tr><td>线程安全 / 单例</td><td><code>mutable mutex mu_</code> · <code>Instance()</code></td><td><code>mutable mutex mu_</code> · <code>Instance()</code></td></tr>
+    <tr><td>扩展性</td><td>需改枚举，侵入式</td><td>纯字符串，非侵入式</td></tr>
+  </table>
+  </div>
+
+  <h3>注册时机：C++ 静态初始化（main 之前）</h3>
+  <ol style="margin-left:24px">
+    <li>C++ 静态初始化阶段（<code>main()</code> 之前）开始；</li>
+    <li>每个 <code>.cc</code> 中静态变量 <code>g_func_##name</code> / <code>s_attrs_##name</code> 被初始化；</li>
+    <li><code>REGISTER_EXEC_V2</code> 调 <code>CollAlgExecRegistryV2::Instance().Register(type, tag, creator)</code> 注册执行器；</li>
+    <li><code>REGISTER_ALG_ATTRS</code> 调 <code>AlgAttrsRegistry::Instance().Register(attrs)</code> 注册可运行属性；</li>
+    <li><code>main()</code> 启动，执行器与属性已就绪，Selector 可按 <code>(opType, tag)</code> 选中执行器。</li>
+  </ol>
+
+  <h3>真实宏展开：REGISTER_EXEC_V2（执行器注册）</h3>
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i> coll_alg_v2_exec_registry.h — 执行器注册中心与宏</div>
+<pre><span class="kw">using</span> <span class="ty">CollExecCreatorV2</span> = std::function&lt;<span class="ty">InsCollAlgBase</span>*()&gt;;
+
+<span class="kw">template</span> &lt;<span class="kw">typename</span> <span class="ty">P</span>&gt;
+<span class="kw">static</span> <span class="ty">InsCollAlgBase</span>* <span class="fn">DefaultExecCreatorV2</span>() {
+    <span class="kw">static_assert</span>(std::is_base_of&lt;<span class="ty">InsCollAlgBase</span>, <span class="ty">P</span>&gt;::value,
+        <span class="st">"Executor type must derived from InsCollAlgBase"</span>);
+    <span class="kw">return</span> <span class="kw">new</span> (std::nothrow) <span class="ty">P</span>();
+}
+
+<span class="kw">class</span> <span class="ty">CollAlgExecRegistryV2</span> {
+<span class="kw">public</span>:
+    <span class="kw">static</span> <span class="ty">CollAlgExecRegistryV2</span>&amp; <span class="fn">Instance</span>();
+    <span class="ty">HcclResult</span> <span class="fn">Register</span>(<span class="kw">const</span> <span class="ty">HcclCMDType</span> type, <span class="kw">const</span> std::string &amp;tag,
+        <span class="kw">const</span> <span class="ty">CollExecCreatorV2</span> &amp;collExecCreator);
+<span class="kw">private</span>:  <span class="cm">// 二级 map：先按算子类型，再按 tag 字符串</span>
+    std::map&lt;<span class="ty">HcclCMDType</span>, std::map&lt;std::string, <span class="ty">CollExecCreatorV2</span>&gt;&gt; execCreators_;
+    <span class="kw">mutable</span> std::mutex mu_;
+};
+
+<span class="cm">// 把执行器与「拓扑匹配器 + 模板」绑定后注册</span>
+<span class="kw">#define</span> <span class="nm">REGISTER_EXECUTOR_HELPER</span>(ctr, type, name, alg, TopoMatch, Template) \
+    <span class="kw">static</span> <span class="ty">HcclResult</span> g_func_##name##_##ctr = <span class="ty">CollAlgExecRegistryV2</span>::<span class="fn">Instance</span>().<span class="fn">Register</span>( \
+        type, std::string(#name), <span class="fn">DefaultExecCreatorV2</span>&lt;<span class="km">alg</span>&lt;<span class="km">TopoMatch</span>, <span class="km">Template</span>&gt;&gt;)
+
+<span class="kw">#define</span> <span class="nm">REGISTER_EXEC_V2</span>(type, name, alg, TopoMatch, Template) \
+    REGISTER_EXECUTOR_HELPER(__COUNTER__, type, name, alg, TopoMatch, Template)</pre>
+  </div>
+
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i> all_reduce/executor/ins_v2_all_reduce_sole_executor.cc — 真实用法（成对出现）</div>
+<pre><span class="nm">REGISTER_EXEC_V2</span>(<span class="ty">HcclCMDType</span>::HCCL_CMD_ALLREDUCE, <span class="nm">AicpuAllReduceSoleMeshOneShot</span>,
+    <span class="ty">InsV2AllReduceSoleExecutor</span>, <span class="ty">TopoMatch1D</span>, <span class="ty">InsTempAllReduceMesh1DOneShot</span>);
+<span class="nm">REGISTER_ALG_ATTRS</span>(<span class="nm">AicpuAllReduceSoleMeshOneShot</span>,
+    <span class="nm">topo</span>.maxTopoLevelNum = <span class="num">1</span>;
+    <span class="nm">topo</span>.supportLevel0Topos = <span class="ty">LEVEL0_TOPO_MESH_1D</span> | <span class="ty">LEVEL0_TOPO_MESH_1D_CLOS</span>;
+    <span class="nm">topo</span>.requireAllMeshConnected = <span class="kw">true</span>;);</pre>
+  </div>
+
+  <div class="keypoint"><span class="t">📌 REGISTER_EXEC_V2 五个参数</span>
+    <b>type</b>（HcclCMDType）算子命令类型，二级 map 第一级 key；<b>name</b>（标识符）执行器 tag，宏内用 <code>#name</code> 转字符串与 Selector 产出的算法名匹配；<b>alg</b> 执行器类模板（派生自 <code>InsCollAlgBase</code>）；<b>TopoMatch</b> 拓扑匹配策略（如 <code>TopoMatch1D</code>）；<b>Template</b> 绑定的具体模板子类。执行器在<b>创建时</b>已把 TopoMatch 与 Template 焊死，运行期无需再查模板注册表。
+  </div>
+
+  <h3>算法属性注册：REGISTER_ALG_ATTRS（成本模型筛选依据）</h3>
+  <p>执行器注册只回答“<b>我能跑</b>”，<code>REGISTER_ALG_ATTRS</code> 回答“<b>什么条件下我该跑</b>”。每条 <code>REGISTER_EXEC_V2</code> 之后几乎都跟着一条 <code>REGISTER_ALG_ATTRS</code>。</p>
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i> alg_attrs.h + alg_attrs_registry.h — 属性结构与注册宏</div>
+<pre><span class="kw">struct</span> <span class="ty">AlgAttrs</span> {
+    <span class="ty">std::string</span> <span class="nm">name</span>;  <span class="ty">HcclCMDType</span> <span class="nm">opType</span>;  <span class="ty">OpExecuteConfig</span> <span class="nm">engine</span>;
+    <span class="ty">std::vector</span>&lt;<span class="ty">HcclAlgoType</span>&gt; <span class="nm">algoTypes</span>;  <span class="ty">TopoAttrs</span> <span class="nm">topo</span>;  <span class="ty">OpAttrs</span> <span class="nm">op</span>;
+};
+
+<span class="kw">class</span> <span class="ty">AlgAttrsRegistry</span> {
+<span class="kw">public</span>:
+    <span class="kw">static</span> <span class="ty">AlgAttrsRegistry</span>&amp; <span class="fn">Instance</span>();
+    <span class="kw">void</span> <span class="fn">Register</span>(<span class="kw">const</span> <span class="ty">AlgAttrs</span>&amp; attrs);
+    <span class="kw">const</span> <span class="ty">AlgAttrs</span>* <span class="fn">Get</span>(<span class="kw">const</span> std::string&amp; name) <span class="kw">const</span>;
+<span class="kw">private</span>:
+    std::vector&lt;<span class="ty">AlgAttrs</span>&gt; <span class="nm">attrs_</span>;
+    std::map&lt;std::string, size_t&gt; <span class="nm">nameToIndex_</span>;
+};
+
+<span class="cm">// 先按算法名 Parse 出 opType/engine/algoTypes，再执行声明的属性，最后 Register</span>
+<span class="kw">#define</span> <span class="nm">REGISTER_ALG_ATTRS</span>(algoName, ...) \
+    <span class="kw">static</span> <span class="kw">const</span> <span class="kw">bool</span> s_attrs_##algoName = [] { \
+        ::ops_hccl::<span class="ty">AlgAttrs</span> a; <span class="kw">auto</span>&amp; topo = a.topo; <span class="kw">auto</span>&amp; op = a.op; \
+        <span class="ty">AlgAttrsRegistry</span>::<span class="fn">ParseAlgName</span>(#algoName, a); \
+        __VA_ARGS__; \
+        <span class="ty">AlgAttrsRegistry</span>::<span class="fn">Instance</span>().<span class="fn">Register</span>(a); \
+        <span class="kw">return</span> <span class="kw">true</span>; }()</pre>
+  </div>
+
+  <div class="metaphor"><span class="t">💬 为什么需要它</span>
+    Selector 在通信域初始化时用 <code>TopoAttrs</code> 过滤（拓扑不匹配直接淘汰），每次算子调用时用 <code>OpAttrs</code> 过滤（如数据类型黑名单）。两套注册中心并行：<code>CollAlgExecRegistryV2</code> 管“能跑的执行器”，<code>AlgAttrsRegistry</code> 管“可跑的属性”。
+  </div>
+
+  <h3>执行器注册的其余变参形态</h3>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>宏</th><th>语义</th><th>真实用法示例</th></tr>
+    <tr><td><code>REGISTER_EXEC_V2</code></td><td>单模板绑定执行器 + 拓扑匹配器</td><td><code>AicpuAllReduceSoleMeshOneShot</code></td></tr>
+    <tr><td><code>REGISTER_EXEC_V2_MULTI</code></td><td>一个执行器绑定<b>多个</b>模板（分段/分 level 各用一个）</td><td>Broadcast 链条：Scatter + AllGather 各配 <code>InsTemp*</code></td></tr>
+    <tr><td><code>REGISTER_EXECUTOR_BY_TOPO</code></td><td>只绑拓扑匹配器，模板运行期再定</td><td>纯拓扑驱动执行器</td></tr>
+    <tr><td><code>BY_TWO_TEMPS / BY_FOUR_TEMPS</code></td><td>绑定 2/4 个模板的两元/四元变体</td><td>多段聚合算法</td></tr>
+  </table>
+  </div>
+
+  <h3>实现的三件法宝</h3>
+  <div class="fact-grid">
+    <div class="fact">
+      <span class="fb-no">①</span>
+      <h4>静态全局变量</h4>
+      <p>在 <code>main()</code> 之前自动初始化触发 <code>Register()</code>，无需手动调用。</p>
+    </div>
+    <div class="fact">
+      <span class="fb-no">②</span>
+      <h4>__COUNTER__</h4>
+      <p>预处理器宏，每次展开递增，保证多个 <code>g_func_XXX_N</code> 变量名唯一。</p>
+    </div>
+    <div class="fact">
+      <span class="fb-no">③</span>
+      <h4>static_assert</h4>
+      <p>编译期类型检查：基类类型写错，直接编译失败。</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ CH5 如何新增模板 ============ -->
+<section class="card green" id="newtemp">
+  <span class="sec-tag">CHAPTER 05 · 实践路径</span>
+  <h2>🛠️ 如何新增模板：四步走</h2>
+
+  <div class="fact-grid four">
+    <div class="fact">
+      <span class="fb-no">1</span>
+      <h4>继承基类</h4>
+      <p>选 <code>InsAlgTemplateBase</code> / <code>CcuAlgTemplateBase</code> / <code>AivAlgTemplateBase</code>，实现所有纯虚函数。</p>
+    </div>
+    <div class="fact">
+      <span class="fb-no">2</span>
+      <h4>注册执行器 + 属性</h4>
+      <p><code>REGISTER_EXEC_V2</code> 绑模板到执行器；<code>REGISTER_ALG_ATTRS</code> 声明可用场景。全部 <code>main()</code> 前自动完成。</p>
+    </div>
+    <div class="fact">
+      <span class="fb-no">3</span>
+      <h4>对接 Selector</h4>
+      <p>确保算法名能被 <code>GetAlgTemplate(name)</code> 命中，与注册字符串完全一致。</p>
+    </div>
+    <div class="fact">
+      <span class="fb-no">4</span>
+      <h4>编译验证</h4>
+      <p>构建 + UT/ST。基类写错时 <code>static_assert</code> 编译期直接报错。</p>
+    </div>
+  </div>
+
+  <h3>最小执行器骨架</h3>
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i> 最小模板子类 + 两行注册</div>
+<pre><span class="kw">class</span> <span class="ty">InsTempAllReduceNHR</span> : <span class="kw">public</span> <span class="ty">InsAlgTemplateBase</span> {
+<span class="kw">public</span>:
+    std::string <span class="fn">Describe</span>() <span class="kw">const override</span> { <span class="kw">return</span> <span class="st">"InsTempAllReduceNHR"</span>; }
+    <span class="ty">HcclResult</span> <span class="fn">CalcRes</span>(<span class="ty">HcclComm</span> comm, <span class="kw">const</span> <span class="ty">OpParam</span>&amp; param,
+        <span class="kw">const</span> <span class="ty">TopoInfoWithNetLayerDetails</span>* topoInfo,
+        <span class="ty">AlgResourceRequest</span>&amp; resourceRequest) <span class="kw">override</span>;
+    <span class="ty">HcclResult</span> <span class="fn">KernelRun</span>(<span class="kw">const</span> <span class="ty">OpParam</span>&amp; param,
+        <span class="kw">const</span> <span class="ty">TemplateDataParams</span>&amp; tempAlgParams,
+        <span class="ty">TemplateResource</span>&amp; templateResource) <span class="kw">override</span>;
+};
+
+<span class="cm">// 模板不单独注册，而是作为执行器模板参数被绑定</span>
+<span class="nm">REGISTER_EXEC_V2</span>(<span class="ty">HcclCMDType</span>::HCCL_CMD_ALLREDUCE, <span class="nm">AicpuAllReduceSoleMeshOneShot</span>,
+    <span class="ty">InsV2AllReduceSoleExecutor</span>, <span class="ty">TopoMatch1D</span>, <span class="ty">InsTempAllReduceNHR</span>);
+<span class="nm">REGISTER_ALG_ATTRS</span>(<span class="nm">AicpuAllReduceSoleMeshOneShot</span>,
+    <span class="nm">topo</span>.supportLevel0Topos = <span class="ty">LEVEL0_TOPO_MESH_1D</span>;);</pre>
+  </div>
+
+  <div class="keypoint"><span class="t">📌 关键洞察</span>
+    新增一个算子或算法，通常只需 <b>一个模板子类 + 一行执行器注册宏 + 一行属性注册宏</b>，其余全部复用模板工厂。这就是“模板工厂”的核心价值。
+  </div>
+</section>
+
+<!-- ============ CH6 总结 ============ -->
+<section class="card" id="summary">
+  <span class="sec-tag">CHAPTER 06 · 收束</span>
+  <h2>✅ 总结：三条主线回顾</h2>
+  <ul>
+    <li><b>① 继承层次</b>：<code>CommonAlgTemplateBase</code>（V2 根）→ <code>InsAlgTemplateBase</code>（AICPU/DPU）/ <code>CcuAlgTemplateBase</code>（CCU）；<code>AivAlgTemplateBase</code> 独立；<code>AlgTemplateBase</code>（V1 遗留）。<b>模板绑定引擎，而非算子。</b></li>
+    <li><b>② 参数化机制</b>：<code>OpParam</code>（外部入口）进 <code>CalcRes</code> 算资源；<code>TemplateDataParams</code>（切片）进 <code>KernelRun</code>；<code>TemplateResource</code> 由 <code>CalcRes + GetRes</code> 落实。<b>模板只写骨架，数值全靠参数。</b></li>
+    <li><b>③ 注册机制</b>：V1 枚举 key <span class="hl">vs</span> V2 字符串 key；靠 <code>静态全局变量 + __COUNTER__ + static_assert</code> 让执行器与属性在 <code>main()</code> 之前自动注册；模板<b>不必单独注册</b>，而是作为执行器模板参数被焊死进 <code>REGISTER_EXEC_V2</code>。</li>
+  </ul>
+</section>
+
+<!-- ============ 课后练习 ============ -->
+<section class="card orange" id="exercises">
+  <span class="sec-tag">章节测验 · 即点即判</span>
+  <h2>✍️ 课后练习（学完就测，别偷懒）</h2>
+  <p style="font-size:14px;color:#475569">点击选项立即判分并显示解析。建议先自己想 10 秒再点。</p>
+
+  <div class="quiz" data-answer="B">
+    <div class="qtitle"><span class="qn">1</span>模板类的继承基类，是按什么来划分的？</div>
+    <div class="opts">
+      <div class="opt"><span class="tag">A</span>算子（AllReduce / AllGather / Broadcast …）</div>
+      <div class="opt"><span class="tag">B</span>引擎（AICPU / AIV / CCU / DPU …）</div>
+      <div class="opt"><span class="tag">C</span>数据规模（大 / 中 / 小）</div>
+      <div class="opt"><span class="tag">D</span>rank 数量（单机 / 多机）</div>
+    </div>
+    <div class="explain"><b>解析：</b>选 B。模板绑定的是<b>引擎</b>而非算子：同一引擎下的不同算子，只是同一基类的不同子类（如 AICPU 下 AllReduce/AllGather/Broadcast 都继承 <code>InsAlgTemplateBase</code>，CCU 下都继承 <code>CcuAlgTemplateBase</code>）。</div>
+  </div>
+
+  <div class="quiz" data-answer="C">
+    <div class="qtitle"><span class="qn">2</span>AICPU / DPU 引擎使用的模板基类是哪一个？</div>
+    <div class="opts">
+      <div class="opt"><span class="tag">A</span><code>AlgTemplateBase</code>（V1 遗留）</div>
+      <div class="opt"><span class="tag">B</span><code>AivAlgTemplateBase</code>（AIV 独立）</div>
+      <div class="opt"><span class="tag">C</span><code>InsAlgTemplateBase</code></div>
+      <div class="opt"><span class="tag">D</span><code>CollAlgExecRegistryV2</code></div>
+    </div>
+    <div class="explain"><b>解析：</b>选 C。<code>InsAlgTemplateBase</code> 是 AICPU/DPU 模板的基类（还带主从 notify 映射相关虚函数）；A 是 V1 遗留、B 是 AIV（不继承 Common、独立一系）、D 是注册中心而不是模板基类。</div>
+  </div>
+
+  <div class="quiz" data-answer="D">
+    <div class="qtitle"><span class="qn">3</span>V2 注册中心（<code>CollAlgExecRegistryV2</code>）的 Key 与存储方式是什么？</div>
+    <div class="opts">
+      <div class="opt"><span class="tag">A</span>枚举下标、按数组直接存放</div>
+      <div class="opt"><span class="tag">B</span>字符串、按 <code>vector</code> 顺序存放</div>
+      <div class="opt"><span class="tag">C</span>枚举下标、按 <code>map</code> 存放</div>
+      <div class="opt"><span class="tag">D</span>字符串、二级 map（先算子类型再 tag）</div>
+    </div>
+    <div class="explain"><b>解析：</b>选 D。V2 使用 <code>std::string</code> tag 作为 key，存储是 <code>std::map&lt;HcclCMDType, std::map&lt;std::string, CollExecCreatorV2&gt;&gt;</code>——先按算子类型（第一级），再按 tag 字符串（第二级）。V1 才用枚举 + 数组。</div>
+  </div>
+
+  <div class="quiz" data-answer="B">
+    <div class="qtitle"><span class="qn">4</span>宏 <code>REGISTER_EXEC_V2</code> 借助静态全局变量 + <code>__COUNTER__</code>，其核心价值是？</div>
+    <div class="opts">
+      <div class="opt"><span class="tag">A</span>让注册代码运行得更快</div>
+      <div class="opt"><span class="tag">B</span>在 <code>main()</code> 之前自动完成注册，且多个注册变量名保持唯一</div>
+      <div class="opt"><span class="tag">C</span>避免编译期类型检查</div>
+      <div class="opt"><span class="tag">D</span>把模板单独注册成一份独立注册表</div>
+    </div>
+    <div class="explain"><b>解析：</b>选 B。静态全局变量在 <code>main()</code> 前初始化时自动调用 <code>Register()</code>，无需手动触发；<code>__COUNTER__</code> 每次展开递增，保证多个 <code>g_func_XXX_N</code> 名字唯一。C 恰恰相反（还加了 <code>static_assert</code> 编译期检查）；D 也不对——V2 的模板是当执行器模板参数绑定，不需要独立模板注册表。</div>
+  </div>
+
+  <div class="quiz think-quiz">
+    <div class="qtitle"><span class="qn">5</span>💭 思考题（无标准选项）：为什么说"模板绑定引擎、而非算子"能让代码免于"一份拷贝一份"？试着用"三台设备都要做 AllReduce/AllGather/Broadcast"的例子描述优势。</div>
+    <details class="think">
+      <summary>👉 点击查看参考答案</summary>
+      <div class="explain"><b>参考：</b>如果按"算子×引擎"分别拷贝，光 3 个算子 × 3 种引擎就要 9 套相似代码。而"模板绑定引擎"后，每个引擎只需要一组基类 + 若干子类：<code>InsAlgTemplateBase</code> 下放 AllReduce/AllGather/Broadcast 子类，<code>CcuAlgTemplateBase</code> 下再各来一份——算子只换子类、数据搬动的骨架与"换形"逻辑被参数化机制复用。同一份基类接口、同一套注册管道，塞进的新算子自动获得整套工厂能力，这就是复用的本质。</div>
+    </details>
+  </div>
+</section>
+
+<!-- ============ 动手实践 ============ -->
+<section class="card green" id="lab">
+  <span class="sec-tag">动手 15 min · 源码走查</span>
+  <h2>💻 动手实践：走查模板工厂 + 补一个最小模板</h2>
+  <p>概念都懂了？现在到源码里亲手对号入座——这正是<b>课程目标 3</b> 的现场。目标：<b>在 HCCL 源码中找到"继承 → 注册 → 属性"三件套的真实落点，并仿写一个最小模板子类</b>。本机无需 NPU，我们只做<b>代码阅读 + 补全</b>。</p>
+
+  <h3>实践 1：沿主流程找落点</h3>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>要找什么</th><th>在源码哪里找</th><th>要确认的事</th></tr>
+    <tr><td>基类定义</td><td><code>algorithm/template/alg_template.h</code> 附近</td><td><code>InsAlgTemplateBase</code> / <code>CcuAlgTemplateBase</code> 继承自 <code>CommonAlgTemplateBase</code></td></tr>
+    <tr><td>执行器注册</td><td><code>coll_alg_v2_exec_registry.h</code> + <code>all_reduce/executor/*.cc</code></td><td><code>REGISTER_EXEC_V2</code> 与 <code>REGISTER_ALG_ATTRS</code> 成对出现</td></tr>
+    <tr><td>属性注册中心</td><td><code>alg_attrs_registry.h</code></td><td><code>AlgAttrsRegistry::Instance().Register(...)</code> 在静态初始化时写入</td></tr>
+  </table>
+  </div>
+
+  <h3>实践 2：仿写一个最小模板子类（补全 3 处 TODO）</h3>
+  <p>新建 <b>my_first_template.cc</b>，补全 3 处 TODO。重点在于理解<b>每个函数收什么参数、负责什么</b>。它不会真的参与运行，只用来验证你对"<b>继承 + 两行注册</b>"的理解：</p>
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i> my_first_template.cc — 最小模板子类（补全 TODO）</div>
+<pre><span class="kw">class</span> <span class="ty">MyFirstTemplate</span> : <span class="kw">public</span> <span class="ty">InsAlgTemplateBase</span> {
+<span class="kw">public</span>:
+    std::string <span class="fn">Describe</span>() <span class="kw">const override</span> { <span class="kw">return</span> <span class="st">"MyFirstTemplate"</span>; }
+    <span class="cm">// TODO 1: 补全 CalcRes 的 4 个参数（提示：通信域 + 算子入口 + 拓扑信息 + 资源申请）</span>
+    <span class="ty">HcclResult</span> <span class="fn">CalcRes</span>(&lt;<span class="cm">TODO</span>, <span class="cm">TODO</span>, <span class="cm">TODO</span>, <span class="cm">TODO</span>&gt;) <span class="kw">override</span>;
+    <span class="cm">// TODO 2: 补全 KernelRun 的 3 个参数（提示：算子入口 + 数据切片 + 执行资源）</span>
+    <span class="ty">HcclResult</span> <span class="fn">KernelRun</span>(&lt;<span class="cm">TODO</span>, <span class="cm">TODO</span>, <span class="cm">TODO</span>&gt;) <span class="kw">override</span>;
+};
+
+<span class="cm">// TODO 3: 让执行器持有 MyFirstTemplate —— 补全 REGISTER_EXEC_V2 的 5 个参数</span>
+<span class="hm">REGISTER_EXEC_V2</span>(&lt;<span class="cm">算子类型</span>&gt;, &lt;<span class="cm">算法名</span>&gt;, &lt;<span class="cm">执行器</span>&gt;, &lt;<span class="cm">拓扑匹配器</span>&gt;, <span class="ty">MyFirstTemplate</span>);
+<span class="hm">REGISTER_ALG_ATTRS</span>(&lt;<span class="cm">算法名</span>&gt;, ...);</pre>
+  </div>
+
+  <details class="think">
+    <summary>👉 卡住了？点击查看 3 处 TODO 参考答案</summary>
+    <div class="explain"><b>答案：</b>
+      TODO 1：<code>CalcRes(HcclComm comm, const OpParam&amp; param, const TopoInfoWithNetLayerDetails* topoInfo, AlgResourceRequest&amp; resourceRequest)</code>——用<b>算子全貌（<code>OpParam</code>）算出资源需求</b>，落实到 <code>AlgResourceRequest</code>，回答"要多少通道/线程/scratch"（参数化第 1 层的落点）。<br>
+      TODO 2：<code>KernelRun(const OpParam&amp; param, const TemplateDataParams&amp; tempAlgParams, TemplateResource&amp; templateResource)</code>——拿着切好的<b>数据切片（<code>TemplateDataParams</code>）</b>与落地好的<b>执行资源（<code>TemplateResource</code>）</b>，把数据真正搬起来，回答"数据怎么搬"（参数化第 2、3 层的落点）。<br>
+      TODO 3：模板<b>不单独注册</b>，而是作为 <code>REGISTER_EXEC_V2</code> 的<b>最后一个模板参数</b>被焊进执行器：<code>REGISTER_EXEC_V2(HcclCMDType::HCCL_CMD_ALLREDUCE, MyFirstAlgoName, MyExec, TopoMatch1D, MyFirstTemplate)</code>。
+    </div>
+  </details>
+  
+</section>
+
+<!-- ============ 术语表 ============ -->
+<section class="card" id="glossary">
+  <span class="sec-tag">随身手册</span>
+  <h2>📔 本课术语速查表</h2>
+  <div class="glossary">
+    <div class="gitem"><b>算法模板 / Template</b><span class="en">AlgTemplate</span><p>只描述"数据怎么搬"的骨架类，按引擎划分，绑定给执行器复用。</p></div>
+    <div class="gitem"><b>模板工厂</b><span class="en">Template Factory</span><p>继承 + 工厂 + 注册组成的复用体系，解决算子×算法×引擎的组合爆炸。</p></div>
+    <div class="gitem"><b>三层解耦</b><span class="en">Three-layer Decoupling</span><p>算子决定"通信什么"，算法决定"数据流怎么组织"，引擎决定"由谁来跑"。</p></div>
+    <div class="gitem"><b>OpParam</b><span class="en">算子入口参数</span><p>最外层的算子全貌，进 <code>CalcRes</code> 算资源需求。</p></div>
+    <div class="gitem"><b>TemplateDataParams</b><span class="en">数据切片参数</span><p>随调用变化的切片参数，逐 <code>loop</code> 灌给 <code>KernelRun</code>。</p></div>
+    <div class="gitem"><b>TemplateResource</b><span class="en">执行资源</span><p><code>CalcRes + GetRes</code> 落实出的可执行产物（通道、线程、kernel）。</p></div>
+    <div class="gitem"><b>Selector</b><span class="en">选择器</span><p>决定"用哪个算法 + 哪个引擎"，再用 tag 命中注册的执行器。</p></div>
+    <div class="gitem"><b>Executor</b><span class="en">执行器</span><p>接手算子调用，按设计选用对应模板，组织实际执行。</p></div>
+    <div class="gitem"><b>注册中心</b><span class="en">Registry</span><p>V2 的 <code>CollAlgExecRegistryV2</code>（二级 map）+ <code>AlgAttrsRegistry</code>（属性表）。</p></div>
+    <div class="gitem"><b>V1 / V2</b><span class="en">接口版本</span><p>V1 用枚举 key + 子虚模板工场；V2 用字符串 key + 执行器直接绑定模板。</p></div>
+    <div class="gitem"><b>REGISTER_EXEC_V2</b><span class="en">执行器注册宏</span><p>把「算子类型 + tag + 执行器 + TopoMatch + 模板」绑在一起并注册。</p></div>
+    <div class="gitem"><b>REGISTER_ALG_ATTRS</b><span class="en">算法属性注册宏</span><p>声明算法可跑的条件（topo / op），供 cost-model 与 Selector 筛选。</p></div>
+    <div class="gitem"><b>TopoMatch</b><span class="en">拓扑匹配器</span><p>执行器创建时焊死的拓扑匹配策略，如 <code>TopoMatch1D</code>。</p></div>
+    <div class="gitem"><b>静态初始化</b><span class="en">Static Initialization</span><p>静态全局变量在 <code>main()</code> 之前的自动初始化，用来触发注册。</p></div>
+    <div class="gitem"><b>__COUNTER__</b><span class="en">计数器宏</span><p>预处理器宏，每次展开递增，保证多个注册变量名唯一。</p></div>
+    <div class="gitem"><b>static_assert</b><span class="en">静态断言</span><p>编译期类型检查，基类写错直接编译失败。</p></div>
+  </div>
+</section>
+
+<!-- ============ 下节预告 ============ -->
+<div class="next">
+  <h2>🚀 下节预告：第 9 课 · 手写一个 AllReduce（上）：算法选型</h2>
+  <p>本课你拿到了"模板工厂"这把钥匙：模板怎么继承、参数怎么换形、执行器与属性怎么注册。但还差最后一块拼图——<b>到底<em>选择哪个</em>算法与执行器</b>？下一课就动手实战：从零<b>手写一个 AllReduce</b>（上篇聚焦<b>算法选型</b>）。我们会看到 Selector 如何用 <code>TopoAttrs</code> 过滤拓扑、如何组织数据流并最终在模板工厂里挑中合适的执行器，把本课学的机制真正用起来。</p>
+  <div class="chips"><span>手写 AllReduce</span><span>算法选型</span><span>Selector</span><span>TopoAttrs</span><span>REGISTER_EXEC_V2</span><span>模板工厂</span></div>
+</div>
+
+<footer>大话集合通信系列 · 第 8 课 / 共 16 课 · 下一课见 👋</footer>
+</main>
+
+<script>
+/* ================================================================
+   课后练习交互：即点即判
+================================================================ */
+document.querySelectorAll('.quiz[data-answer]').forEach(quiz=>{
+  const answer = quiz.dataset.answer;
+  const opts = quiz.querySelectorAll('.opt');
+  const explain = quiz.querySelector('.explain');
+  opts.forEach(opt=>{
+    opt.addEventListener('click', ()=>{
+      if(quiz.classList.contains('done')) return;
+      quiz.classList.add('done');
+      const pick = opt.querySelector('.tag').textContent.trim();
+      if(pick === answer){
+        quiz.classList.add('right');
+        opt.classList.add('correct');
+        explain.innerHTML = '✅ <b>回答正确！</b>' + explain.innerHTML.replace('<b>解析：</b>','');
+      } else {
+        quiz.classList.add('wrong');
+        opt.classList.add('incorrect');
+        opts.forEach(o=>{ if(o.querySelector('.tag').textContent.trim()===answer) o.classList.add('correct'); });
+        explain.innerHTML = '❌ <b>再想想～</b>' + explain.innerHTML;
+      }
+      explain.classList.add('show');
+    });
+  });
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,2175 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>大话集合通信 · 第4课：HCCL全景架构——一张图看懂五层结构</title>
+<style>
+:root{
+  --primary:#2563eb; --primary-dark:#1e40af; --accent:#f59e0b; --green:#10b981;
+  --ink:#1e293b; --ink-soft:#475569; --bg:#f1f5f9; --card:#ffffff;
+  --canvas:#0b1220; --canvas-ink:#e2e8f0; --line:#e2e8f0;
+  --c0:#38bdf8; --c1:#34d399; --c2:#f472b6; --c3:#fbbf24;
+  --radius:16px;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{font-family:"PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);line-height:1.8}
+
+/* ===== 顶部横幅 ===== */
+.hero{background:linear-gradient(135deg,#1e3a8a 0%,#2563eb 55%,#0ea5e9 100%);color:#fff;padding:48px 24px 40px}
+.hero-inner{max-width:1100px;margin:0 auto}
+.series{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.3);padding:4px 14px;border-radius:999px;font-size:14px;letter-spacing:2px}
+.hero h1{font-size:clamp(26px,4vw,40px);margin:16px 0 8px;font-weight:800}
+.hero .sub{opacity:.92;font-size:16px;max-width:820px}
+.meta{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+.meta span{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.25);border-radius:8px;padding:4px 12px;font-size:13px}
+
+/* ===== 导航 ===== */
+nav{position:sticky;top:0;z-index:99;background:rgba(255,255,255,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);box-shadow:0 2px 10px rgba(15,23,42,.05)}
+nav .nav-inner{max-width:1100px;margin:0 auto;display:flex;gap:4px;overflow-x:auto;padding:0 12px}
+nav a{white-space:nowrap;padding:13px 14px;font-size:14px;color:var(--ink-soft);text-decoration:none;border-bottom:3px solid transparent;font-weight:600}
+nav a:hover{color:var(--primary);border-color:var(--primary)}
+
+/* ===== 布局 ===== */
+main{max-width:1100px;margin:0 auto;padding:32px 20px 80px}
+.card{background:var(--card);border-radius:var(--radius);box-shadow:0 4px 20px rgba(15,23,42,.06);padding:36px 40px;margin-bottom:36px;border-top:4px solid var(--primary)}
+.card.orange{border-top-color:var(--accent)}
+.card.green{border-top-color:var(--green)}
+.sec-tag{display:inline-block;background:#eff6ff;color:var(--primary);font-size:13px;font-weight:700;padding:3px 12px;border-radius:999px;letter-spacing:1px;margin-bottom:10px}
+.card h2{font-size:26px;margin-bottom:20px;display:flex;align-items:center;gap:10px}
+.card .subh{font-size:15.5px;color:#475569;margin:-13px 0 20px;font-weight:700;letter-spacing:.3px}
+.card h3{font-size:19px;margin:26px 0 12px;color:var(--primary-dark)}
+.card p{margin-bottom:14px;color:#334155}
+.card ul,.card ol{margin:0 0 16px 24px;color:#334155}
+.card li{margin-bottom:8px}
+b,strong{color:var(--ink)}
+.hero .sub b,.hero h1 b{color:#fff}
+.stage b{color:#fff}
+.next p b{color:#fff;font-weight:800}
+.hl{background:linear-gradient(transparent 62%,#fde68a 62%);font-weight:700}
+.term{border-bottom:2px dashed var(--accent);cursor:help;font-weight:600}
+
+/* 提示框 */
+.metaphor,.keypoint,.warn{border-radius:12px;padding:16px 20px;margin:18px 0;font-size:15px}
+.metaphor{background:#fffbeb;border:1px solid #fde68a;border-left:5px solid var(--accent)}
+.keypoint{background:#ecfdf5;border:1px solid #a7f3d0;border-left:5px solid var(--green)}
+.warn{background:#fef2f2;border:1px solid #fecaca;border-left:5px solid #ef4444}
+.metaphor .t,.keypoint .t,.warn .t{font-weight:800;display:block;margin-bottom:6px}
+.scn{margin:8px 0 2px;font-size:14px;color:inherit;line-height:1.75}
+.scn::before{content:"📌 典型场景：";font-weight:800;color:inherit}
+
+/* 学习目标卡片 */
+.goal-major{display:flex;gap:20px;background:#f8fafc;border:1px solid var(--line);border-left:5px solid var(--primary);border-radius:14px;padding:20px 24px;margin-bottom:16px;align-items:flex-start;transition:box-shadow .25s,transform .25s}
+.goal-major:hover{box-shadow:0 6px 20px rgba(37,99,235,.12);transform:translateX(3px)}
+.goal-major .gn{flex:none;width:52px;height:52px;border-radius:14px;background:linear-gradient(135deg,#2563eb,#0ea5e9);color:#fff;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800;box-shadow:0 4px 12px rgba(37,99,235,.35)}
+.goal-major .gb{flex:1;min-width:0}
+.goal-major h3{margin:2px 0 4px;font-size:17.5px;color:var(--primary-dark)}
+.goal-major .gq{font-size:15px;color:#475569;margin:0 0 10px;font-style:italic}
+.goal-major .gref{margin:10px 0 0;font-size:12.5px;color:var(--ink-soft)}
+.goal-major .gref a{color:var(--primary);text-decoration:none;border-bottom:1px dashed var(--primary);margin:0 2px}
+.goal-major .gref a:hover{border-bottom-style:solid}
+
+/* ===== 动画画布通用 ===== */
+.stage{background:var(--canvas);border-radius:14px;padding:18px;margin:20px 0;color:var(--canvas-ink);overflow-x:auto;position:relative}
+.stage h4{color:#93c5fd;font-size:15px;margin-bottom:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.stage h4 .pill{font-size:12px;background:rgba(56,189,248,.15);border:1px solid rgba(56,189,248,.4);color:#7dd3fc;border-radius:999px;padding:1px 10px;font-weight:600}
+.ctrl{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
+.btn{cursor:pointer;border:none;border-radius:8px;padding:9px 18px;font-size:14px;font-weight:700;font-family:inherit;transition:transform .1s,box-shadow .2s}
+.btn:active{transform:scale(.96)}
+.btn-play{background:var(--primary);color:#fff}
+.btn-play:hover{background:var(--primary-dark)}
+.btn-ghost{background:rgba(255,255,255,.08);color:#cbd5e1;border:1px solid rgba(255,255,255,.2)}
+.btn-ghost:hover{background:rgba(255,255,255,.16)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.stepper{display:flex;gap:6px;margin-left:auto;align-items:center}
+.dot{width:10px;height:10px;border-radius:50%;background:rgba(255,255,255,.18);transition:.3s}
+.dot.on{background:#38bdf8;box-shadow:0 0 8px #38bdf8}
+.narr{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:14px 18px;margin-top:14px;font-size:15px;min-height:74px;color:#e2e8f0}
+.narr .step-no{color:#7dd3fc;font-weight:800;margin-right:8px}
+.narr b{color:#ffffff}
+.phaseflag{display:inline-block;font-size:13px;font-weight:800;color:#fbbf24;background:rgba(251,191,36,.12);border:1px solid rgba(251,191,36,.45);border-radius:999px;padding:2px 13px;margin-left:10px}
+
+svg{display:block;margin:0 auto;max-width:100%}
+svg text{font-family:inherit}
+@keyframes fadein{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+/* ===== 第4课：五层探索器 ===== */
+.lexplore{display:grid;grid-template-columns:350px 1fr;gap:20px;min-width:920px;align-items:stretch;height:var(--lexplore-h,540px)}
+.lstack{display:flex;flex-direction:column;justify-content:space-between;height:100%;min-height:0;background:linear-gradient(145deg,rgba(255,255,255,.04),rgba(255,255,255,.018));border:1.5px solid rgba(255,255,255,.10);border-radius:15px;padding:14px}
+.lrow{display:flex;align-items:center;gap:13px;background:rgba(255,255,255,.045);border:1.5px solid rgba(255,255,255,.14);border-radius:13px;padding:11px 14px;cursor:pointer;transition:.25s;min-height:70px}
+.lrow:hover{border-color:rgba(255,255,255,.38);background:rgba(255,255,255,.07)}
+.lrow .lico{flex:none;width:42px;height:42px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:20px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.08)}
+.lrow .ltxt{flex:1;min-width:0;display:block}
+.lrow .ltop{display:flex;align-items:center;gap:8px;flex-wrap:wrap;line-height:1.25}
+.lrow .lnm{font-size:15.5px;font-weight:800;letter-spacing:.1px}
+.lrow .lvb{font-size:10.5px;font-weight:800;color:#cbd5e1;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);border-radius:999px;padding:2px 8px}
+.lrow .lq{display:block;font-size:12px;color:#aebbd0;margin-top:6px;line-height:1.45}
+.larr{color:#475569;text-align:center;line-height:1;padding:2px 0;font-size:13px;min-height:14px}
+.ldetail{background:linear-gradient(145deg,rgba(255,255,255,.055),rgba(255,255,255,.025));border:1.5px solid rgba(255,255,255,.12);border-radius:15px;padding:21px 24px;min-height:0;height:100%;transition:border-color .25s,box-shadow .25s,background .25s;overflow:hidden}
+#layerNarr{height:var(--layer-narr-h,82px);min-height:0;overflow:hidden}
+.ldetail .lh{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap;padding-bottom:12px;border-bottom:1px solid rgba(255,255,255,.09)}
+.ldetail .lh .lname{font-size:21px;font-weight:800;letter-spacing:.2px}
+.ldetail .lh .lverb{font-size:11.5px;border-radius:999px;padding:3px 12px;font-weight:800;color:#0b1220}
+.ldetail .lquestion{border-left:3px solid #7dd3fc;border-radius:8px;padding:9px 12px;margin:0 0 14px;background:rgba(125,211,252,.07)}
+.ldetail .lquestion .qlab{display:block;font-size:10.5px;color:#94a3b8;letter-spacing:1.2px;font-weight:800;margin-bottom:2px}
+.ldetail .lquestion .qtext{display:block;font-size:14.5px;color:#f8fafc;font-weight:800}
+.ldetail h6{font-size:12.5px;margin:14px 0 7px;letter-spacing:1.1px;font-weight:800}
+.ldetail h6.duty{color:#6ee7b7}
+.ldetail h6.not{color:#fca5a5}
+.ldetail ul{margin:0 0 0 18px;font-size:13.5px;color:#d5deea}
+.ldetail li{margin-bottom:6px}
+.ldetail ul.lnot li{color:#fbb6bf}
+.ldetail .lkw{margin-top:13px;font-size:12.5px;color:#aebbd0;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.07);border-radius:9px;padding:9px 12px}
+.ldetail .lkw b{color:#93c5fd}
+
+/* ===== 第4课：调用链动画 ===== */
+.cflow{display:grid;grid-template-columns:262px 1fr;gap:18px;min-width:920px}
+.cstack{display:flex;flex-direction:column}
+.clayer{background:rgba(255,255,255,.05);border:1.5px solid rgba(255,255,255,.14);border-radius:11px;padding:9px 14px;transition:.35s}
+.clayer .cn{font-size:14.5px;font-weight:800;color:#e2e8f0}
+.clayer .cv{font-size:11px;color:#94a3b8;margin-top:1px}
+.clayer .csub{font-size:11px;font-weight:800;color:#0b1220;border-radius:999px;padding:1px 10px;display:none;margin-top:5px;width:max-content}
+.carr{color:#475569;text-align:center;line-height:1;padding:3px 0;font-size:12px}
+.reqcard{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:16px 20px}
+.reqcard .rtitle{font-size:15px;font-weight:800;color:#e2e8f0;margin-bottom:12px}
+.rsec{margin-bottom:12px}
+.rlab{font-size:11.5px;color:#7dd3fc;font-weight:800;letter-spacing:1.5px;margin-bottom:6px}
+.rchips{display:flex;flex-wrap:wrap;gap:7px}
+.rchip{font-size:12px;font-weight:700;border-radius:999px;padding:3px 11px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.06);color:#cbd5e1;animation:pop .4s}
+@keyframes pop{from{transform:scale(.7);opacity:0}to{transform:none;opacity:1}}
+.rchip.api{border-color:rgba(56,189,248,.55);color:#7dd3fc;background:rgba(56,189,248,.1)}
+.rchip.fw{border-color:rgba(52,211,153,.55);color:#6ee7b7;background:rgba(52,211,153,.1)}
+.rchip.alg{border-color:rgba(251,191,36,.55);color:#fde047;background:rgba(251,191,36,.1)}
+.rchip.pf{border-color:rgba(192,132,252,.55);color:#d8b4fe;background:rgba(192,132,252,.1)}
+.rchip.dev{border-color:rgba(248,113,113,.55);color:#fca5a5;background:rgba(248,113,113,.1)}
+.rph{color:#64748b;font-size:12.5px;font-style:italic}
+.rnow{margin-top:2px;font-size:14px;color:#e2e8f0;background:rgba(255,255,255,.05);border:1px dashed rgba(255,255,255,.18);border-radius:10px;padding:10px 14px;min-height:46px}
+.rnow b{color:#fde047}
+
+/* ===== 第4课：排查导航小游戏 ===== */
+.ngsym{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:16px 20px;font-size:15px;color:#e2e8f0;min-height:82px;display:flex;align-items:center;gap:14px}
+.ngsym .nno{flex:none;width:42px;height:42px;border-radius:12px;background:rgba(56,189,248,.15);border:1px solid rgba(56,189,248,.4);color:#7dd3fc;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px}
+.ngsym b{color:#fde047}
+.ngopts{display:grid;grid-template-columns:repeat(5,minmax(104px,1fr));gap:8px;margin:14px 0}
+.ngopt{cursor:pointer;background:rgba(255,255,255,.06);color:#cbd5e1;border:1.5px solid rgba(255,255,255,.18);border-radius:10px;padding:10px 6px;font-size:13px;font-weight:700;text-align:center;font-family:inherit;transition:.2s}
+.ngopt:hover:not(:disabled){border-color:#38bdf8;color:#7dd3fc}
+.ngopt.right{background:rgba(16,185,129,.18);border-color:#34d399;color:#6ee7b7}
+.ngopt.wrong{background:rgba(239,68,68,.15);border-color:#f87171;color:#fca5a5}
+.ngopt:disabled{cursor:default}
+.ngfb{display:none;background:rgba(255,255,255,.05);border:1px dashed rgba(255,255,255,.2);border-radius:10px;padding:12px 16px;font-size:14px;color:#e2e8f0;min-height:58px;line-height:1.75}
+.ngfb.show{display:block;animation:fadein .4s}
+.ngfb b{color:#fde047}
+.ngscore{margin-left:auto;font-size:13px;color:#cbd5e1;align-self:center}
+.ngscore b{color:#fde047}
+
+/* ===== 层级小徽章（正文内） ===== */
+.lp{display:inline-block;font-size:12px;font-weight:800;border-radius:6px;padding:1px 8px;color:#0b1220;line-height:1.6;vertical-align:1px}
+.lp.api{background:#7dd3fc}.lp.fw{background:#6ee7b7}.lp.alg{background:#fde047}.lp.pf{background:#d8b4fe}.lp.dev{background:#fca5a5}
+.layer-legend{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin:0 0 12px}
+
+/* ===== 代码块 ===== */
+.codebox{background:#0f172a;border-radius:12px;margin:18px 0;overflow:hidden;border:1px solid #1e293b}
+.codebox .bar{display:flex;align-items:center;gap:8px;background:#1e293b;padding:9px 16px;font-size:12.5px;color:#cbd5e1}
+.codebox .bar i{width:11px;height:11px;border-radius:50%;display:inline-block}
+.codebox .bar i:nth-child(1){background:#ef4444}.codebox .bar i:nth-child(2){background:#f59e0b}.codebox .bar i:nth-child(3){background:#22c55e}
+.codebox pre{padding:18px 20px;overflow-x:auto;font-size:13.5px;line-height:1.75;font-family:"Cascadia Code",Consolas,"Courier New",monospace;color:#e2e8f0}
+.kw{color:#c084fc}.fn{color:#7dd3fc}.cm{color:#8b9bb4;font-style:italic}.st{color:#fdba74}.num{color:#f472b6}.ty{color:#5eead4}
+.todo-mark{background:rgba(251,191,36,.18);border:1px dashed #fbbf24;border-radius:6px;padding:0 6px;color:#fde047;font-weight:700}
+.copy-btn{margin-left:auto;cursor:pointer;border:1px solid rgba(148,163,184,.35);background:rgba(255,255,255,.06);color:#cbd5e1;border-radius:7px;padding:4px 10px;font-size:12px;font-weight:700;font-family:inherit;line-height:1.4;transition:background .2s,border-color .2s,color .2s}
+.copy-btn:hover{background:rgba(56,189,248,.14);border-color:rgba(56,189,248,.55);color:#e0f2fe}
+.copy-btn.copied{background:rgba(52,211,153,.14);border-color:rgba(52,211,153,.55);color:#a7f3d0}
+
+/* ===== 表格 ===== */
+.tbl{width:100%;border-collapse:collapse;margin:18px 0;font-size:14.5px;min-width:620px}
+.tbl-wrap{overflow-x:auto}
+.tbl th{background:#1e40af;color:#fff;padding:12px 14px;text-align:left;font-weight:700}
+.tbl td{padding:11px 14px;border-bottom:1px solid var(--line);color:#334155;vertical-align:top}
+.tbl tr:nth-child(even) td{background:#f8fafc}
+.tbl td:first-child{font-weight:700;white-space:nowrap;color:var(--primary-dark)}
+.tbl td b{color:var(--ink)}
+
+/* ===== 公式块 ===== */
+.formula{background:#f8fafc;border:1px solid var(--line);border-left:5px solid var(--primary);border-radius:12px;padding:16px 22px;margin:16px 0;font-size:17px;text-align:center;font-family:"Cascadia Code",Consolas,"Courier New",monospace;color:var(--ink);overflow-x:auto}
+.formula .fx{color:var(--primary-dark);font-weight:800}
+.formula .note{display:block;font-size:13px;color:var(--ink-soft);margin-top:8px;font-family:inherit}
+
+/* ===== 练习题 ===== */
+.quiz{background:#f8fafc;border:1px solid var(--line);border-radius:14px;padding:22px 26px;margin-bottom:20px}
+.quiz .qtitle{font-weight:800;margin-bottom:14px;font-size:16px}
+.quiz .qtitle .qn{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:8px;background:var(--primary);color:#fff;font-size:14px;margin-right:10px;vertical-align:-4px}
+.opts{display:grid;gap:10px}
+.opt{cursor:pointer;background:#fff;border:1.5px solid #cbd5e1;border-radius:10px;padding:11px 16px;font-size:15px;transition:.2s;user-select:none}
+.opt:hover{border-color:var(--primary);background:#eff6ff}
+.opt .tag{display:inline-block;width:24px;font-weight:800;color:var(--primary)}
+.quiz.right .opt.correct{background:#ecfdf5;border-color:var(--green);font-weight:700}
+.quiz.wrong .opt.correct{background:#ecfdf5;border-color:var(--green)}
+.quiz.wrong .opt.incorrect{background:#fef2f2;border-color:#ef4444}
+.quiz.done .opt{cursor:default}
+.explain{display:none;margin-top:14px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:13px 16px;font-size:14.5px;color:#1e3a8a}
+.explain.show{display:block;animation:fadein .4s}
+.explain b{color:var(--primary-dark)}
+details.think{margin-top:14px}
+details.think summary{cursor:pointer;font-weight:700;color:var(--primary);padding:8px 0}
+details.think .explain{display:block}
+
+/* ===== 术语表 ===== */
+.glossary{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+.gitem{background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:13px 16px}
+.gitem b{color:var(--primary-dark)}
+.gitem .en{color:var(--ink-soft);font-size:13px;margin-right:6px}
+.gitem p{margin:4px 0 0;font-size:14px}
+
+/* 下节预告 & 页脚 */
+.next{background:linear-gradient(135deg,#1e3a8a,#2563eb);color:#fff;border-radius:var(--radius);padding:32px 40px;margin-bottom:36px}
+.next h2{color:#fff;margin-bottom:12px}
+.next p{color:#dbeafe}
+.next .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.next .chips span{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:3px 12px;font-size:13px}
+footer{text-align:center;color:var(--ink-soft);font-size:13px;padding-bottom:40px}
+
+/* 小结逻辑链 */
+.chain{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:10px;background:#f8fafc;border:1px solid var(--line);border-radius:14px;padding:22px 18px;margin:18px 0}
+.chain .ck{background:#fff;border:2px solid #bfdbfe;color:#1e40af;border-radius:10px;padding:10px 16px;font-weight:700;font-size:14.5px;box-shadow:0 2px 8px rgba(37,99,235,.08)}
+.chain .ca{color:#94a3b8;font-weight:800;font-size:18px}
+
+/* 三卡并排 */
+.trio{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:18px 0}
+.trio .tcard{background:#f8fafc;border:1px solid var(--line);border-radius:14px;padding:18px 20px;transition:box-shadow .25s,transform .25s;display:flex;flex-direction:column}
+.trio .tcard:hover{box-shadow:0 6px 20px rgba(37,99,235,.1);transform:translateY(-3px)}
+.trio .tcard .tt{font-size:17px;font-weight:800;color:var(--primary-dark);margin-bottom:6px}
+.trio .tcard .tq{font-size:13.5px;color:#7c3aed;font-weight:700;margin-bottom:8px}
+.trio .tcard p{font-size:13.5px;color:#475569;margin:0 0 8px}
+.trio .tcard .te{font-size:12.5px;color:var(--ink-soft);background:#eff6ff;border-radius:8px;padding:6px 10px;margin-top:auto}
+
+/* 系统位置：三层纵向结构 */
+.sys-stack{max-width:860px;margin:20px auto 22px;display:flex;flex-direction:column;align-items:stretch}
+.sys-layer{position:relative;background:#f8fafc;border:1px solid var(--line);border-radius:14px;padding:18px 22px;box-shadow:0 3px 12px rgba(15,23,42,.04);transition:box-shadow .25s,transform .25s,border-color .25s}
+.sys-layer:hover{box-shadow:0 7px 22px rgba(37,99,235,.10);transform:translateY(-2px)}
+.sys-layer.main{background:linear-gradient(180deg,#f8fbff 0%,#eff6ff 100%);border:2px solid #93c5fd;box-shadow:0 5px 18px rgba(37,99,235,.10)}
+.sys-head{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:7px;flex-wrap:wrap}
+.sys-title{font-size:17px;font-weight:800;color:var(--primary-dark);display:flex;align-items:center;gap:8px}
+.sys-role{flex:none;font-size:12.5px;font-weight:800;color:#7c3aed;background:#f5f3ff;border:1px solid #ddd6fe;border-radius:999px;padding:3px 11px}
+.sys-layer.main .sys-role{color:#1d4ed8;background:#dbeafe;border-color:#bfdbfe}
+.sys-desc{font-size:13.8px;color:#475569;line-height:1.75;margin:0}
+.sys-foot{margin-top:10px;padding-top:8px;border-top:1px dashed #dbe3ef;font-size:12.5px;color:#64748b}
+.sys-layer.main .sys-foot{color:#1e40af;border-top-color:#bfdbfe;font-weight:700}
+.sys-arrow{height:30px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#94a3b8;font-weight:800;line-height:1}
+.sys-arrow::before{content:"";width:2px;height:12px;background:#cbd5e1;border-radius:2px}
+.sys-arrow::after{content:"▼";font-size:13px;margin-top:-1px}
+@media (max-width:760px){
+  .sys-layer{padding:16px 17px}
+  .sys-head{align-items:flex-start}
+  .sys-title{font-size:16px}
+  .sys-role{font-size:12px}
+}
+
+/* 对比双卡 */
+.vsbox{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0}
+.vsbox .vcard{background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.vsbox .vcard h4{font-size:15.5px;margin-bottom:8px;color:var(--primary-dark)}
+.vsbox .vcard p{font-size:13.5px;margin-bottom:6px}
+.vsbox .win{color:var(--green);font-weight:800}
+.vsbox .lose{color:#ef4444;font-weight:800}
+
+/* 边界四宫格 */
+.bgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0}
+.bgrid .bcard{background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:16px 18px;border-top:4px solid var(--primary)}
+.bgrid .bcard h4{font-size:15px;margin-bottom:8px;color:var(--primary-dark)}
+.bgrid .bcard p{font-size:13.5px;margin-bottom:5px}
+.bgrid .bcard .verdict{font-size:13px;background:#eff6ff;border-radius:8px;padding:7px 11px;color:#1e3a8a;margin-top:8px}
+.bgrid .bcard .verdict b{color:var(--primary-dark)}
+
+/* 误区四宫格 */
+.mgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0}
+.mgrid .mcard{background:#fffbeb;border:1px solid #fde68a;border-radius:12px;padding:16px 18px}
+.mgrid .mcard h4{font-size:15px;margin-bottom:8px;color:#b45309}
+.mgrid .mcard p{font-size:13.5px;margin-bottom:5px;color:#334155}
+.mgrid .mcard .fix{background:#ecfdf5;border:1px solid #a7f3d0;border-radius:8px;padding:7px 11px;font-size:13px;color:#065f46;margin-top:8px}
+.mgrid .mcard .fix b{color:#047857}
+
+/* 小结五问卡 */
+.fiveq{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:18px 0}
+.fq{background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:12px 12px 11px;border-top:4px solid var(--primary);display:flex;flex-direction:column;min-width:0}
+.fq .fqn{font-weight:800;font-size:14px;display:flex;gap:6px;align-items:center;margin-bottom:6px;white-space:nowrap}
+.fq .fqq{font-size:12.2px;color:#475569;line-height:1.72;flex:1}
+.fq .fqv{display:inline-block;align-self:flex-start;font-size:10.5px;font-weight:800;border-radius:999px;padding:1px 9px;color:#0b1220;margin-top:9px}
+
+/* ===== 算法数据块（沿用第3课视觉语言） ===== */
+.algowrap{display:grid;grid-template-columns:1fr auto;gap:20px;align-items:start;min-width:760px}
+.agrid{display:flex;flex-direction:column;gap:11px}
+.arow{display:flex;align-items:center;gap:10px}
+.alab{flex:none;width:64px;display:flex;align-items:center;gap:6px;font-size:14.5px;font-weight:800;color:#cbd5e1}
+.ablks{display:flex;gap:7px}
+.hlab{width:62px;text-align:center;font-size:12px;color:#7dd3fc;font-weight:800}
+.rblk{width:62px;height:44px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;color:#e2e8f0;border:1.5px solid transparent;transition:background .45s,border-color .45s,color .45s,opacity .45s;position:relative}
+.rblk.s1{background:rgba(56,189,248,.14);border-color:rgba(56,189,248,.4)}
+.rblk.s2{background:rgba(56,189,248,.32);border-color:rgba(56,189,248,.65)}
+.rblk.s3{background:rgba(56,189,248,.52);border-color:#7dd3fc}
+.rblk.full{background:linear-gradient(135deg,#f59e0b,#fbbf24);border-color:#fde047;color:#422006;box-shadow:0 0 14px rgba(251,191,36,.45)}
+.rblk.ghost{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.1);color:#64748b;opacity:.55}
+.rblk.empty{background:transparent;border-color:rgba(255,255,255,.08);border-style:dashed;color:#475569}
+.topo-note{font-size:12px;color:#94a3b8;text-align:center;margin-top:8px;line-height:1.6}
+.topo-note b{color:#7dd3fc}
+.flylayer{position:absolute;inset:0;pointer-events:none;z-index:7}
+.blkfly{position:absolute;z-index:6;border-radius:9px;pointer-events:none;transition:transform .85s cubic-bezier(.5,.05,.35,1),opacity .85s;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;color:#422006;background:linear-gradient(135deg,#f59e0b,#fbbf24);border:1.5px solid #fde047;box-shadow:0 4px 16px rgba(251,191,36,.5)}
+.rnode{fill:rgba(56,189,248,.12);stroke:#38bdf8;stroke-width:2;transition:.4s}
+.rlink{stroke:rgba(148,163,184,.32);stroke-width:2;fill:none;transition:stroke .4s}
+.rlink.on{stroke:#38bdf8;stroke-dasharray:7 6;animation:dash 1.2s linear infinite}
+@keyframes dash{to{stroke-dashoffset:-13}}
+
+/* ===== 餐厅↔五层对照 ===== */
+.resto{display:grid;grid-template-columns:1fr 62px 1fr;gap:0;min-width:820px;align-items:start}
+.rcol{display:grid;grid-template-rows:28px repeat(5,72px);gap:8px}
+.rhead{font-size:13px;font-weight:800;letter-spacing:2px;color:#94a3b8;text-align:center;display:flex;align-items:center;justify-content:center}
+.rpair{height:72px;background:rgba(255,255,255,.05);border:1.5px solid rgba(255,255,255,.14);border-radius:12px;padding:9px 16px;cursor:pointer;transition:.25s;display:flex;flex-direction:column;justify-content:center}
+.rpair:hover{border-color:rgba(255,255,255,.4)}
+.rpair .rt{font-size:15px;font-weight:800;color:#e2e8f0}
+.rpair .rd{font-size:12.5px;color:#94a3b8;margin-top:1px;line-height:1.55}
+.rlinkmid{display:grid;grid-template-rows:28px repeat(5,72px);gap:8px;align-items:center;justify-items:center;padding:0}
+.rlinkmid span{color:#475569;font-size:18px;font-weight:800;transition:.25s;width:100%;text-align:center}
+.rlinkmid .rspacer{visibility:hidden}
+.rpair.on{box-shadow:0 0 18px rgba(56,189,248,.25)}
+.rlinkmid span.on{transform:scale(1.18);text-shadow:0 0 12px currentColor}
+.resto-note{background:rgba(255,255,255,.05);border:1px dashed rgba(255,255,255,.2);border-radius:10px;padding:12px 16px;font-size:14px;color:#e2e8f0;margin-top:14px;min-height:64px;line-height:1.75}
+.resto-note b{color:#fde047}
+
+/* ===== 通信域切换器 ===== */
+.domwrap{min-width:860px}
+.domctl{display:flex;gap:10px;justify-content:center;margin-bottom:16px}
+.dombtn{cursor:pointer;border:1.5px solid rgba(255,255,255,.2);background:rgba(255,255,255,.05);color:#cbd5e1;border-radius:10px;padding:9px 20px;font-size:14px;font-weight:700;font-family:inherit;transition:.25s}
+.dombtn:hover{border-color:#38bdf8;color:#7dd3fc}
+.dombtn.on{background:rgba(56,189,248,.16);border-color:#38bdf8;color:#7dd3fc;box-shadow:0 0 12px rgba(56,189,248,.3)}
+.domgrid{display:grid;grid-template-columns:repeat(8,1fr);gap:10px}
+.drank{background:rgba(255,255,255,.05);border:1.5px solid rgba(255,255,255,.14);border-radius:12px;padding:12px 6px;text-align:center;transition:.35s}
+.drank .dn{font-size:15px;font-weight:800;color:#e2e8f0}
+.drank .dd{font-size:11px;color:#94a3b8;margin-top:2px}
+.drank.in{background:rgba(52,211,153,.13);border-color:rgba(52,211,153,.65);box-shadow:0 0 12px rgba(52,211,153,.28)}
+.drank.in .dn{color:#6ee7b7}
+.drank.out{opacity:.32}
+.drank.me{outline:2.5px solid #fde047;outline-offset:2px}
+.dominfo{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px}
+.dcard{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:14px 18px;font-size:13.5px;color:#cbd5e1;line-height:1.8}
+.dcard b{color:#7dd3fc}
+.dcard .dhl{color:#fde047;font-weight:800}
+
+/* ===== Algorithm 三类职责 ===== */
+.algo3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;min-width:860px}
+.a3card{background:rgba(255,255,255,.04);border:1.5px solid rgba(255,255,255,.12);border-radius:14px;padding:16px 18px;transition:.4s;opacity:.4}
+.a3card.on{opacity:1;border-color:rgba(251,191,36,.55);background:rgba(251,191,36,.07);box-shadow:0 0 16px rgba(251,191,36,.18)}
+.a3card .a3n{font-size:12px;font-weight:800;color:#0b1220;background:#fde047;border-radius:999px;padding:1px 11px;display:inline-block;margin-bottom:8px}
+.a3card h6{font-size:15.5px;color:#e2e8f0;font-weight:800;margin:0 0 8px}
+.a3card p{font-size:12.5px;color:#94a3b8;margin:0;line-height:1.7}
+.a3out{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;min-height:30px}
+.a3chip{font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 10px;border:1px solid rgba(251,191,36,.5);color:#fde047;background:rgba(251,191,36,.1);animation:pop .4s}
+
+/* ===== 请求信息 vs 业务数据 ===== */
+.flowwrap{display:grid;grid-template-columns:318px 1fr;gap:18px;min-width:920px;align-items:stretch}
+.fleft{display:flex;flex-direction:column;justify-content:space-between;gap:6px;height:100%;min-height:510px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.10);border-radius:14px;padding:14px}
+.flayer{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:4px;background:rgba(255,255,255,.05);border:1.5px solid rgba(255,255,255,.14);border-radius:11px;padding:9px 12px;transition:.4s;min-height:78px}
+.flayer .fn{font-size:14px;font-weight:800;color:#e2e8f0;flex:none;line-height:1.35}
+.flayer .fchips{display:flex;flex-wrap:wrap;align-content:flex-start;gap:4px;margin-top:3px;min-height:36px}
+.fchip{font-size:10.2px;font-weight:700;border-radius:999px;padding:1px 7px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.07);color:#cbd5e1;animation:pop .4s}
+.flayer.on{box-shadow:0 0 14px rgba(56,189,248,.2)}
+.farr{color:#475569;text-align:center;line-height:1;padding:1px 0;font-size:11.5px;min-height:14px}
+.fdivider{border:1px dashed rgba(251,191,36,.5);background:rgba(251,191,36,.06);border-radius:10px;padding:6px 10px;font-size:11.5px;font-weight:800;color:#fde047;text-align:center;margin:1px 0;transition:.4s}
+.fdivider.hot{box-shadow:0 0 16px rgba(251,191,36,.35);background:rgba(251,191,36,.14)}
+.fright{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:16px 18px;min-height:510px;height:100%;display:flex;flex-direction:column}
+.fright .frh{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:800;color:#94a3b8;margin-bottom:10px;letter-spacing:1px}
+.fright>.algowrap{flex:1;align-content:center}
+
+
+@media (max-width:760px){
+  .card{padding:26px 20px}
+  nav a{padding:12px 10px;font-size:13px}
+  .lexplore,.cflow{grid-template-columns:1fr}
+  .lexplore{height:auto!important}
+  .lstack,.ldetail{min-height:0;height:auto}
+  #layerNarr{height:auto;min-height:74px;overflow:visible}
+  .ngopts{grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}
+  .vsbox,.bgrid,.mgrid{grid-template-columns:1fr}
+  .fiveq{grid-template-columns:1fr}
+  .resto{grid-template-columns:1fr;min-width:0}
+  .rlinkmid{display:none}
+  .domgrid{grid-template-columns:repeat(4,1fr)}
+  .dominfo,.algo3,.flowwrap{grid-template-columns:1fr;min-width:0}
+  .fleft,.fright{min-height:0;height:auto}
+  .algowrap{grid-template-columns:1fr;min-width:0}
+}
+</style>
+</head>
+<body>
+
+<!-- 公共 SVG marker 定义 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="mArr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#94a3b8"/></marker>
+  </defs>
+</svg>
+
+<!-- ============ 顶部 ============ -->
+<div class="hero">
+  <div class="hero-inner">
+    <span class="series">📡 大话集合通信系列 · 共 16 课</span>
+    <h1>第 4 课：HCCL 全景架构——一张图看懂五层结构</h1>
+    <p class="sub">前三课回答了“为什么通信、通信做什么、数据怎样走”。这一课继续回答：<b>一次 HcclAllReduce 调用如何经过通信软件栈，最终落到 NPU 和互联链路上</b>。本课先建立整体结构，后续课程再逐层深入。</p>
+    <div class="meta">
+      <span>⏱ 时长：90 min（讲授 60 + 动手 30）</span>
+      <span>📚 分类：架构 · 概览</span>
+      <span>🧩 前置要求：第 1 ~ 3 课</span>
+      <span>🧭 基线：2026-09 当前 HCCL / HCOMM 开源架构</span>
+    </div>
+  </div>
+</div>
+
+<nav>
+  <div class="nav-inner">
+    <a href="#goals">🎯 学习目标</a>
+    <a href="#bridge">🌉 走进 HCCL</a>
+    <a href="#panorama">🗺 五层全景</a>
+    <a href="#layers">📚 逐层拆解</a>
+    <a href="#chain">🔗 调用链</a>
+    <a href="#navigate">🧭 排查导航</a>
+    <a href="#summary">🧩 小结</a>
+    <a href="#exercises">✍️ 课后练习</a>
+    <a href="#lab">💻 动手实践</a>
+    <a href="#glossary">📔 术语表</a>
+  </div>
+</nav>
+
+<main>
+
+<!-- ============ 学习目标 ============ -->
+<section class="card" id="goals">
+  <span class="sec-tag">课程目标</span>
+  <h2>🎯 本课学习目标</h2>
+  <p>完成本课后，应能说明 HCCL / HCOMM 在系统中的位置，理解五层职责，读懂一次 AllReduce 的主调用链，并能根据问题现象确定初步排查方向。</p>
+
+  <div class="goal-major">
+    <span class="gn">1</span>
+    <div class="gb">
+      <h3>📍 理解 HCCL 在系统中的位置</h3>
+      <p class="gq">能说明 HCCL 在昇腾分布式训推软件栈中的位置，知道它向上承接什么、向下驱动什么。</p>
+      <p class="gref">对应章节：<a href="#bridge">🌉 走进 HCCL</a></p>
+    </div>
+  </div>
+
+  <div class="goal-major">
+    <span class="gn">2</span>
+    <div class="gb">
+      <h3>🗺 理解五层职责</h3>
+      <p class="gq">说清 Public API、Framework、Algorithm、Platform、Device 分别解决什么问题，各记住一个动词。</p>
+      <p class="gref">对应章节：<a href="#panorama">🗺 五层全景</a></p>
+    </div>
+  </div>
+
+  <div class="goal-major">
+    <span class="gn">3</span>
+    <div class="gb">
+      <h3>🔗 读懂一次 AllReduce 调用链</h3>
+      <p class="gq">以 HcclAllReduce 为例，说明请求怎样逐步具备通信域、算法、资源和执行信息。</p>
+      <p class="gref">对应章节：<a href="#chain">🔗 调用链</a></p>
+    </div>
+  </div>
+
+  <div class="goal-major">
+    <span class="gn">4</span>
+    <div class="gb">
+      <h3>🤝 理解各层之间的协作</h3>
+      <p class="gq">区分算法选择、资源计算、资源创建、算法编排和任务执行——避免把五层误解成简单的直线传递。</p>
+      <p class="gref">对应章节：<a href="#layers">📚 逐层拆解</a> · <a href="#chain">🔗 调用链</a></p>
+    </div>
+  </div>
+
+  <div class="goal-major">
+    <span class="gn">5</span>
+    <div class="gb">
+      <h3>🧭 按现象确定排查方向</h3>
+      <p class="gq">遇到接口、通信域、算法、资源或设备执行问题时，能判断应先关注哪一层，为后续源码和排查课程建立方向。</p>
+      <p class="gref">对应章节：<a href="#navigate">🧭 排查导航</a> · <a href="#lab">💻 动手实践</a></p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 一、承接：走进 HCCL ============ -->
+<section class="card" id="bridge">
+  <span class="sec-tag">承上启下 · 从算法到软件</span>
+  <h2>🌉 从通信算法走进 HCCL</h2>
+
+  <h3>1.1 前三课已经解决了什么</h3>
+  <p>前三课沿着一条主线，逐步回答了三个问题：</p>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>课程</th><th>已解决的问题</th><th>代表内容</th></tr>
+    <tr><td>第 1 课</td><td>为什么需要通信</td><td>多卡并行后，局部结果之间仍有数据依赖</td></tr>
+    <tr><td>第 2 课</td><td>通信要做什么</td><td>AllReduce、AllGather、AllToAll 等原语</td></tr>
+    <tr><td>第 3 课</td><td>数据怎样走</td><td>Tree、Ring、Mesh、RHD、NHR 等算法</td></tr>
+  </table>
+  </div>
+  <p>以数据并行中的<b>梯度同步</b>为例：每个 Rank 独立计算局部梯度，需要在 Rank 之间汇总（第 1 课）；同形状梯度要求和、且所有 Rank 都要拿到结果，所以选 <b>AllReduce(SUM)</b>（第 2 课）；同一个 AllReduce 可以由 Ring、RHD 等不同算法实现，选哪个要结合拓扑和数据量（第 3 课）。</p>
+  <p>前三课已经讲清通信需求、原语和算法，本课继续看这些内容在软件中如何组织：</p>
+  <div class="metaphor"><span class="t">🤔 核心问题</span>
+    在昇腾软件系统中，一次 <b>HcclAllReduce</b> 调用怎样<b>关联通信域、选择算法、准备资源，并最终在 NPU 和互联链路上执行</b>？本课围绕这条调用链展开。
+  </div>
+  <div class="chain">
+    <span class="ck">第1课：为什么通信</span><span class="ca">→</span>
+    <span class="ck">第2课：做什么</span><span class="ca">→</span>
+    <span class="ck">第3课：怎样走</span><span class="ca">→</span>
+    <span class="ck">第4课：软件怎样组织执行</span>
+  </div>
+
+  <h3>1.2 HCCL 在系统中的位置</h3>
+  <p>HCCL（Huawei Collective Communication Library，华为集合通信库）是基于昇腾硬件的高性能集合通信库，为 NPU 集群提供集合通信和点对点通信能力。从使用者视角，系统可以先简化为三部分：</p>
+  <div class="sys-stack">
+    <div class="sys-layer">
+      <div class="sys-head">
+        <div class="sys-title">🧠 上层框架或业务</div>
+        <div class="sys-role">提出通信需求</div>
+      </div>
+      <p class="sys-desc">根据数据并行、张量并行等训练策略，决定何时、对哪些张量发起通信。</p>
+      <div class="sys-foot">例：MindSpore · PyTorch · DeepSpeed</div>
+    </div>
+    <div class="sys-arrow" aria-hidden="true"></div>
+    <div class="sys-layer main">
+      <div class="sys-head">
+        <div class="sys-title">📡 HCCL + HCOMM 通信软件栈</div>
+        <div class="sys-role">本课主线</div>
+      </div>
+      <p class="sys-desc">HCCL 负责集合通信算子的组织与算法实现，HCOMM 提供通信域、资源和基础通信能力。</p>
+      <div class="sys-foot">从算子到基础通信能力</div>
+    </div>
+    <div class="sys-arrow" aria-hidden="true"></div>
+    <div class="sys-layer">
+      <div class="sys-head">
+        <div class="sys-title">⚡ NPU 与互联链路</div>
+        <div class="sys-role">完成真实操作</div>
+      </div>
+      <p class="sys-desc">完成实际的数据搬运、同步和归约。</p>
+      <div class="sys-foot">例：HCCS · RoCE · PCIe · UB</div>
+    </div>
+  </div>
+  <p>一次调用看起来只有一行：</p>
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i>用户代码 · HcclAllReduce 调用</div>
+    <pre><span class="fn">HcclAllReduce</span>(sendBuf, recvBuf, count,
+              HCCL_DATA_TYPE_FP32,
+              HCCL_REDUCE_SUM,
+              comm, stream);</pre>
+  </div>
+  <p>这次调用还需要补齐以下信息：</p>
+  <ul>
+    <li>哪些 <b>Rank</b> 参加本次通信？</li>
+    <li>当前场景采用什么<b>算法</b>？</li>
+    <li>算法需要哪些<b>通信、同步和执行资源</b>？</li>
+    <li>通信任务怎样<b>提交</b>到底层？</li>
+    <li>数据最终通过哪些<b>设备和链路</b>移动？</li>
+  </ul>
+  <div class="keypoint"><span class="t">📌 本课关注什么</span>
+    本课关注各层职责和调用关系，以及接口、通信域、算法、资源和设备执行问题的基本定位方向。
+  </div>
+
+  <h3>1.3 贯穿全课的例子：4 个 Rank 同步梯度</h3>
+  <p>后文统一使用同一个例子。假设数据并行训练使用 4 个 Rank，每个 Rank 完成反向传播后，得到一份长度相同的 FP32 梯度：</p>
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i>4 Rank 各有一份梯度</div>
+    <pre>Rank 0: g0     Rank 2: g2
+Rank 1: g1     Rank 3: g3
+
+下一轮参数更新前，需要计算：g = g0 + g1 + g2 + g3
+并让 4 个 Rank 都得到相同的 g ——&gt; 对应 AllReduce(SUM)</pre>
+  </div>
+  <p>把这个例子放到软件调用中，用户已经给出的信息和通信软件还需要补充的信息如下：</p>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>已知信息（用户给出）</th><th>还需要 HCCL 补齐的信息</th></tr>
+    <tr><td>原语是 AllReduce</td><td>当前 4 个 Rank 属于哪个<b>通信域</b></td></tr>
+    <tr><td>归约操作是 SUM</td><td>当前拓扑和数据量适合什么<b>算法</b></td></tr>
+    <tr><td>数据类型是 FP32</td><td>算法需要哪些<b>传输、同步和 Buffer 资源</b></td></tr>
+    <tr><td>输入输出地址已经给出</td><td>各通信步骤怎样<b>编排并提交</b>到底层</td></tr>
+    <tr><td>使用指定 stream</td><td>NPU 与链路怎样<b>完成实际执行</b></td></tr>
+  </table>
+  </div>
+  <div class="metaphor"><span class="t">🍽 打个比方：一家餐厅怎样出一道菜</span>
+    <b>顾客点菜</b>（Public API——说清吃什么、几份、什么口味）→ <b>前厅经理</b>（Framework——确认是哪桌客人、组织后厨开工）→ <b>厨师长</b>（Algorithm——选做法、列用料、排工序）→ <b>后厨与库房</b>（Platform——备齐锅具、食材、水电）→ <b>灶台明火</b>（Device——真正把菜炒出来）。
+  </div>
+  <p>点击任意一行，查看餐厅岗位与五层职责的对应关系：</p>
+
+  <div class="stage" id="restoStage">
+    <h4>🍽 餐厅 ↔ HCCL 五层对照<span class="pill">点击任意行 · 左右联动</span><span class="phaseflag" id="restoPhase">当前：顾客点菜</span></h4>
+    <div class="resto">
+      <div class="rcol">
+        <div class="rhead">🍴 餐厅岗位</div>
+        <div class="rpair" data-k="api"><div class="rt">🧑 顾客点菜</div><div class="rd">说清吃什么、几份、什么口味</div></div>
+        <div class="rpair" data-k="fw"><div class="rt">🤵 前厅经理</div><div class="rd">确认是哪桌客人，组织后厨开工</div></div>
+        <div class="rpair" data-k="alg"><div class="rt">👨‍🍳 厨师长</div><div class="rd">选做法、列用料、排工序</div></div>
+        <div class="rpair" data-k="pf"><div class="rt">🧱 后厨与库房</div><div class="rd">备齐锅具、食材、水电</div></div>
+        <div class="rpair" data-k="dev"><div class="rt">🔥 灶台明火</div><div class="rd">真正把菜炒出来</div></div>
+      </div>
+      <div class="rlinkmid"><span class="rspacer">·</span><span data-k="api">↔</span><span data-k="fw">↔</span><span data-k="alg">↔</span><span data-k="pf">↔</span><span data-k="dev">↔</span></div>
+      <div class="rcol">
+        <div class="rhead">📡 HCCL 层级</div>
+        <div class="rpair" data-k="api"><div class="rt">📮 Public API · 表达请求</div><div class="rd">HcclAllReduce(sendBuf, recvBuf, count, …)</div></div>
+        <div class="rpair" data-k="fw"><div class="rt">🏗 Framework · 组织任务</div><div class="rd">通信域上下文 · 业务流程组织</div></div>
+        <div class="rpair" data-k="alg"><div class="rt">⚙️ Algorithm · 选择与编排</div><div class="rd">选方案 · 按需算资源 · 排任务</div></div>
+        <div class="rpair" data-k="pf"><div class="rt">🔌 Platform · 准备能力</div><div class="rd">Transport · Notify · Buffer</div></div>
+        <div class="rpair" data-k="dev"><div class="rt">💾 Device · 执行通信</div><div class="rd">NPU 搬数据 · 归约 · 同步</div></div>
+      </div>
+    </div>
+    <div class="resto-note" id="restoNote"></div>
+    <div class="ctrl">
+      <button class="btn btn-play" id="restoPlay">▶ 自动导览</button>
+      <button class="btn btn-ghost" id="restoNext">⏭ 下一对</button>
+      <div class="stepper" id="restoDots"></div>
+    </div>
+  </div>
+  <div class="keypoint"><span class="t">📌 从 API 到执行</span>
+    API 参数描述通信请求；后续流程继续关联通信上下文、确定算法、准备资源并组织执行。
+  </div>
+</section>
+
+<!-- ============ 二、全景：五层结构 ============ -->
+<section class="card" id="panorama">
+  <span class="sec-tag">五层结构 · 职责概览</span>
+  <h2>🗺 HCCL 五层结构</h2>
+
+  <h3>2.1 五层心智模型</h3>
+  <p>从一次通信请求的处理过程看，可以把相关职责归纳为五个层级：</p>
+  <div class="chain">
+    <span class="ck">Public API</span><span class="ca">→</span>
+    <span class="ck">Framework</span><span class="ca">→</span>
+    <span class="ck">Algorithm</span><span class="ca">→</span>
+    <span class="ck">Platform</span><span class="ca">→</span>
+    <span class="ck">Device</span>
+  </div>
+  <p>五层分别关注以下问题：</p>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>层级</th><th>关注的问题</th><th>主要职责</th></tr>
+    <tr><td>Public API</td><td>用户要做什么通信？</td><td><b>表达请求</b></td></tr>
+    <tr><td>Framework</td><td>谁参与，这次通信怎样整体组织？</td><td><b>组织任务</b></td></tr>
+    <tr><td>Algorithm</td><td>数据按什么步骤和关系移动？</td><td><b>编排算法</b></td></tr>
+    <tr><td>Platform</td><td>执行需要什么资源和基础操作？</td><td><b>准备能力</b></td></tr>
+    <tr><td>Device</td><td>通信任务最终在哪里执行？</td><td><b>执行通信</b></td></tr>
+  </table>
+  </div>
+  <p>点击任意一层，查看对应职责、边界和源码方向：</p>
+
+  <div class="stage" id="layerStage">
+    <h4>🗺 HCCL 五层心智模型<span class="pill">点击任意层 · 查看职责详情</span><span class="phaseflag" id="layerPhase">当前：Public API</span></h4>
+    <div class="lexplore">
+      <div class="lstack" id="lstack"></div>
+      <div class="ldetail" id="ldetail"></div>
+    </div>
+    <div class="ctrl">
+      <button class="btn btn-play" id="layerPlay">▶ 自动导览</button>
+      <button class="btn btn-ghost" id="layerNext">⏭ 下一层</button>
+      <button class="btn btn-ghost" id="layerReset">↺ 回到第一层</button>
+      <div class="stepper" id="layerDots"></div>
+    </div>
+    <div class="narr" id="layerNarr"></div>
+    <div class="topo-note">左侧选择层级，右侧查看职责、边界、关键词和后续课程入口。</div>
+  </div>
+
+  <div class="keypoint"><span class="t">📌 说明</span>
+    五层之间存在明确的协作关系。一次调用里，Framework 先组织算法选择，再检查算法执行需要的资源；已有资源可以复用，没有可用资源时再触发资源计算并协调创建。资源就绪后由算法侧完成编排。第 4 节会串起完整流程。
+  </div>
+
+  <h3>2.2 课程五层与当前 HCCL / HCOMM 软件边界</h3>
+  <p>本课五层用于划分职责，不对应五个固定源码目录，也不与代码仓一一对应。当前 HCCL / HCOMM 仓库中的主要位置如下：</p>
+  <div class="stage">
+    <h4>🧱 从集合通信算子到基础通信能力<span class="pill">真实仓位置 · 与五层职责对照阅读</span></h4>
+    <div class="chain" style="background:transparent;border-color:rgba(255,255,255,.12);margin:8px 0 14px">
+      <span class="ck">HCCL<br><small>src/ops · 集合通信算子</small></span><span class="ca">→</span>
+      <span class="ck">HCOMM<br><small>coll_communicator_mgr · 通信域管理</small></span><span class="ca">→</span>
+      <span class="ck">HCOMM<br><small>base_comm · 基础通信</small></span>
+    </div>
+    <div class="narr"><span class="step-no">源码位置</span>HCCL 算子主体位于 <code>src/ops</code>；HCOMM 中 <code>coll_communicator_mgr</code> 与 <code>base_comm</code> 分别承接通信域管理和基础通信能力。</div>
+  </div>
+  <p>与本课五层职责对照如下：</p>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>课程五层</th><th>主要关注点</th><th>当前源码中的主要方向</th></tr>
+    <tr><td>Public API</td><td>用户表达 AllReduce 等通信请求</td><td>HCCL <b>include/</b> 与算子入口</td></tr>
+    <tr><td>Framework</td><td>组织算子流程、关联通信上下文、查找资源</td><td>职责横跨 HCCL 算子流程与 HCOMM <b>coll_communicator_mgr/</b>；不是一个固定 framework 目录</td></tr>
+    <tr><td>Algorithm</td><td>算法选择、按需资源计算、资源就绪后算法编排</td><td>HCCL <b>selector/</b>、<b>algorithm/executor/</b>、<b>algorithm/template/</b></td></tr>
+    <tr><td>Platform</td><td>把资源与基础操作诉求落成可使用的通信能力</td><td>重点对应 HCOMM <b>coll_communicator_mgr/</b> + <b>base_comm/</b></td></tr>
+    <tr><td>Device</td><td>执行已下发的搬运、归约与同步任务</td><td>Runtime / AICPU / AIV / CCU 等执行路径 + NPU 与互联链路</td></tr>
+  </table>
+  </div>
+  <div class="warn"><span class="t">⚠️ 边界说明</span>
+    五层表示职责划分。Communicator / 通信域管理的重要能力位于 HCOMM；Algorithm 相关实现则分布在 selector、executor、template 等目录。源码位置以当前分支为准。
+  </div>
+
+  <h3>2.3 阅读五层架构的三条规则</h3>
+  <p>阅读分层图时，需要先明确三点：</p>
+  <div class="keypoint"><span class="t">规则一：分层表示职责，不表示固定目录</span>
+    Framework、Algorithm 等名称可以帮助判断一段逻辑在解决什么问题，但不能据此推断每个版本一定存在完全同名的目录、动态库或类。<b>源码定位必须结合版本。</b>
+  </div>
+  <div class="keypoint"><span class="t">规则二：相邻层之间可能多次交互</span>
+    Framework 先取得算法选择结果，再检查算法执行需要的资源；已有资源可以复用，没有可用资源时再计算资源诉求并协调创建。资源就绪后再交给算法侧完成编排。图上的向下箭头表示<b>总体方向</b>，不表示只有一次调用。
+  </div>
+  <div class="keypoint"><span class="t">规则三：逻辑通信关系不等于物理链路</span>
+    第三课中的 Ring 是 Rank 之间的<b>逻辑</b>通信关系，最终可能映射到 HCCS、RoCE、PCIe 或 UB 等实际链路——不能只看"Ring"这个名称就推断物理布线一定是一个环。
+  </div>
+</section>
+
+<!-- ============ 三、分层：每一层做什么 ============ -->
+<section class="card" id="layers">
+  <span class="sec-tag">逐层拆解 · 输入、职责、输出</span>
+  <div class="layer-legend"><span class="lp api">Public API</span><span class="lp fw">Framework</span><span class="lp alg">Algorithm</span><span class="lp pf">Platform</span><span class="lp dev">Device</span></div>
+  <h2>📚 每一层到底做什么</h2>
+
+  <!-- 3.1 Public API -->
+  <h3>3.1 Public API：把通信请求描述完整</h3>
+  <p>Public API 是业务进入 HCCL 的入口，它首先解决的问题是：<b>用户希望哪一组 Rank，对哪段数据，执行什么通信操作？</b>以 HcclAllReduce 为例，其 C 接口原型为：</p>
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i>HcclAllReduce 接口原型</div>
+    <pre><span class="ty">HcclResult</span> <span class="fn">HcclAllReduce</span>(
+    <span class="kw">void</span> *sendBuf,
+    <span class="kw">void</span> *recvBuf,
+    <span class="ty">uint64_t</span> count,
+    <span class="ty">HcclDataType</span> dataType,
+    <span class="ty">HcclReduceOp</span> op,
+    <span class="ty">HcclComm</span> comm,
+    <span class="ty">aclrtStream</span> stream);</pre>
+  </div>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>参数</th><th>表达的信息</th></tr>
+    <tr><td>sendBuf / recvBuf</td><td>输入和输出的 Device 内存地址</td></tr>
+    <tr><td>count / dataType</td><td>元素个数和数据类型</td></tr>
+    <tr><td>op</td><td>SUM、MAX、MIN、PROD 等归约操作</td></tr>
+    <tr><td>comm</td><td>本次通信所在的通信域</td></tr>
+    <tr><td>stream</td><td>当前 Rank 提交通信任务所使用的执行流</td></tr>
+  </table>
+  </div>
+  <p>所有 Rank 必须按接口约束提供相互匹配的参数。例如 HcclAllReduce 要求各 Rank 的 <b>count、dataType 和 op 保持一致</b>。初次使用接口时，还要特别注意三个细节：</p>
+
+  <div class="keypoint"><span class="t">细节 1：count 是元素个数，不是字节数</span>
+    例如输入包含 8 个 FP32 元素，调用时 <b>count = 8</b>。
+  </div>
+  <div class="formula">
+    <span class="fx">数据量 = 8 × 4 Byte = 32 Byte</span>
+    <span class="note">count 表示元素个数；实际字节数由 count 和 dataType 共同决定。</span>
+  </div>
+  <div class="keypoint"><span class="t">细节 2：comm 决定参与范围</span>
+    两个调用即使都执行 AllReduce，只要使用的通信域不同，参与的 Rank 集合就可能不同。<b>comm 不是可有可无的标签</b>，而是查找通信上下文的重要入口。
+  </div>
+  <div class="keypoint"><span class="t">细节 3：stream 表达当前 Rank 上的执行顺序</span>
+    通信任务需要与当前 Rank 上的计算、拷贝等任务保持正确的先后关系，stream 用来承载这种执行关系；它<b>不代表</b>所有 Rank 共用同一个 stream 对象。
+  </div>
+  <p>Public API 的职责可以概括为：</p>
+  <div class="keypoint"><span class="t">📌 Public API 小结</span>
+    把“做什么通信”准确表达出来，并把请求交给后续流程处理。
+  </div>
+
+  <!-- 3.2 Framework -->
+  <h3>3.2 Framework：组织通信上下文和执行流程</h3>
+  <p>Framework 接住 API 请求后，负责把一次通信所需的环节串起来。它关注的是<b>全局组织</b>，而不是亲自展开 Ring 的每一个通信步骤。典型职责包括：</p>
+  <ul>
+    <li>根据 comm 关联通信域上下文；</li>
+    <li>组织通信算子的业务流程；</li>
+    <li>组织算法选择，确定本次通信采用的算法方案；</li>
+    <li>检查算法执行需要的资源：已有资源可以复用，没有时再触发资源计算并协调创建；</li>
+    <li>资源就绪后组织算法编排与集合通信任务下发。</li>
+  </ul>
+  <div class="warn"><span class="t">⚠️ Framework 是职责名，不等于 HCCL 仓里的固定目录</span>
+    当前真实软件边界中，通信域管理的重要实现位于 HCOMM 的 <b>coll_communicator_mgr</b>。因此这里说的 Framework，是“组织一次通信”的教学观察视角，不能理解成“通信域管理全部都在 HCCL 内部”。
+  </div>
+
+  <h4 style="font-size:16px;color:var(--primary-dark);margin:18px 0 8px">Rank 与 Communicator 不要混淆</h4>
+  <div class="vsbox">
+    <div class="vcard">
+      <h4>👤 Rank：一个逻辑参与者</h4>
+      <p>通信中的一个逻辑参与者，通常用 rankId 标识——"我是 4 个参与者中的 0 号"。</p>
+    </div>
+    <div class="vcard">
+      <h4>👥 Communicator：一组 Rank 的通信范围</h4>
+      <p>定义一组 Rank 共同通信的范围，并关联这组 Rank 所需的上下文：编号与数量、设备与 Server 关系、拓扑信息、关联资源和状态。</p>
+    </div>
+  </div>
+  <p>同一个进程在不同通信域中可能具有不同的参与关系。例如：一个全局通信域包含 8 个 Rank，而模型并行子通信域可能只包含其中 4 个 Rank。调用 AllReduce 时使用哪个 comm，决定本次操作<b>在哪一组 Rank 内进行</b>。</p>
+  <div class="scn">8 卡训练服务器上，数据并行梯度同步可以使用<b>全局通信域</b>（8 Rank 一起 AllReduce）；张量并行层内通信可以使用<b>子通信域</b>（例如只包含其中 4 个 Rank）。同一个进程在不同通信域中的参与关系可能不同。</div>
+  <p>切换通信域，观察<b>同一个进程（黄框标出的 Rank 3）</b>在两个通信域中的不同身份：</p>
+
+  <div class="stage" id="domStage">
+    <h4>👥 通信域切换器：同一进程在不同通信域中的身份<span class="pill">点击切换通信域</span><span class="phaseflag" id="domPhase">当前：world 全局通信域</span></h4>
+    <div class="domwrap">
+      <div class="domctl">
+        <button class="dombtn on" data-dom="world">🌍 world · 全局通信域 · 8 Rank</button>
+        <button class="dombtn" data-dom="tp">🧩 tp_0 · 张量并行子通信域 · 4 Rank</button>
+      </div>
+      <div class="domgrid" id="domGrid"></div>
+      <div class="dominfo">
+        <div class="dcard" id="domCardA"></div>
+        <div class="dcard" id="domCardB"></div>
+      </div>
+    </div>
+    <div class="narr" id="domNarr"></div>
+  </div>
+  <p>可以把 Framework 的输入和输出简化为：</p>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>输入</th><th>Framework 补充和组织的内容</th><th>交给后续模块</th></tr>
+    <tr><td>API 参数与 comm</td><td>关联 Rank、拓扑、通信域状态等上下文</td><td>完整的通信场景信息</td></tr>
+    <tr><td>原语、数据量与拓扑</td><td>组织算法选择</td><td>算法方案</td></tr>
+    <tr><td>算法方案</td><td>检查并准备算法需要的资源：已有则复用，没有则计算并创建</td><td>可供算法使用的资源</td></tr>
+    <tr><td>已准备资源</td><td>组织算法编排与任务下发</td><td>底层可执行任务</td></tr>
+  </table>
+  </div>
+  <div class="keypoint"><span class="t">📌 Framework 小结</span>
+    Framework 负责关联上下文、组织算法选择和资源准备；已有资源可以复用，没有时再协调资源计算和创建，资源就绪后继续组织编排与下发。
+  </div>
+
+  <div class="keypoint"><span class="t">资源准备先记一个结论</span>
+    算法执行前必须有可用资源。已有资源可以直接复用；没有可用资源时，才需要计算资源诉求并创建。本课只理解这层关系，资源生命周期在后续课程展开。
+  </div>
+
+  <!-- 3.3 Algorithm -->
+  <h3>3.3 Algorithm：选择方案、按需计算资源、编排任务</h3>
+  <p>第二课规定了 AllReduce 的输入输出语义，第三课说明了 Ring、RHD 等算法的数据路径。Algorithm 层把这两部分<b>连接到软件执行流程</b>中。Algorithm 侧主要包含三类职责：</p>
+  <div class="trio">
+    <div class="tcard">
+      <div class="tt">① 算法选择 · Selector</div>
+      <div class="tq">这次用哪一种实现方案？</div>
+      <p>根据原语、拓扑、Rank 数、数据量和当前版本策略等信息确定算法方案。</p>
+      <div class="te">结果示例：选择 Ring AllReduce</div>
+    </div>
+    <div class="tcard">
+      <div class="tt">② 资源计算 · Executor</div>
+      <div class="tq">没有可用资源时，需要准备什么？</div>
+      <p>当现有资源不能直接复用时，计算算法所需的 Buffer、同步资源和 Rank 间传输关系等。</p>
+      <div class="te">结果示例：Transport、Notify、从流等资源诉求</div>
+    </div>
+    <div class="tcard">
+      <div class="tt">③ 算法编排 · Executor + Template</div>
+      <div class="tq">拿到资源后按什么顺序做？</div>
+      <p>Executor 负责整体编排，Template 承载具体算法步骤；Executor 在编排过程中创建并调用相应 Template。</p>
+      <div class="te">结果示例：搬运分片 → 等待同步 → 归约 → 下一步</div>
+    </div>
+  </div>
+  <div class="warn"><span class="t">⚠️ 注意</span>
+    <b>算法选择结束，不代表任务已经可以执行。</b>只有资源准备完成，并按照所选算法生成了完整任务序列，通信才具备下发条件。
+  </div>
+  <p>下面按执行顺序看三类职责。资源计算只在需要新资源时进行：</p>
+
+  <div class="stage" id="algo3Stage">
+    <h4>⚙️ Algorithm 侧的三类关键职责<span class="pill">分步动画 · 共 4 步</span><span class="phaseflag" id="algo3Phase">初始状态</span></h4>
+    <div class="algo3">
+      <div class="a3card" id="a3c0">
+        <span class="a3n">职责 1</span>
+        <h6>① 算法选择</h6>
+        <p>结合原语、数据量、Rank 数和拓扑，从候选方案中选出本场景的实现。</p>
+        <div class="a3out" id="a3o0"></div>
+      </div>
+      <div class="a3card" id="a3c1">
+        <span class="a3n">职责 2 · 需要时</span>
+        <h6>② 资源计算</h6>
+        <p>没有可直接复用的资源时，按所选方案计算所需资源；这一步得到的是资源诉求，还不是已经创建好的资源。</p>
+        <div class="a3out" id="a3o1"></div>
+      </div>
+      <div class="a3card" id="a3c2">
+        <span class="a3n">职责 3</span>
+        <h6>③ 算法编排</h6>
+        <p>Executor 组织整体执行流程，并调用具体 Template 完成对应的算法步骤，形成可执行任务序列。</p>
+        <div class="a3out" id="a3o2"></div>
+      </div>
+    </div>
+    <div class="ctrl">
+      <button class="btn btn-play" id="algo3Play">▶ 自动播放</button>
+      <button class="btn btn-ghost" id="algo3Next">⏭ 下一步</button>
+      <button class="btn btn-ghost" id="algo3Reset">↺ 重置</button>
+      <div class="stepper" id="algo3Dots"></div>
+    </div>
+    <div class="narr" id="algo3Narr"></div>
+  </div>
+  <p>以 Ring AllReduce 为例，编排过程沿用第三课的两个逻辑阶段：</p>
+  <div class="formula"><span class="fx">ReduceScatter → AllGather</span></div>
+  <p>假设 4 个 Rank 的输入被划分为 4 个分片。算法原理只告诉我们"分片沿环传递"，而软件编排还要为每个 Rank 明确六件事：</p>
+  <ol>
+    <li>当前步骤向<b>前一个还是后一个</b> Rank 发送；</li>
+    <li>发送和接收的是<b>第几个分片</b>、起始地址和长度是什么；</li>
+    <li>接收后只是保存，还是需要与本地数据<b>归约</b>；</li>
+    <li>当前步骤依赖哪个<b>同步事件</b>完成；</li>
+    <li>下一步使用哪个 stream、Buffer 和 Transport；</li>
+    <li>ReduceScatter 完成后<b>如何切换</b>到 AllGather。</li>
+  </ol>
+  <p>对应当前 HCCL 主干目录，可从这些位置开始阅读：<b>selector/ 负责算法选择；algorithm/executor/ 负责资源计算和整体执行组织；algorithm/template/ 承载具体算法模板。编排阶段由 Executor 组织整体流程，并创建、调用相应 Template 完成具体算法步骤</b>。</p>
+  <div class="keypoint"><span class="t">📌 Algorithm 小结</span>
+    Algorithm 侧的主线是：<b>选择算法方案 → 按需计算资源 → Executor + Template 完成算法编排 → 形成可执行任务</b>。其中 Executor 负责整体组织，Template 承载具体算法步骤。
+  </div>
+
+  <!-- 3.4 Platform -->
+  <h3>3.4 Platform：提供资源和基础操作</h3>
+  <p>算法知道"要做哪些动作"，但不应该直接处理每种硬件和传输后端的全部细节。Platform 层提供与集合通信相关的<b>资源抽象和基础能力</b>。本课先认识四类能力：</p>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>能力</th><th>解决的问题</th></tr>
+    <tr><td>拓扑与通信关系</td><td>当前 Rank 可以和谁通信、处于什么层次</td></tr>
+    <tr><td>传输资源</td><td>Rank 之间如何发送和接收数据</td></tr>
+    <tr><td>同步资源</td><td>怎样保证前后任务按依赖执行</td></tr>
+    <tr><td>本地与执行资源</td><td>怎样进行本地拷贝、归约并提交任务</td></tr>
+  </table>
+  </div>
+  <p>算法层常见资源如下：</p>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>资源</th><th>基本含义</th><th>为什么需要</th></tr>
+    <tr><td>Transport</td><td>Rank 之间可使用的通信通道或传输关系</td><td>算法中的逻辑发送、接收需要映射到可用传输能力</td></tr>
+    <tr><td>Notify</td><td>Device 任务之间使用的同步信号</td><td>保证数据就绪后再执行下一步，避免读到尚未完成的数据</td></tr>
+    <tr><td>从流</td><td>主 stream 之外用于并发执行部分任务的 stream</td><td>在满足依赖的前提下提高任务并发能力</td></tr>
+    <tr><td>Scratch Buffer</td><td>算法执行使用的临时缓冲区</td><td>暂存中间数据、分片或归约结果</td></tr>
+  </table>
+  </div>
+  <div class="warn"><span class="t">⚠️ 概念性认识</span>
+    这些名称只用于建立概览。具体资源<b>数量、创建方式和适用范围</b>由产品、版本和算法决定，不能根据本课表格直接配置真实环境。在当前官方架构中，<b>HCOMM 是 HCCL 的通信基础库，是理解 Platform 层的重要入口</b>。
+  </div>
+
+  <h4 style="font-size:16px;color:var(--primary-dark);margin:18px 0 8px">控制面与数据面怎样配合</h4>
+  <p>HCOMM 的控制面和数据面可以通过"先准备，再使用"来区分：</p>
+  <ol>
+    <li><b>控制面</b>查询拓扑、管理通信域和通信资源；</li>
+    <li>算法拿到可用资源后，使用<b>数据面</b>的本地操作、同步和通信操作描述任务；</li>
+    <li>这些操作继续下沉到运行时和 Device 执行。</li>
+  </ol>
+  <p>控制面不替代 Ring 等集合通信算法，数据面也不决定 AllReduce 的语义；二者共同提供算法执行所需的基础能力。</p>
+  <div class="keypoint"><span class="t">📌 Platform 小结</span>
+    Platform 把算法提出的资源和操作需求，<b>转换为底层可使用的通信能力</b>。
+  </div>
+
+  <!-- 3.5 Device -->
+  <h3>3.5 Device：执行数据搬运和归约</h3>
+  <p>Device 表示本课心智模型中的<b>执行侧</b>。任务到达底层后，NPU 与互联链路完成实际的数据操作：</p>
+  <ul>
+    <li>从 Device 内存读取输入；</li>
+    <li>在本地或 Rank 之间搬运数据；</li>
+    <li>执行求和、求最大值等归约；</li>
+    <li>按同步关系等待或继续执行；</li>
+    <li>把结果写入输出 Buffer。</li>
+  </ul>
+  <p>设备侧还可能涉及 AICPU、AIV、CCU 等不同执行路径，具体由产品形态、算法和版本决定；相关内容在第 13 课展开。HCCL 支持的高速通信链路包括 HCCS、RoCE、PCIe、UB（Unified Bus）等。从算法到硬件，还要经过一次“逻辑关系到物理能力”的映射：Ring 算法只规定 Rank 0 的某一步需要向 Rank 1 发送分片；至于这次传输<b>使用哪种链路、经过哪种传输后端</b>，由当前拓扑和平台能力决定。</p>
+  <div class="keypoint"><span class="t">📌 Device 小结</span>
+    Device 表示<b>执行端观察视角</b>，不是声明当前官方软件中一定存在一个名为 Device 的独立 HCCL 模块。
+  </div>
+
+  <!-- 3.6 五层小结 -->
+  <h3>3.6 五层职责小结</h3>
+  <p>五层职责如下：</p>
+  <div class="fiveq">
+    <div class="fq" style="border-top-color:#38bdf8">
+      <div class="fqn">📮 Public API</div>
+      <div class="fqq"><b>核心问题：</b>用户要做什么通信？<br><b>记忆动词：</b>表达请求<br><b>关键词：</b>HcclAllReduce · count · comm · stream</div>
+      <span class="fqv" style="background:#7dd3fc">表达通信请求</span>
+    </div>
+    <div class="fq" style="border-top-color:#34d399">
+      <div class="fqn">🏗 Framework</div>
+      <div class="fqq"><b>核心问题：</b>谁参与，整次通信怎样组织？<br><b>记忆动词：</b>组织任务<br><b>关键词：</b>Communicator · 上下文 · 资源管理</div>
+      <span class="fqv" style="background:#6ee7b7">组织通信流程</span>
+    </div>
+    <div class="fq" style="border-top-color:#fbbf24">
+      <div class="fqn">⚙️ Algorithm</div>
+      <div class="fqq"><b>核心问题：</b>用什么方案，需要哪些资源，拿到资源后怎样排任务？<br><b>记忆动词：</b>选择与编排<br><b>关键词：</b>Selector · Executor · Template</div>
+      <span class="fqv" style="background:#fde047">选择并编排算法</span>
+    </div>
+    <div class="fq" style="border-top-color:#c084fc">
+      <div class="fqn">🔌 Platform</div>
+      <div class="fqq"><b>核心问题：</b>怎样把资源和基础操作需求变成可用能力？<br><b>记忆动词：</b>准备能力<br><b>关键词：</b>HCOMM · Transport · Notify · Buffer</div>
+      <span class="fqv" style="background:#d8b4fe">准备通信能力</span>
+    </div>
+    <div class="fq" style="border-top-color:#f87171">
+      <div class="fqn">💾 Device</div>
+      <div class="fqq"><b>核心问题：</b>通信任务最终在哪里真实执行？<br><b>记忆动词：</b>执行通信<br><b>关键词：</b>NPU · HCCS · RoCE · PCIe · UB</div>
+      <span class="fqv" style="background:#fca5a5">执行通信任务</span>
+    </div>
+  </div>
+  <div class="keypoint"><span class="t">📌 五层小结</span>
+    五层用于归纳职责，不对应固定源码目录。后续阅读代码时，再将 selector、executor、HCOMM、AICPU / AIV / CCU 等真实模块与相应职责对应起来。
+  </div>
+
+</section>
+
+<!-- ============ 四、串联：调用链 ============ -->
+<section class="card orange" id="chain">
+  <span class="sec-tag">主流程 · 一次调用的完整链路</span>
+  <h2>🔗 一次 HcclAllReduce 怎样执行</h2>
+
+  <h3>4.1 示例场景</h3>
+  <p>假设 4 个 Rank 进行数据并行训练，每个 Rank 都有 8 个 FP32 梯度元素，需要执行 AllReduce(SUM)。用户调用：</p>
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i>用户代码</div>
+    <pre><span class="fn">HcclAllReduce</span>(sendBuf, recvBuf, <span class="num">8</span>,
+              HCCL_DATA_TYPE_FP32,
+              HCCL_REDUCE_SUM,
+              comm, stream);   <span class="cm">// count = 8，表示 8 个 FP32 元素</span></pre>
+  </div>
+  <p>下面按处理顺序查看这次调用。右侧记录各阶段补充的上下文、算法、资源和执行信息：</p>
+
+  <div class="stage" id="chainStage">
+    <h4>🔗 一次 HcclAllReduce 的完整调用链<span class="pill">分步动画 · 共 9 步</span><span class="phaseflag" id="chainPhase">初始状态</span></h4>
+    <div class="cflow">
+      <div class="cstack" id="cstack">
+        <div class="clayer" data-k="api"><div class="cn">📮 Public API</div><div class="cv">表达请求</div><span class="csub"></span></div>
+        <div class="carr">↓</div>
+        <div class="clayer" data-k="fw"><div class="cn">🏗 Framework</div><div class="cv">组织任务</div><span class="csub"></span></div>
+        <div class="carr">↓</div>
+        <div class="clayer" data-k="alg"><div class="cn">⚙️ Algorithm</div><div class="cv">Selector · Executor · Template</div><span class="csub"></span></div>
+        <div class="carr">↓</div>
+        <div class="clayer" data-k="pf"><div class="cn">🔌 Platform</div><div class="cv">准备能力</div><span class="csub"></span></div>
+        <div class="carr">↓</div>
+        <div class="clayer" data-k="dev"><div class="cn">💾 Device</div><div class="cv">执行通信</div><span class="csub"></span></div>
+      </div>
+      <div class="reqcard">
+        <div class="rtitle">📋 请求档案 · AllReduce(SUM) · 4 Rank</div>
+        <div class="rsec">
+          <div class="rlab">用户已给出</div>
+          <div class="rchips">
+            <span class="rchip">原语 AllReduce</span>
+            <span class="rchip">count 8</span>
+            <span class="rchip">dtype FP32</span>
+            <span class="rchip">op SUM</span>
+            <span class="rchip">comm world</span>
+            <span class="rchip">stream stream0</span>
+          </div>
+        </div>
+        <div class="rsec">
+          <div class="rlab">HCCL 逐步补齐</div>
+          <div class="rchips" id="reqAdd"><span class="rph">（还没有——点击"下一步"，跟随请求逐步补齐）</span></div>
+        </div>
+        <div class="rnow" id="reqNow">点"下一步"或"自动播放"，看请求怎样穿过五层。</div>
+      </div>
+    </div>
+    <div class="topo-note">左列高亮 = 当前主责方向；请求档案芯片颜色 = 信息主要来自哪里。这里关注的顺序是：<b>算法选择 → 检查并准备资源 → 算法编排</b>。</div>
+    <div class="ctrl">
+      <button class="btn btn-play" id="chainPlay">▶ 自动播放</button>
+      <button class="btn btn-ghost" id="chainNext">⏭ 下一步</button>
+      <button class="btn btn-ghost" id="chainReset">↺ 重置</button>
+      <div class="stepper" id="chainDots"></div>
+    </div>
+    <div class="narr" id="chainNarr"></div>
+  </div>
+
+  <h3>4.2 各阶段补充了什么信息</h3>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>阶段</th><th>请求中新增或明确的信息</th></tr>
+    <tr><td>Public API</td><td>原语、Buffer、count、数据类型、归约操作、comm、stream</td></tr>
+    <tr><td>Context / Framework</td><td>通信域、Rank、拓扑和通信业务上下文</td></tr>
+    <tr><td>Selector</td><td>确定本次通信采用的算法方案</td></tr>
+    <tr><td>Framework / 资源管理</td><td>检查算法需要的资源是否已经可用；已有则复用，没有则继续准备</td></tr>
+    <tr><td>Executor CalcRes</td><td>需要新资源时，计算 Transport、Notify、从流、Buffer 等资源诉求</td></tr>
+    <tr><td>Platform / HCOMM</td><td>根据资源诉求准备底层可用资源</td></tr>
+    <tr><td>Executor + Template</td><td>Executor 组织整体流程，Template 完成具体算法步骤</td></tr>
+    <tr><td>Device</td><td>把任务变成真实的数据移动、计算与同步</td></tr>
+  </table>
+  </div>
+
+  <h4 style="font-size:16px;color:var(--primary-dark);margin:18px 0 8px">调用链中要区分两类信息</h4>
+  <p>阅读调用链时，需要区分<b>请求 / 执行信息</b>和<b>业务数据</b>。为避免与 HCOMM 的“控制面 / 数据面”术语混淆，本节使用这两个名称：</p>
+  <div class="vsbox">
+    <div class="vcard">
+      <h4>🎛 请求 / 执行信息</h4>
+      <p>原语、count、通信域、算法、资源诉求、任务依赖。</p>
+      <p>在软件流程中<b>逐步补齐并传递</b>——右侧请求档案里加的每块“补齐”芯片都是它。</p>
+    </div>
+    <div class="vcard">
+      <h4>📦 业务数据</h4>
+      <p>梯度、激活值、参数分片等张量内容。</p>
+      <p>主要保存在 Device Buffer 中，按底层任务<b>在本地或 Rank 之间移动</b>。</p>
+    </div>
+  </div>
+  <div class="keypoint"><span class="t">📌 常见疑问：请求在软件流程中传递，业务 Tensor 会每层复制一次吗？</span>
+    不会。软件流程主要传递<b>参数、上下文、资源信息和执行计划</b>；业务 Tensor 按底层任务通过设备侧通信数据通路搬运。
+  </div>
+  <p>下面动画同时展示两部分：<b>左侧</b>是软件流程中的请求 / 执行信息，<b>右侧</b>沿用第 3 课的 Ring 示例展示业务 Tensor 的数据路径：</p>
+
+  <div class="stage" id="flowStage">
+    <h4>🔀 请求信息 vs 业务数据：一次 AllReduce 的两类流动<span class="pill">分步动画 · 共 12 步</span><span class="phaseflag" id="flowPhase">初始状态</span></h4>
+    <div class="flowwrap">
+      <div class="fleft" id="flowLeft">
+        <div class="flayer" data-k="api"><span class="fn" style="color:#38bdf8">📮 Public API</span><div class="fchips"></div></div>
+        <div class="farr">↓ 请求信息</div>
+        <div class="flayer" data-k="fw"><span class="fn" style="color:#34d399">🏗 Framework</span><div class="fchips"></div></div>
+        <div class="farr">↓ 逐层补齐</div>
+        <div class="flayer" data-k="alg"><span class="fn" style="color:#fbbf24">⚙️ Algorithm</span><div class="fchips"></div></div>
+        <div class="farr">↓ 检查并准备资源</div>
+        <div class="flayer" data-k="pf"><span class="fn" style="color:#c084fc">🔌 Platform</span><div class="fchips"></div></div>
+        <div class="fdivider" id="flowDiv">⬇ 任务下发边界 · stream0</div>
+        <div class="flayer" data-k="dev"><span class="fn" style="color:#f87171">💾 Device</span><div class="fchips"></div></div>
+      </div>
+      <div class="fright">
+        <div class="frh">📦 业务 Tensor · Device Buffer <span style="color:#64748b;font-weight:600">（本课 Ring 示例）</span></div>
+        <div class="algowrap" style="min-width:0">
+          <div>
+            <div class="agrid" id="flowGrid">
+              <div class="arow" style="margin-bottom:4px">
+                <span class="alab" style="visibility:hidden">占</span>
+                <div class="ablks">
+                  <span class="hlab">分片A</span><span class="hlab">分片B</span><span class="hlab">分片C</span><span class="hlab">分片D</span>
+                </div>
+              </div>
+              <div class="arow"><span class="alab">R0</span><div class="ablks">
+                <div class="rblk" id="fg-0-0">A₀</div><div class="rblk" id="fg-0-1">B₀</div><div class="rblk" id="fg-0-2">C₀</div><div class="rblk" id="fg-0-3">D₀</div>
+              </div></div>
+              <div class="arow"><span class="alab">R1</span><div class="ablks">
+                <div class="rblk" id="fg-1-0">A₁</div><div class="rblk" id="fg-1-1">B₁</div><div class="rblk" id="fg-1-2">C₁</div><div class="rblk" id="fg-1-3">D₁</div>
+              </div></div>
+              <div class="arow"><span class="alab">R2</span><div class="ablks">
+                <div class="rblk" id="fg-2-0">A₂</div><div class="rblk" id="fg-2-1">B₂</div><div class="rblk" id="fg-2-2">C₂</div><div class="rblk" id="fg-2-3">D₂</div>
+              </div></div>
+              <div class="arow"><span class="alab">R3</span><div class="ablks">
+                <div class="rblk" id="fg-3-0">A₃</div><div class="rblk" id="fg-3-1">B₃</div><div class="rblk" id="fg-3-2">C₃</div><div class="rblk" id="fg-3-3">D₃</div>
+              </div></div>
+            </div>
+            <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:#94a3b8;margin-top:10px">
+              <span><i style="display:inline-block;width:11px;height:11px;border-radius:3px;background:rgba(56,189,248,.5);margin-right:5px;vertical-align:-1px"></i>部分和（越深越接近完整）</span>
+              <span><i style="display:inline-block;width:11px;height:11px;border-radius:3px;background:linear-gradient(135deg,#f59e0b,#fbbf24);margin-right:5px;vertical-align:-1px"></i>完整归约分片</span>
+              <span><i style="display:inline-block;width:11px;height:11px;border-radius:3px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);margin-right:5px;vertical-align:-1px"></i>已让渡的过期副本</span>
+            </div>
+            <div class="topo-note">记号沿用第 3 课：A₀₁ = A₀+A₁ 的部分和；金色 A = 已归约完整的分片。</div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:10px;align-items:center;padding-top:26px">
+            <svg viewBox="0 0 220 240" width="180" id="flowTopo">
+              <line class="rlink" id="fl0" x1="125.8" y1="58.1" x2="164.2" y2="101.9" marker-end="url(#mArr)"/>
+              <line class="rlink" id="fl1" x1="164.2" y1="138.1" x2="125.8" y2="181.9" marker-end="url(#mArr)"/>
+              <line class="rlink" id="fl2" x1="94.2" y1="181.9" x2="55.8" y2="138.1" marker-end="url(#mArr)"/>
+              <line class="rlink" id="fl3" x1="55.8" y1="101.9" x2="94.2" y2="58.1" marker-end="url(#mArr)"/>
+              <circle class="rnode" id="fn0" cx="110" cy="40" r="24"/><text x="110" y="45" text-anchor="middle" fill="#e2e8f0" font-size="14" font-weight="800">R0</text>
+              <circle class="rnode" id="fn1" cx="180" cy="120" r="24"/><text x="180" y="125" text-anchor="middle" fill="#e2e8f0" font-size="14" font-weight="800">R1</text>
+              <circle class="rnode" id="fn2" cx="110" cy="200" r="24"/><text x="110" y="205" text-anchor="middle" fill="#e2e8f0" font-size="14" font-weight="800">R2</text>
+              <circle class="rnode" id="fn3" cx="40" cy="120" r="24"/><text x="40" y="125" text-anchor="middle" fill="#e2e8f0" font-size="14" font-weight="800">R3</text>
+            </svg>
+            <div class="topo-note">逻辑环：每步 4 路同时收发<br>上层不逐层复制业务 Tensor</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="ctrl">
+      <button class="btn btn-play" id="flowPlay">▶ 自动播放</button>
+      <button class="btn btn-ghost" id="flowNext">⏭ 下一步</button>
+      <button class="btn btn-ghost" id="flowReset">↺ 重置</button>
+      <div class="stepper" id="flowDots"></div>
+    </div>
+    <div class="narr" id="flowNarr"></div>
+  </div>
+
+  <div class="keypoint"><span class="t">📌 调用链小结</span>
+    <b>API 表达请求 → 关联通信上下文 → 选择算法 → 检查并准备资源 → 编排任务 → 底层执行。</b>已有资源可以复用；没有可用资源时再计算并创建。
+  </div>
+</section>
+
+<!-- ============ 五、导航 ============ -->
+<section class="card" id="navigate">
+  <span class="sec-tag">问题定位 · 排查起点</span>
+  <h2>🧭 按现象确定排查起点</h2>
+  <p>架构图可以帮助<b>缩小阅读代码和排查问题的范围</b>。</p>
+
+  <h3>5.1 按现象确定排查起点</h3>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>现象</th><th>优先关注</th><th>判断依据</th></tr>
+    <tr><td>count、数据类型、Buffer 或调用方式错误</td><td>Public API</td><td>请求参数本身不正确</td></tr>
+    <tr><td>Rank 不在预期组内，通信域状态异常</td><td>Framework / Communicator</td><td>参与者和通信上下文有问题</td></tr>
+    <tr><td>算法未按预期选择，切片或通信步骤异常</td><td>Framework + Algorithm</td><td>需要检查选择条件和算法编排</td></tr>
+    <tr><td>建链、Buffer、同步或执行资源创建失败</td><td>Platform / HCOMM</td><td>问题出现在通信基础资源</td></tr>
+    <tr><td>任务已下发，但出现 Device 或链路错误</td><td>Device / Runtime / 链路</td><td>问题已进入底层执行阶段</td></tr>
+  </table>
+  </div>
+  <p>一个故障可能跨越多层。排查时先根据现象确定起点，再沿调用链逐步验证。下面用 5 个例子练习。</p>
+
+  <div class="stage" id="ngStage">
+    <h4>🧭 排查练习<span class="pill">症状 → 先看哪一层</span><span class="phaseflag" id="ngCount">第 1 / 5 题</span></h4>
+    <div class="ngsym" id="ngSym"></div>
+    <div class="ngopts" id="ngOpts"></div>
+    <div class="ngfb" id="ngFb"></div>
+    <div class="ctrl">
+      <button class="btn btn-play" id="ngNext" disabled>下一题 →</button>
+      <span class="ngscore" id="ngScore">得分 <b>0 / 5</b></span>
+      <div class="stepper" id="ngDots"></div>
+    </div>
+  </div>
+
+  <h3>5.2 按职责建立源码方向感</h3>
+  <p>打开 HCCL / HCOMM 主干后，可以先从下面这些真实目录定位相关职责：</p>
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i>当前 HCCL / HCOMM 主要源码路径</div>
+    <pre>hccl/
+├── include/                                                 <span class="lp api">Public API</span>
+└── src/ops/
+    ├── all_reduce/
+    │   ├── all_reduce.cc / .h                              <span class="cm"># 算子入口 / 业务流程</span>
+    │   ├── selector/                                       <span class="lp alg">算法选择</span>
+    │   └── algorithm/
+    │       ├── executor/                                   <span class="lp alg">资源计算 / 整体编排</span>
+    │       └── template/                                   <span class="lp alg">具体算法模板 / 算法步骤</span>
+    └── op_common/
+        ├── selector/
+        ├── topo_info/                                      <span class="cm"># 拓扑信息生产</span>
+        └── algorithm/
+            ├── executor/
+            ├── template/
+            └── topo_match/                                 <span class="cm"># 算法拓扑匹配</span>
+
+hcomm/
+└── src/
+    ├── coll_communicator_mgr/                              <span class="lp fw">通信域管理</span>
+    └── base_comm/                                          <span class="lp pf">基础通信</span></pre>
+  </div>
+  <div class="keypoint"><span class="t">📌 源码使用提示</span>
+    当前 HCCL 算子侧可从 <code>selector → algorithm/executor → algorithm/template</code> 进入；通信域管理和基础通信相关实现位于 HCOMM。开发时以当前分支源码和配套架构文档为准。
+  </div>
+
+  <h3>5.3 四个常见误区</h3>
+  <div class="mgrid">
+    <div class="mcard">
+      <h4>❌ 误区一：API 是 AllReduce，算法一定是 Ring</h4>
+      <div class="fix"><b>✅ 更正：</b>AllReduce 规定结果语义，Ring 只是可能的实现方案。算法选择还要结合拓扑、数据量、Rank 数和版本策略。</div>
+    </div>
+    <div class="mcard">
+      <h4>❌ 误区二：算法选完，通信就可以直接执行</h4>
+      <div class="fix"><b>✅ 更正：</b>算法选择只确定实现方案。执行前还要准备所需资源；已有资源可以复用，没有时再计算并创建，资源就绪后才进入算法编排。</div>
+    </div>
+    <div class="mcard">
+      <h4>❌ 误区三：看到 Ring，就说明物理链路是环形</h4>
+      <div class="fix"><b>✅ 更正：</b>Ring 描述逻辑通信关系，不等同于设备物理布线。逻辑边映射到哪种底层链路，由拓扑和平台能力决定。</div>
+    </div>
+    <div class="mcard">
+      <h4>❌ 误区四：五层就是 HCCL 仓里的五个目录</h4>
+      <div class="fix"><b>✅ 更正：</b>五层是职责模型。真实源码会分布在 HCCL 的 src/ops、selector、algorithm，以及 HCOMM 的 coll_communicator_mgr、base_comm 等位置。</div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 六、小结 ============ -->
+<section class="card green" id="summary">
+  <span class="sec-tag">本课小结</span>
+  <h2>🧩 第 4 课小结</h2>
+  <div class="chain">
+    <span class="ck">表达请求</span><span class="ca">→</span>
+    <span class="ck">组织任务</span><span class="ca">→</span>
+    <span class="ck">编排算法</span><span class="ca">→</span>
+    <span class="ck">准备能力</span><span class="ca">→</span>
+    <span class="ck">执行通信</span>
+  </div>
+
+  <h3>五层职责</h3>
+  <div class="fiveq">
+    <div class="fq" style="border-top-color:#38bdf8">
+      <div class="fqn">📮 Public API</div>
+      <div class="fqq">用户要做什么通信？</div>
+      <span class="fqv" style="background:#7dd3fc">表达请求</span>
+    </div>
+    <div class="fq" style="border-top-color:#34d399">
+      <div class="fqn">🏗 Framework</div>
+      <div class="fqq">谁参与，通信怎样整体组织？</div>
+      <span class="fqv" style="background:#6ee7b7">组织任务</span>
+    </div>
+    <div class="fq" style="border-top-color:#fbbf24">
+      <div class="fqn">⚙️ Algorithm</div>
+      <div class="fqq">数据按什么步骤移动？</div>
+      <span class="fqv" style="background:#fde047">编排算法</span>
+    </div>
+    <div class="fq" style="border-top-color:#c084fc">
+      <div class="fqn">🔌 Platform</div>
+      <div class="fqq">需要什么资源和基础操作？</div>
+      <span class="fqv" style="background:#d8b4fe">准备能力</span>
+    </div>
+    <div class="fq" style="border-top-color:#f87171">
+      <div class="fqn">💾 Device</div>
+      <div class="fqq">任务最终在哪里执行？</div>
+      <span class="fqv" style="background:#fca5a5">执行通信</span>
+    </div>
+  </div>
+
+  <h3>调用链</h3>
+  <div class="keypoint"><span class="t">🔗 调用顺序</span>
+    <b>API 表达请求 → Framework 关联上下文 → Selector 选择方案 → 检查并准备资源 → Executor + Template 完成算法编排 → Platform / HCOMM 提交基础操作 → Device 执行。</b>已有资源可以复用；没有可用资源时再进行资源计算和创建。
+  </div>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>还记得吗</th><th>答案就在本课</th></tr>
+    <tr><td>count 是什么</td><td>元素个数，不是字节数；8 个 FP32 元素共 32 Byte</td></tr>
+    <tr><td>资源怎样准备</td><td>已有资源可以复用；没有可用资源时再计算诉求并创建</td></tr>
+    <tr><td>五层与源码目录一一对应吗</td><td>不对应——五层是职责模型，真实实现分布在 HCCL / HCOMM 的多个目录</td></tr>
+    <tr><td>五层是五个源码目录吗</td><td>不是——是职责模型，源码定位必须结合版本</td></tr>
+  </table>
+  </div>
+  <p>下一课将进入"我的第一个 HCCL 程序：Hello HCCL"，在真实 CANN/HCCL 环境中完成通信域初始化、HcclAllReduce 调用和资源销毁。完成下面几道题后，再进入 C++ 实践。</p>
+</section>
+
+<!-- ============ 课后练习 ============ -->
+<section class="card" id="exercises">
+  <span class="sec-tag">课后练习</span>
+  <h2>✍️ 课后练习</h2>
+
+  <div class="quiz" id="quiz1">
+    <div class="qtitle"><span class="qn">1</span>关于 HCCL 五层结构的职责，下面哪句是准确的？</div>
+    <div class="opts">
+      <div class="opt">A. Public API 层负责根据拓扑和数据量选出最终算法</div>
+      <div class="opt" data-ok="1">B. Selector 确定算法方案；Framework 组织资源准备；Executor 在资源就绪后组织算法编排</div>
+      <div class="opt">C. Framework 层亲自执行 Ring 算法的每一个通信步骤</div>
+      <div class="opt">D. Device 是 CANN 源码中固定存在的目录名，所有版本一致</div>
+    </div>
+    <div class="explain"><b>解析：</b>一次调用会依次完成算法选择、资源准备和算法编排。已有资源可以复用；没有可用资源时才需要计算并创建。API 不决定算法（A 错）；Framework 负责组织流程（C 错）；Device 也不是固定源码目录（D 错）。</div>
+  </div>
+
+  <div class="quiz" id="quiz2">
+    <div class="qtitle"><span class="qn">2</span>调用 HcclAllReduce 时，count = 8、dataType = FP32，本次输入包含多少数据？</div>
+    <div class="opts">
+      <div class="opt">A. 8 Byte</div>
+      <div class="opt" data-ok="1">B. 8 个 FP32 元素，共 32 Byte</div>
+      <div class="opt">C. 32 个 FP32 元素</div>
+      <div class="opt">D. count 应填写 32</div>
+    </div>
+    <div class="explain"><b>解析：</b>count 表示元素个数，不是字节数。FP32 每个元素占 4 Byte，因此 8 个元素共 32 Byte。</div>
+  </div>
+
+  <div class="quiz" id="quiz3">
+    <div class="qtitle"><span class="qn">3</span>关于 Executor 和 Template 在算法编排中的关系，下面哪项更准确？</div>
+    <div class="opts">
+      <div class="opt">A. Template 负责选择 Ring、RHD 等算法，Executor 只负责提交任务</div>
+      <div class="opt" data-ok="1">B. Executor 负责整体编排，Template 承载具体算法步骤；Executor 在编排过程中创建并调用相应 Template</div>
+      <div class="opt">C. Executor 和 Template 是同一个模块的两个名字</div>
+      <div class="opt">D. 算法编排只发生在 Template，与 Executor 无关</div>
+    </div>
+    <div class="explain"><b>解析：</b>当前 AllReduce 实现中，Orchestrate 位于 Executor；Executor 负责整体执行组织，并在编排过程中构造、调用具体 Template 完成相应算法步骤。</div>
+  </div>
+
+  <div class="quiz" id="quiz4">
+    <div class="qtitle"><span class="qn">4</span>集群初始化阶段报错：建链失败、Notify 资源创建失败。按本课的排查导航，应优先关注哪一层？</div>
+    <div class="opts">
+      <div class="opt">A. Public API——先检查 count 填对没有</div>
+      <div class="opt">B. Framework——先检查通信域</div>
+      <div class="opt">C. Algorithm——先检查算法选择</div>
+      <div class="opt" data-ok="1">D. Platform / HCOMM——问题出在通信基础资源</div>
+    </div>
+    <div class="explain"><b>解析：</b>建链、Buffer、同步或执行资源创建失败，属于通信基础资源问题，优先关注 Platform / HCOMM。这里只给出排查<b>起点</b>，最终仍需沿调用链验证。</div>
+  </div>
+
+  <div class="quiz" id="quiz5">
+    <div class="qtitle"><span class="qn">5</span>下面哪一组最适合作为当前源码导航入口？</div>
+    <div class="opts">
+      <div class="opt" data-ok="1">A. HCCL src/ops + selector/algorithm，HCOMM coll_communicator_mgr/base_comm</div>
+      <div class="opt">B. 在 HCCL 仓寻找五个名为 Public API、Framework、Algorithm、Platform、Device 的固定目录</div>
+      <div class="opt">C. 只看 docs/，因为 Device 相关实现都在 docs/</div>
+      <div class="opt">D. 只看 include/，因为所有算法都在公开头文件里</div>
+    </div>
+    <div class="explain"><b>解析：</b>五层是职责模型，不是五个固定目录。当前定位源码时，应先从 HCCL <code>src/ops</code> 及其 selector / algorithm 方向进入，再根据通信域和基础通信问题进入 HCOMM 对应目录。</div>
+  </div>
+</section>
+
+<!-- ============ 七、动手实践 ============ -->
+<section class="card green" id="lab">
+  <span class="sec-tag">动手实践 · 30 分钟</span>
+  <h2>💻 用 C++ 模拟 HCCL 调用链</h2>
+
+  <p>本课实践用一个简化的 C++ 程序表示五层协作关系，观察一次请求在各阶段补充了哪些信息。</p>
+  <div class="warn"><span class="t">⚠️ 教学程序，不是 HCCL 真实实现</span>
+    本实践不依赖 CANN 环境，用普通 C++ 模拟请求在五层之间的流转。程序中的函数名、算法规则和资源数量<b>仅用于表达职责</b>，不对应 HCCL 内部真实实现。
+  </div>
+
+  <h3>7.1 已知场景</h3>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>条件</th><th>取值</th></tr>
+    <tr><td>通信原语</td><td>AllReduce</td></tr>
+    <tr><td>Rank 数量 / 当前 Rank</td><td>4 / Rank 0</td></tr>
+    <tr><td>元素数量 × 数据类型</td><td>8 × FP32 = 32 Byte</td></tr>
+    <tr><td>归约类型 / 通信域 / stream</td><td>SUM / world / stream0</td></tr>
+    <tr><td>教学指定算法</td><td>Ring（不实现真实 HCCL 的选型规则）</td></tr>
+  </table>
+  </div>
+  <p>程序使用三个结构体，表示信息逐步增加的过程：</p>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>结构体</th><th>表示什么</th><th>由谁产生或补充</th></tr>
+    <tr><td>Request</td><td>API 请求和通信域基本信息</td><td>Public API / Framework</td></tr>
+    <tr><td>Decision</td><td>教学算法名称</td><td>Algorithm 选择阶段</td></tr>
+    <tr><td>Resources</td><td>算法运行需要的资源列表</td><td>Algorithm 计算诉求，Platform 准备</td></tr>
+  </table>
+  </div>
+  <p>本练习只演示“需要准备新资源”的路径，资源复用和生命周期管理不在本课展开：</p>
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i>调用关系（对照第 4 节动画）</div>
+    <pre>PublicApi
+  └─ Framework
+       ├─ AlgorithmSelect          <span class="cm"># ① 选择算法</span>
+       ├─ AlgorithmCalcResources   <span class="cm"># ② 计算资源诉求</span>
+       ├─ PlatformCreate           <span class="cm"># ③ 准备资源</span>
+       ├─ AlgorithmOrchestrate     <span class="cm"># ④ Executor 组织编排</span>
+       │    └─ TemplateBuildTasks  <span class="cm">#    Template 具体算法步骤</span>
+       └─ PlatformSubmit           <span class="cm"># ⑤ 任务提交</span>
+            └─ DeviceExecute       <span class="cm">#    设备执行</span></pre>
+  </div>
+
+  <h3>7.2 练习代码：补全 6 个 TODO</h3>
+  <p>将下面代码保存为 <b>lesson04_hccl_flow.cpp</b>，补全 6 个 TODO：</p>
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i>lesson04_hccl_flow.cpp</div>
+    <pre><span class="kw">#include</span> <span class="st">&lt;cstdint&gt;</span>
+<span class="kw">#include</span> <span class="st">&lt;iostream&gt;</span>
+<span class="kw">#include</span> <span class="st">&lt;string&gt;</span>
+<span class="kw">#include</span> <span class="st">&lt;vector&gt;</span>
+
+<span class="kw">struct</span> <span class="ty">Request</span> {
+    <span class="ty">std::string</span> primitive;
+    <span class="ty">uint32_t</span> rankSize;
+    <span class="ty">uint32_t</span> rankId;
+    <span class="ty">uint64_t</span> count;
+    <span class="ty">std::string</span> dataType;
+    <span class="ty">std::string</span> reduceOp;
+    <span class="ty">std::string</span> comm;
+    <span class="ty">std::string</span> stream;
+    <span class="ty">std::string</span> teachingAlgorithm;
+};
+
+<span class="kw">struct</span> <span class="ty">Decision</span> {
+    <span class="ty">std::string</span> algorithm;
+};
+
+<span class="kw">struct</span> <span class="ty">Resources</span> {
+    <span class="ty">std::vector</span>&lt;<span class="ty">std::string</span>&gt; items;
+};
+
+<span class="ty">Decision</span> <span class="fn">AlgorithmSelect</span>(<span class="kw">const</span> <span class="ty">Request</span>&amp; request) {
+    <span class="ty">std::cout</span> &lt;&lt; <span class="st">"[Algorithm/Selector] select "</span>
+              &lt;&lt; request.teachingAlgorithm &lt;&lt; <span class="st">'\n'</span>;
+    <span class="cm">// <span class="todo-mark">TODO 1</span>：返回教学指定算法。</span>
+}
+
+<span class="ty">Resources</span> <span class="fn">AlgorithmCalcResources</span>(<span class="kw">const</span> <span class="ty">Request</span>&amp;, <span class="kw">const</span> <span class="ty">Decision</span>&amp;) {
+    <span class="ty">std::cout</span> &lt;&lt; <span class="st">"[Algorithm/Executor] calculate resource requirements\n"</span>;
+    <span class="cm">// <span class="todo-mark">TODO 2</span>：返回 transport、notify、scratch buffer 三类资源诉求。</span>
+}
+
+<span class="ty">Resources</span> <span class="fn">PlatformCreate</span>(<span class="kw">const</span> <span class="ty">Resources</span>&amp; requirements) {
+    <span class="ty">std::cout</span> &lt;&lt; <span class="st">"[Platform/HCOMM] create resources:"</span>;
+    <span class="kw">for</span> (<span class="kw">const</span> <span class="kw">auto</span>&amp; item : requirements.items) {
+        <span class="ty">std::cout</span> &lt;&lt; <span class="st">' '</span> &lt;&lt; item;
+    }
+    <span class="ty">std::cout</span> &lt;&lt; <span class="st">'\n'</span>;
+    <span class="cm">// <span class="todo-mark">TODO 3</span>：返回已经准备好的 resources。</span>
+}
+
+<span class="ty">std::vector</span>&lt;<span class="ty">std::string</span>&gt; <span class="fn">TemplateBuildTasks</span>(<span class="kw">const</span> <span class="ty">Decision</span>&amp; decision) {
+    <span class="ty">std::cout</span> &lt;&lt; <span class="st">"[Algorithm/Template] build steps for "</span>
+              &lt;&lt; decision.algorithm &lt;&lt; <span class="st">'\n'</span>;
+    <span class="kw">return</span> {<span class="st">"ReduceScatter"</span>, <span class="st">"AllGather"</span>};
+}
+
+<span class="ty">std::vector</span>&lt;<span class="ty">std::string</span>&gt; <span class="fn">AlgorithmOrchestrate</span>(
+    <span class="kw">const</span> <span class="ty">Decision</span>&amp; decision, <span class="kw">const</span> <span class="ty">Resources</span>&amp;) {
+    <span class="ty">std::cout</span> &lt;&lt; <span class="st">"[Algorithm/Executor] orchestrate "</span>
+              &lt;&lt; decision.algorithm &lt;&lt; <span class="st">" AllReduce\n"</span>;
+    <span class="cm">// <span class="todo-mark">TODO 4</span>：调用 TemplateBuildTasks，得到具体算法步骤。</span>
+}
+
+<span class="kw">void</span> <span class="fn">DeviceExecute</span>(<span class="kw">const</span> <span class="ty">Request</span>&amp; request,
+                   <span class="kw">const</span> <span class="ty">std::vector</span>&lt;<span class="ty">std::string</span>&gt;&amp; tasks) {
+    <span class="ty">std::cout</span> &lt;&lt; <span class="st">"[Device] execute on "</span> &lt;&lt; request.stream &lt;&lt; <span class="st">':'</span>;
+    <span class="kw">for</span> (<span class="kw">const</span> <span class="kw">auto</span>&amp; task : tasks) {
+        <span class="ty">std::cout</span> &lt;&lt; <span class="st">' '</span> &lt;&lt; task;
+    }
+    <span class="ty">std::cout</span> &lt;&lt; <span class="st">'\n'</span>;
+}
+
+<span class="kw">void</span> <span class="fn">PlatformSubmit</span>(<span class="kw">const</span> <span class="ty">Request</span>&amp; request,
+                    <span class="kw">const</span> <span class="ty">std::vector</span>&lt;<span class="ty">std::string</span>&gt;&amp; tasks) {
+    <span class="ty">std::cout</span> &lt;&lt; <span class="st">"[Platform/HCOMM] submit tasks\n"</span>;
+    <span class="cm">// <span class="todo-mark">TODO 5</span>：调用 DeviceExecute，把任务交给设备执行。</span>
+}
+
+<span class="kw">void</span> <span class="fn">Framework</span>(<span class="kw">const</span> <span class="ty">Request</span>&amp; request) {
+    <span class="ty">std::cout</span> &lt;&lt; <span class="st">"[Framework] communicator="</span> &lt;&lt; request.comm
+              &lt;&lt; <span class="st">" rank="</span> &lt;&lt; request.rankId &lt;&lt; <span class="st">'/'</span>
+              &lt;&lt; request.rankSize &lt;&lt; <span class="st">'\n'</span>;
+
+    <span class="kw">const</span> <span class="kw">auto</span> decision = <span class="fn">AlgorithmSelect</span>(request);
+    <span class="kw">const</span> <span class="kw">auto</span> requirements = <span class="fn">AlgorithmCalcResources</span>(request, decision);
+    <span class="kw">const</span> <span class="kw">auto</span> resources = <span class="fn">PlatformCreate</span>(requirements);
+    <span class="kw">const</span> <span class="kw">auto</span> tasks = <span class="fn">AlgorithmOrchestrate</span>(decision, resources);
+    <span class="fn">PlatformSubmit</span>(request, tasks);
+}
+
+<span class="kw">void</span> <span class="fn">PublicApi</span>(<span class="kw">const</span> <span class="ty">Request</span>&amp; request) {
+    <span class="ty">std::cout</span> &lt;&lt; <span class="st">"[Public API] "</span> &lt;&lt; request.primitive
+              &lt;&lt; <span class="st">" count="</span> &lt;&lt; request.count
+              &lt;&lt; <span class="st">" dtype="</span> &lt;&lt; request.dataType
+              &lt;&lt; <span class="st">" op="</span> &lt;&lt; request.reduceOp &lt;&lt; <span class="st">'\n'</span>;
+    <span class="cm">// <span class="todo-mark">TODO 6</span>：把请求交给 Framework。</span>
+}
+
+<span class="kw">int</span> <span class="fn">main</span>() {
+    <span class="kw">const</span> <span class="ty">Request</span> request{
+        <span class="st">"AllReduce"</span>, <span class="num">4</span>, <span class="num">0</span>, <span class="num">8</span>, <span class="st">"FP32"</span>, <span class="st">"SUM"</span>,
+        <span class="st">"world"</span>, <span class="st">"stream0"</span>, <span class="st">"Ring"</span>
+    };
+    <span class="fn">PublicApi</span>(request);
+}</pre>
+  </div>
+
+  <h3>7.3 编译运行</h3>
+  <p>在 Linux 或 WSL 中执行：</p>
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i>编译与运行</div>
+    <pre>g++ -std=c++17 lesson04_hccl_flow.cpp -o lesson04
+./lesson04</pre>
+  </div>
+  <p>正确输出类似：</p>
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i>预期输出</div>
+    <pre>[Public API] AllReduce count=8 dtype=FP32 op=SUM
+[Framework] communicator=world rank=0/4
+[Algorithm/Selector] select Ring
+[Algorithm/Executor] calculate resource requirements
+[Platform/HCOMM] create resources: transport notify scratch-buffer
+[Algorithm/Executor] orchestrate Ring AllReduce
+[Algorithm/Template] build steps for Ring
+[Platform/HCOMM] submit tasks
+[Device] execute on stream0: ReduceScatter AllGather</pre>
+  </div>
+  <p>逐行理解：</p>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>输出</th><th>表示的职责</th></tr>
+    <tr><td>[Public API] ...</td><td>调用者已经说明原语、数据量、类型和归约操作</td></tr>
+    <tr><td>[Framework] ...</td><td>请求已经关联到通信域和当前 Rank</td></tr>
+    <tr><td>[Algorithm/Selector] select ...</td><td>得到教学算法方案</td></tr>
+    <tr><td>[Algorithm/Executor] calculate ...</td><td>计算本例所需的资源诉求</td></tr>
+    <tr><td>[Platform/HCOMM] create ...</td><td>根据诉求准备底层可用资源</td></tr>
+    <tr><td>[Algorithm/Executor] orchestrate ...</td><td>Executor 组织整体编排</td></tr>
+    <tr><td>[Algorithm/Template] build ...</td><td>具体 Template 生成本例的算法步骤</td></tr>
+    <tr><td>[Platform/HCOMM] submit ...</td><td>任务通过基础能力接口提交到底层</td></tr>
+    <tr><td>[Device] execute ...</td><td>Device 按 stream 和依赖执行任务</td></tr>
+  </table>
+  </div>
+  <p>程序把 ReduceScatter 和 AllGather 各打印成一个逻辑任务。真实 Ring AllReduce 会继续展开成多个 Rank 间步骤，本实践不模拟实际数据分片、并发执行和底层链路。</p>
+
+  <details class="think">
+    <summary>🔑 点击查看 6 个 TODO 参考答案</summary>
+    <div class="explain">
+    <div class="codebox">
+      <div class="bar"><i></i><i></i><i></i>TODO 1：AlgorithmSelect</div>
+      <pre><span class="kw">return</span> {request.teachingAlgorithm};</pre>
+    </div>
+    <div class="codebox">
+      <div class="bar"><i></i><i></i><i></i>TODO 2：AlgorithmCalcResources</div>
+      <pre><span class="kw">return</span> {{<span class="st">"transport"</span>, <span class="st">"notify"</span>, <span class="st">"scratch-buffer"</span>}};</pre>
+    </div>
+    <div class="codebox">
+      <div class="bar"><i></i><i></i><i></i>TODO 3：PlatformCreate</div>
+      <pre><span class="kw">return</span> requirements;</pre>
+    </div>
+    <div class="codebox">
+      <div class="bar"><i></i><i></i><i></i>TODO 4：AlgorithmOrchestrate</div>
+      <pre><span class="kw">return</span> <span class="fn">TemplateBuildTasks</span>(decision);</pre>
+    </div>
+    <div class="codebox">
+      <div class="bar"><i></i><i></i><i></i>TODO 5：PlatformSubmit</div>
+      <pre><span class="fn">DeviceExecute</span>(request, tasks);</pre>
+    </div>
+    <div class="codebox">
+      <div class="bar"><i></i><i></i><i></i>TODO 6：PublicApi</div>
+      <pre><span class="fn">Framework</span>(request);</pre>
+    </div>
+    </div>
+  </details>
+
+  <h3>7.4 修改场景再观察</h3>
+  <p>完成代码后，做两次修改：</p>
+  <ol>
+    <li>把 count 改为 1024，确认请求中的数据量会沿调用链传入，但本程序<b>不会据此自动更换算法</b>；</li>
+    <li>把 teachingAlgorithm 改为 RHD，观察当前代码<b>仍按 Ring 任务编排</b>。由此可以看到，<b>算法名称、资源计算和任务编排必须相互匹配</b>，不能只修改一个字符串。</li>
+  </ol>
+  <div class="warn"><span class="t">⚠️ 练习代码的已知限制</span>
+    将 teachingAlgorithm 改为 RHD 后，当前示例仍按 Ring 编排，这是练习代码的预期现象。支持 RHD 时，<b>算法选择结果、资源诉求和任务编排</b>需要保持一致。
+  </div>
+  <p>还可以增加三项简单检查，观察问题应该在哪一层被发现：</p>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>修改</th><th>建议检查位置</th><th>原因</th></tr>
+    <tr><td>把 dataType 改成程序不支持的字符串</td><td>PublicApi</td><td>属于请求参数 / 枚举合法性问题</td></tr>
+    <tr><td>把 comm 改为空字符串</td><td>Framework</td><td>无法关联到有效通信上下文</td></tr>
+    <tr><td>让 AlgorithmCalcResources 返回空列表</td><td>CalcRes / PlatformCreate</td><td>没有提供可用于准备资源的诉求</td></tr>
+  </table>
+  </div>
+  <p>例如，可在 PublicApi 开头加入一个教学用的 dataType 检查：</p>
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i>参数检查示例（教学简化）</div>
+    <pre><span class="kw">if</span> (request.dataType != <span class="st">"FP32"</span>) {
+    <span class="ty">std::cout</span> &lt;&lt; <span class="st">"[Public API] unsupported teaching dataType\n"</span>;
+    <span class="kw">return</span>;
+}</pre>
+  </div>
+  <p>这些检查仅用于练习，不代表真实 HCCL 的完整校验逻辑；重点是区分参数、上下文和资源问题的初始排查位置。</p>
+
+  <h3>7.5 实践结论</h3>
+  <div class="keypoint"><span class="t">📌 三条结论</span>
+    1）一次集合通信请求会从"接口参数"逐步变成"可执行任务"；<br>
+    2）本练习演示 <b>Select → CalcRes → Create → Orchestrate</b>；真实实现中已有资源可以复用，不需要重复创建；<br>
+    3）算法、资源和任务必须保持一致——任何一部分不匹配都可能导致失败或错误行为。
+  </div>
+</section>
+
+<!-- ============ 术语表 ============ -->
+<section class="card" id="glossary">
+  <span class="sec-tag">随身手册</span>
+  <h2>📔 本课术语速查表</h2>
+  <div class="glossary">
+    <div class="gitem"><b>HCCL</b><span class="en">Huawei Collective Communication Library</span><p>基于昇腾硬件的高性能集合通信库，为 NPU 集群提供集合通信和点对点通信能力。</p></div>
+    <div class="gitem"><b>HCOMM</b><span class="en">通信基础库</span><p>HCCL 的通信基础库：提供通信域和通信资源管理能力，分为控制面（拓扑查询、资源管理）与数据面（本地操作、同步、通信操作）。</p></div>
+    <div class="gitem"><b>Rank</b><span class="en">逻辑参与者</span><p>通信中的一个逻辑参与者，用 rankId 标识。同一进程在不同通信域中可能有不同参与关系。</p></div>
+    <div class="gitem"><b>Communicator</b><span class="en">通信域</span><p>定义一组 Rank 共同通信的范围，并关联这组 Rank 所需的上下文：编号、拓扑信息、资源和运行状态。</p></div>
+    <div class="gitem"><b>通信原语</b><span class="en">Collective Primitive</span><p>规定数据输入、处理方式和输出结果的"合同"，如 AllReduce。本课五层中的 Public API 层对外提供原语接口。</p></div>
+    <div class="gitem"><b>通信算法</b><span class="en">Communication Algorithm</span><p>实现原语的具体数据路径与步骤，如 Ring、RHD。当前源码中可沿 selector、algorithm/executor、algorithm/template 理解算法选择、资源计算和算法编排。</p></div>
+    <div class="gitem"><b>拓扑</b><span class="en">Topology</span><p>Rank、设备、Server 和链路之间的连接关系。算法组织逻辑通信关系，最终必须映射到物理拓扑上。</p></div>
+    <div class="gitem"><b>Buffer</b><span class="en">缓冲区</span><p>保存输入、输出或中间数据的内存区域。算法执行使用的临时缓冲区叫 Scratch Buffer。</p></div>
+    <div class="gitem"><b>stream</b><span class="en">执行流</span><p>当前 Rank 上承载任务及其执行顺序的运行时对象。通信任务与该 stream 上的其他任务保持执行关系。</p></div>
+    <div class="gitem"><b>Transport</b><span class="en">传输资源</span><p>Rank 之间可使用的通信通道或传输关系——算法中的逻辑发送、接收映射到它的上面。</p></div>
+    <div class="gitem"><b>Notify</b><span class="en">同步信号</span><p>Device 任务之间表达同步依赖的一类资源，保证数据就绪后再执行下一步。</p></div>
+    <div class="gitem"><b>Task</b><span class="en">任务</span><p>提交给底层执行的通信、同步或本地操作，是算法编排形成的执行任务，由 Device 执行。</p></div>
+  </div>
+</section>
+
+<!-- ============ 下节预告 ============ -->
+<section class="next">
+  <h2>🔜 下一课预告：第 5 课 · 我的第一个 HCCL 程序：Hello HCCL</h2>
+  <p>下一课进入 HCCL 程序开发：搭建开发环境，完成通信域初始化、HcclAllReduce 调用和资源销毁。</p>
+  <div class="chips">
+    <span>CANN SDK</span><span>HcclCommInitClusterInfo</span><span>HcclAllReduce</span><span>HcclCommDestroy</span><span>环境配置</span>
+  </div>
+</section>
+
+<footer>大话集合通信系列 · 第 4 课：HCCL 全景架构——一张图看懂五层结构 ｜ 基线：2026-09 当前 HCCL / HCOMM 开源架构 ｜ 下一课：我的第一个 HCCL 程序</footer>
+
+</main>
+<script>
+(function(){
+'use strict';
+function $(s,c){return (c||document).querySelector(s)}
+function $$(s,c){return Array.prototype.slice.call((c||document).querySelectorAll(s))}
+function hexA(h,a){var n=parseInt(h.slice(1),16);return 'rgba('+(n>>16)+','+((n>>8)&255)+','+(n&255)+','+a+')'}
+
+
+/* ============ 动手实践：代码复制按钮 ============ */
+(function(){
+  function fallbackCopy(text){
+    const ta=document.createElement('textarea');
+    ta.value=text;ta.setAttribute('readonly','');
+    ta.style.position='fixed';ta.style.opacity='0';ta.style.pointerEvents='none';
+    document.body.appendChild(ta);ta.select();
+    try{document.execCommand('copy');}catch(e){}
+    ta.remove();
+  }
+  function copyText(text){
+    if(navigator.clipboard&&window.isSecureContext)return navigator.clipboard.writeText(text);
+    fallbackCopy(text);return Promise.resolve();
+  }
+  document.querySelectorAll('#lab .codebox pre').forEach(pre=>{
+    const box=pre.closest('.codebox');
+    const host=box&&box.querySelector('.bar');
+    if(!host||host.querySelector('.copy-btn'))return;
+    const b=document.createElement('button');
+    b.type='button';b.className='copy-btn';b.textContent='复制';b.setAttribute('aria-label','复制代码');
+    b.addEventListener('click',()=>{
+      copyText(pre.innerText).then(()=>{
+        b.textContent='✓ 已复制';b.classList.add('copied');
+        setTimeout(()=>{b.textContent='复制';b.classList.remove('copied');},1400);
+      });
+    });
+    host.appendChild(b);
+  });
+})();
+
+/* ============ 通用：练习题 ============ */
+$$('.quiz').forEach(function(q){
+  var opts=$$('.opt',q);
+  opts.forEach(function(opt){
+    opt.addEventListener('click',function(){
+      if(q.classList.contains('done'))return;
+      var ok=opt.getAttribute('data-ok')==='1';
+      q.classList.add('done');
+      if(ok){q.classList.add('right');opt.classList.add('correct')}
+      else{
+        q.classList.add('wrong');opt.classList.add('incorrect');
+        opts.forEach(function(o){if(o.getAttribute('data-ok')==='1')o.classList.add('correct')});
+      }
+      $('.explain',q).classList.add('show');
+    });
+  });
+});
+
+/* ============ 通用：步进播放器 ============ */
+function makeDots(el,n){var s='';for(var i=0;i<n;i++)s+='<span class="dot"></span>';el.innerHTML=s;return $$('.dot',el)}
+function player(cfg){
+  var cur=0,timer=null,dots=makeDots(cfg.dots,cfg.n);
+  function render(){dots.forEach(function(d,i){d.classList.toggle('on',i<=cur)});cfg.apply(cur)}
+  function stop(){if(timer){clearInterval(timer);timer=null;cfg.play.textContent='▶ 自动播放'}}
+  cfg.play.addEventListener('click',function(){
+    if(timer){stop();return}
+    if(cur>=cfg.n-1){cur=0;render()}
+    cfg.play.textContent='⏸ 暂停';
+    timer=setInterval(function(){
+      if(cur>=cfg.n-1){stop();return}
+      cur++;render();
+      if(cur>=cfg.n-1)stop();
+    },cfg.interval||2400);
+  });
+  cfg.next.addEventListener('click',function(){stop();if(cur<cfg.n-1){cur++;render()}});
+  cfg.reset.addEventListener('click',function(){stop();cur=0;render()});
+  render();
+}
+
+/* ============ 五层色彩与数据 ============ */
+var LC={api:'#38bdf8',fw:'#34d399',alg:'#fbbf24',pf:'#c084fc',dev:'#f87171'};
+var LN={api:'Public API',fw:'Framework',alg:'Algorithm',pf:'Platform',dev:'Device'};
+var LKEYS=['api','fw','alg','pf','dev'];
+var LAYERS=[
+ {k:'api',ico:'📮',name:'Public API',verb:'表达请求',q:'用户要做什么通信？',
+  duty:['接收调用者给出的参数：sendBuf / recvBuf、count、dataType、op、comm、stream','校验本 Rank 可检查的参数合法性；跨 Rank 的 count、dataType、op 还需按接口约束保持一致','把"做什么通信"准确表达出来，交给 HCCL 内部处理'],
+  not:['不决定最终选哪种算法（Ring 还是 RHD）','不负责通信域的创建与销毁','不执行任何真实的数据搬运'],
+  kw:'HcclAllReduce · HcclBroadcast · 参数校验',
+  next:'第 5 课 Hello HCCL · 第 6 课 用户 API 探秘',
+  narr:'Public API 接收调用参数，明确数据地址、元素数量、数据类型、归约操作、通信域和 stream。'},
+ {k:'fw',ico:'🏗️',name:'Framework',verb:'组织任务',q:'谁参与，这次通信怎样整体组织？',
+  duty:['根据 comm 关联通信域上下文（谁参与、什么环境）','组织通信算子的业务流程','组织算法选择','检查并准备算法执行需要的资源，最后组织编排与下发'],
+  not:['不亲自展开 Ring 的每一个通信步骤','不实现具体算法的数据路径细节'],
+  kw:'Communicator · 通信域 · 业务流程',
+  next:'第 7 课 Communicator 的生命周期',
+  narr:'Framework 关联通信上下文并组织算子流程，包括算法选择、资源准备以及后续编排和下发。'},
+ {k:'alg',ico:'⚙️',name:'Algorithm',verb:'编排算法',q:'数据按什么步骤和关系移动？',
+  duty:['算法选择（Selector）：确定本次通信的算法方案','资源计算（Executor）：需要新资源时计算 Transport、Notify、从流、Scratch Buffer 等诉求','算法编排（Executor + Template）：Executor 负责整体组织，Template 承载具体算法步骤'],
+  not:['不直接处理每种硬件与传输后端的实现细节','只提出资源诉求，不亲自创建资源（创建由 Framework 协调、Platform 承接）'],
+  kw:'Selector · Executor · Template · Ring · RHD · NHR',
+  next:'第 8 课 算法模板工厂 · 第 9~10 课 手写 AllReduce',
+  narr:'Algorithm 侧完成算法选择、按需资源计算和任务编排。编排阶段由 Executor 负责整体组织，具体 Template 承载相应算法步骤。'},
+ {k:'pf',ico:'🔌',name:'Platform',verb:'准备能力',q:'执行需要什么资源和基础操作？',
+  duty:['拓扑与通信关系管理：当前 Rank 能和谁通信','传输资源：Rank 之间怎样收发数据','同步资源：保证前后任务按依赖执行','本地与执行资源：拷贝、归约、任务提交'],
+  not:['不决定 AllReduce 的最终语义','不替代集合通信算法本身'],
+  kw:'HCOMM · Transport · Notify · Buffer · 控制面 / 数据面',
+  next:'第 11 课 资源管理三兄弟 · 第 12 课 传输层揭秘',
+  narr:'Platform / HCOMM 提供 Transport、Notify、Buffer 等资源和基础通信能力，供算法编排使用。'},
+ {k:'dev',ico:'💾',name:'Device',verb:'执行通信',q:'通信任务最终在哪里执行？',
+  duty:['从 Device 内存读取输入','在本地或 Rank 之间搬运数据','执行求和、求最大值等归约','按同步关系等待或继续，把结果写入输出'],
+  not:['不是一个名为 Device 的源码目录——是执行端观察视角','不负责选择算法和组织流程'],
+  kw:'NPU · HCCS · RoCE · PCIe · UB',
+  next:'第 13 课 AICPU Launch · 第 14~15 课 排错与故障定位',
+  narr:'Device 侧执行已经下发的通信、归约和同步任务，并把结果写入输出 Buffer。'}
+];
+
+/* ============ 五层探索器 ============ */
+(function(){
+  var stack=$('#lstack');if(!stack)return;
+  var idx=0,timer=null;
+  stack.innerHTML=LAYERS.map(function(l){
+    return '<div class="lrow" data-k="'+l.k+'">'+
+      '<span class="lico" style="background:'+hexA(LC[l.k],.10)+';border-color:'+hexA(LC[l.k],.22)+'">'+l.ico+'</span>'+
+      '<span class="ltxt"><span class="ltop">'+
+      '<span class="lnm" style="color:'+LC[l.k]+'">'+l.name+'</span>'+
+      '<span class="lvb" style="color:'+LC[l.k]+';background:'+hexA(LC[l.k],.08)+';border-color:'+hexA(LC[l.k],.18)+'">'+l.verb+'</span></span>'+
+      '<span class="lq">'+l.q+'</span></span></div>'+
+      (l.k!=='dev'?'<div class="larr">↓</div>':'');
+  }).join('');
+  var rows=$$('.lrow',stack);
+  var dots=makeDots($('#layerDots'),LAYERS.length);
+  var detail=$('#ldetail'),explorer=$('.lexplore',$('#layerStage')),layerNarr=$('#layerNarr');
+
+  function detailHTML(l){
+    return '<div class="lh"><span class="lname" style="color:'+LC[l.k]+'">'+l.ico+' '+l.name+'</span>'+
+      '<span class="lverb" style="background:'+LC[l.k]+'">'+l.verb+'</span></div>'+
+      '<div class="lquestion" style="border-left-color:'+LC[l.k]+';background:'+hexA(LC[l.k],.075)+'">'+
+      '<span class="qlab">这一层回答的问题</span><span class="qtext">'+l.q+'</span></div>'+
+      '<h6 class="duty">✅ 主要职责</h6><ul>'+l.duty.map(function(x){return '<li>'+x+'</li>'}).join('')+'</ul>'+
+      '<h6 class="not">🚫 不负责什么</h6><ul class="lnot">'+l.not.map(function(x){return '<li>'+x+'</li>'}).join('')+'</ul>'+
+      '<div class="lkw"><b>关键词：</b>'+l.kw+'</div>'+
+      '<div class="lkw" style="margin-top:8px"><b>后续课程：</b>'+l.next+'</div>';
+  }
+
+  function syncExplorerHeight(){
+    if(window.innerWidth<=760){
+      explorer.style.removeProperty('--lexplore-h');
+      layerNarr.style.removeProperty('--layer-narr-h');
+      return;
+    }
+    var keepHTML=detail.innerHTML,keepVis=detail.style.visibility,keepH=detail.style.height,keepMin=detail.style.minHeight;
+    detail.style.visibility='hidden';
+    detail.style.height='auto';
+    detail.style.minHeight='0';
+    var maxH=Math.max(470,stack.scrollHeight);
+    LAYERS.forEach(function(l){
+      detail.innerHTML=detailHTML(l);
+      maxH=Math.max(maxH,detail.scrollHeight);
+    });
+    detail.innerHTML=keepHTML;
+    detail.style.visibility=keepVis;
+    detail.style.height=keepH;
+    detail.style.minHeight=keepMin;
+    explorer.style.setProperty('--lexplore-h',Math.ceil(maxH+2)+'px');
+
+    var keepNarr=layerNarr.innerHTML,keepNarrVis=layerNarr.style.visibility,keepNarrH=layerNarr.style.height;
+    layerNarr.style.visibility='hidden';
+    layerNarr.style.height='auto';
+    var maxNarr=74;
+    LAYERS.forEach(function(l,i){
+      layerNarr.innerHTML='<span class="step-no">'+(i+1)+'/5</span>'+l.narr;
+      maxNarr=Math.max(maxNarr,layerNarr.scrollHeight);
+    });
+    layerNarr.innerHTML=keepNarr;
+    layerNarr.style.visibility=keepNarrVis;
+    layerNarr.style.height=keepNarrH;
+    layerNarr.style.setProperty('--layer-narr-h',Math.ceil(maxNarr)+'px');
+  }
+
+  function render(){
+    rows.forEach(function(r,i){
+      var k=r.getAttribute('data-k'),on=i===idx;
+      r.style.borderColor=on?LC[k]:'rgba(255,255,255,.14)';
+      r.style.background=on?hexA(LC[k],.12):'rgba(255,255,255,.05)';
+      r.style.boxShadow=on?'0 0 16px '+hexA(LC[k],.35):'none';
+    });
+    dots.forEach(function(d,i){d.classList.toggle('on',i<=idx)});
+    var l=LAYERS[idx];
+    $('#layerPhase').textContent='当前：'+l.name;
+    detail.style.borderColor=hexA(LC[l.k],.52);
+    detail.style.boxShadow='0 0 22px '+hexA(LC[l.k],.11);
+    detail.innerHTML=detailHTML(l);
+    layerNarr.innerHTML='<span class="step-no">'+(idx+1)+'/5</span>'+l.narr;
+  }
+  function stop(){if(timer){clearInterval(timer);timer=null;$('#layerPlay').textContent='▶ 自动导览'}}
+  rows.forEach(function(r,i){r.addEventListener('click',function(){stop();idx=i;render()})});
+  $('#layerPlay').addEventListener('click',function(){
+    if(timer){stop();return}
+    if(idx>=LAYERS.length-1){idx=0;render()}
+    $('#layerPlay').textContent='⏸ 暂停';
+    timer=setInterval(function(){
+      if(idx>=LAYERS.length-1){stop();return}
+      idx++;render();
+      if(idx>=LAYERS.length-1)stop();
+    },3000);
+  });
+  $('#layerNext').addEventListener('click',function(){stop();if(idx<LAYERS.length-1){idx++;render()}});
+  $('#layerReset').addEventListener('click',function(){stop();idx=0;render()});
+  syncExplorerHeight();
+  render();
+  var resizeTimer=null;
+  window.addEventListener('resize',function(){
+    clearTimeout(resizeTimer);
+    resizeTimer=setTimeout(function(){syncExplorerHeight();render()},120);
+  });
+})();
+
+
+/* ============ 调用链动画 ============ */
+(function(){
+  var stage=$('#chainStage');if(!stage)return;
+  var STEPS=[
+   {main:null,phase:'第 0 步 · 起点：一行代码',now:'用户代码：HcclAllReduce(sendBuf, recvBuf, 8, FP32, SUM, comm, stream)。',narr:'<b>起点：HcclAllReduce 调用。</b>用户已经给出 AllReduce、SUM、数据量、comm 和 stream，后续还需要关联上下文、选择算法并准备执行。',adds:[]},
+   {main:'api',phase:'第 1 步 · Public API 表达请求',now:'接口接收参数并完成本 Rank 能检查的合法性检查。',narr:'<b>Public API——表达请求。</b>接收 sendBuf / recvBuf、count、dataType、op、comm、stream 等参数并做本地可完成的检查。各 Rank 的 count / dataType / op 还需要按接口约束保持一致。',adds:[{t:'✓ 本 Rank 参数检查',c:'api'}]},
+   {main:'fw',phase:'第 2 步 · 关联通信上下文',now:'请求关联到 world 通信域：Rank 0/4，拓扑与通信场景信息就绪。',narr:'<b>Framework / Communicator 方向。</b>根据 comm 关联通信上下文，明确谁参与、当前 Rank 身份和拓扑环境。通信域管理的重要能力位于 HCOMM。',adds:[{t:'通信域 world · 4Ranks',c:'fw'},{t:'rank 0/4',c:'fw'},{t:'拓扑信息',c:'fw'}]},
+   {main:'alg',sub:'① Selector',phase:'第 3 步 · Selector 选择算法',now:'本例选中 Ring AllReduce。',narr:'<b>Algorithm 第一类职责——算法选择。</b>Selector 结合原语、数据量、Rank 数和拓扑确定算法方案。',adds:[{t:'方案 → Ring',c:'alg'}]},
+   {main:'fw',phase:'第 4 步 · 检查所需资源',now:'Framework 检查算法执行需要的资源；本例需要准备新资源。',narr:'<b>资源准备。</b>已有资源可以直接复用；本例按需要准备新资源的路径继续展示。',adds:[{t:'需要准备资源',c:'fw'}]},
+   {main:'alg',sub:'② Executor CalcRes',phase:'第 5 步 · 计算资源诉求',now:'Executor 计算 Transport、Notify、从流、Scratch Buffer 等诉求。',narr:'<b>Algorithm 第二类职责——资源计算。</b>需要新资源时，由 Executor 计算资源诉求；这一步得到的是需求信息，还不是已经创建好的资源。',adds:[{t:'资源诉求：Transport·Notify·从流·Buffer',c:'alg'}]},
+   {main:'pf',aux:'fw',phase:'第 6 步 · Framework 协调 + HCOMM 创建资源',now:'根据资源诉求创建并登记资源，资源就绪。',narr:'<b>Framework 协调 + Platform / HCOMM。</b>根据资源诉求完成建链、同步、Buffer 等资源准备，并把资源登记到可复用的上下文中。',adds:[{t:'✓ 资源创建 / 登记完成',c:'pf'}]},
+   {main:'alg',sub:'③ Executor + Template',phase:'第 7 步 · 资源就绪后算法编排',now:'Executor 组织整体流程，Template 完成具体算法步骤。',narr:'<b>Algorithm 第三类职责——算法编排。</b>Executor 负责整体编排，Template 承载 ReduceScatter、AllGather 等具体算法步骤；Executor 在编排过程中创建并调用相应 Template。',adds:[{t:'任务序列 RS×3 → AG×3',c:'alg'}]},
+   {main:'dev',aux:'pf',phase:'第 8 步 · Platform / HCOMM 提交 → Device 执行',now:'任务进入 stream0：搬运 → 归约 → 同步 → 结果写入 recvBuf。',narr:'<b>任务提交 → Device 执行。</b>通信、同步和本地操作经底层能力提交，NPU 与互联链路完成真实的数据操作。',adds:[{t:'🏁 结果写入 recvBuf',c:'dev'}]}
+  ];
+  var rows={};
+  $$('.clayer',stage).forEach(function(r){rows[r.getAttribute('data-k')]=r});
+  function setLayer(k,on,sub){
+    var r=rows[k];if(!r)return;
+    r.style.borderColor=on?LC[k]:'rgba(255,255,255,.14)';
+    r.style.background=on?hexA(LC[k],.13):'rgba(255,255,255,.05)';
+    r.style.boxShadow=on?'0 0 14px '+hexA(LC[k],.35):'none';
+    r.style.transform=on?'translateX(6px)':'none';
+    var subEl=r.querySelector('.csub');
+    if(on&&sub){subEl.style.display='inline-block';subEl.style.background=LC[k];subEl.textContent=sub}
+    else{subEl.style.display='none'}
+  }
+  function chip(a){return '<span class="rchip '+a.c+'">'+a.t+'</span>'}
+  function render(i){
+    var s=STEPS[i];
+    LKEYS.forEach(function(k){setLayer(k,false)});
+    if(s.main)setLayer(s.main,true,s.sub);
+    if(s.aux)setLayer(s.aux,true,null);
+    $('#chainPhase').textContent=s.phase;
+    var html='';
+    for(var j=1;j<=i;j++){(STEPS[j].adds||[]).forEach(function(a){html+=chip(a)})}
+    $('#reqAdd').innerHTML=html||'<span class="rph">（还没有——点击"下一步"，跟随请求逐步补齐）</span>';
+    $('#reqNow').innerHTML='<b>当前动作：</b>'+s.now;
+    $('#chainNarr').innerHTML='<span class="step-no">'+(i+1)+'/'+STEPS.length+'</span>'+s.narr;
+  }
+  player({play:$('#chainPlay'),next:$('#chainNext'),reset:$('#chainReset'),dots:$('#chainDots'),n:STEPS.length,interval:3400,apply:render});
+})();
+
+/* ============ 飞行块工具（沿用第 3 课视觉语言） ============ */
+function flyBlock(stage,fromEl,toEl,text,idx){
+  var layer=$('.flylayer',stage);
+  if(!layer){layer=document.createElement('div');layer.className='flylayer';stage.appendChild(layer)}
+  var f=fromEl.getBoundingClientRect(),t=toEl.getBoundingClientRect(),lr=layer.getBoundingClientRect();
+  var d=document.createElement('div');
+  d.className='blkfly';
+  d.style.width='54px';d.style.height='32px';d.style.fontSize='12px';
+  d.textContent=text;
+  var dx=((idx||0)%3-1)*9,dy=Math.floor((idx||0)/3)*9-4;
+  d.style.left=(f.left+f.width/2-27-lr.left+dx)+'px';
+  d.style.top=(f.top+f.height/2-16-lr.top+dy)+'px';
+  layer.appendChild(d);
+  var tx=(t.left+t.width/2)-(f.left+f.width/2)-dx,ty=(t.top+t.height/2)-(f.top+f.height/2)-dy;
+  setTimeout(function(){d.style.transform='translate('+tx+'px,'+ty+'px)'},30);
+  setTimeout(function(){d.style.opacity='0'},820);
+  setTimeout(function(){if(d.parentNode)layer.removeChild(d)},1400);
+}
+
+/* ============ 餐厅 ↔ 五层对照 ============ */
+(function(){
+  var stage=$('#restoStage');if(!stage)return;
+  var RD=[
+   {k:'api',ph:'顾客点菜 ↔ Public API',
+    note:'<b>顾客 ↔ Public API</b>：顾客负责把“吃什么、几份、什么口味”说清楚；Public API 负责把“做什么通信”表达清楚。'},
+   {k:'fw',ph:'前厅经理 ↔ Framework',
+    note:'<b>前厅经理 ↔ Framework</b>：前厅经理确认是哪桌客人、组织后厨开工；Framework 关联通信上下文，并把算法选择、资源准备和后续流程组织起来。'},
+   {k:'alg',ph:'厨师长 ↔ Algorithm',
+    note:'<b>厨师长 ↔ Algorithm</b>：厨师长定做法、需要时列用料、再排工序；Algorithm 侧对应算法选择、按需资源计算和资源就绪后的任务编排。'},
+   {k:'pf',ph:'后厨与库房 ↔ Platform',
+    note:'<b>后厨与库房 ↔ Platform</b>：后厨准备锅具、食材和水电；Platform / HCOMM 准备 Transport、Notify、Buffer 等资源和基础操作能力。'},
+   {k:'dev',ph:'灶台明火 ↔ Device',
+    note:'<b>灶台明火 ↔ Device</b>：灶台负责完成烹饪；通信任务在 NPU 与互联链路上执行数据搬运、归约和同步。'}
+  ];
+  var idx=0,timer=null;
+  var pairs=$$('.rpair',stage),links=$$('.rlinkmid span[data-k]',stage);
+  var dots=makeDots($('#restoDots'),RD.length);
+  function render(){
+    var k=RD[idx].k;
+    pairs.forEach(function(p){
+      var pk=p.getAttribute('data-k'),on=pk===k;
+      p.classList.toggle('on',on);
+      p.style.borderColor=on?LC[pk]:'rgba(255,255,255,.14)';
+      p.style.background=on?hexA(LC[pk],.13):'rgba(255,255,255,.05)';
+      p.style.boxShadow=on?'0 0 18px '+hexA(LC[pk],.32):'none';
+    });
+    links.forEach(function(a){
+      var ak=a.getAttribute('data-k'),on=ak===k;
+      a.classList.toggle('on',on);
+      a.style.color=on?LC[ak]:'#475569';
+    });
+    dots.forEach(function(d,i){d.classList.toggle('on',i<=idx)});
+    $('#restoPhase').textContent='当前：'+RD[idx].ph;
+    $('#restoNote').innerHTML=RD[idx].note;
+  }
+  function stop(){if(timer){clearInterval(timer);timer=null;$('#restoPlay').textContent='▶ 自动导览'}}
+  pairs.forEach(function(p){p.addEventListener('click',function(){stop();var k=p.getAttribute('data-k');for(var i=0;i<RD.length;i++)if(RD[i].k===k)idx=i;render()})});
+  $('#restoPlay').addEventListener('click',function(){if(timer){stop();return}if(idx>=RD.length-1){idx=0;render()}$('#restoPlay').textContent='⏸ 暂停';timer=setInterval(function(){if(idx>=RD.length-1){stop();return}idx++;render();if(idx>=RD.length-1)stop()},3200)});
+  $('#restoNext').addEventListener('click',function(){stop();idx=(idx+1)%RD.length;render()});
+  render();
+})();
+
+/* ============ 通信域切换器 ============ */
+(function(){
+  var stage=$('#domStage');if(!stage)return;
+  var grid=$('#domGrid');
+  var html='';
+  for(var i=0;i<8;i++)html+='<div class="drank" data-r="'+i+'"><div class="dn">R'+i+'</div><div class="dd"></div></div>';
+  grid.innerHTML=html;
+  var cells=$$('.drank',grid);
+  var D={
+   world:{size:8,ph:'当前：world 全局通信域',
+    a:'<b>🌍 world · 全局通信域</b><br>成员：<b>R0 ~ R7</b>（8 个 Rank 全部参与）<br>黄框进程的身份：<span class="dhl">rankId = 3 / 8</span><br>典型用途：数据并行梯度同步——8 卡一起 AllReduce',
+    b:'调用 <b>HcclAllReduce(…, comm = world, …)</b>：8 个 Rank 全部参与汇总，且每个 Rank 都要拿到相同的求和结果。',
+    n:'当前是 <b>world 全局通信域</b>：8 个 Rank 全部参与。盯住黄框的 R3——它在 world 中的身份是 <b>rankId 3 / 8</b>。'},
+   tp:{size:4,ph:'当前：tp_0 子通信域',
+    a:'<b>🧩 tp_0 · 张量并行子通信域</b><br>成员：<b>R0 ~ R3</b>（本机 8 卡中的 4 卡）<br>黄框进程的身份：<span class="dhl">rankId = 3 / 4</span><br>典型用途：张量并行层内通信——只在 4 卡之间做 AllReduce',
+    b:'传入 <b>comm = tp_0</b> 后：参与范围从 8 卡缩到 4 卡，<b>R4 ~ R7 完全不参与</b>本次通信——同一个进程在不同通信域中的参与关系可能不同。',
+    n:'切换到 <b>tp_0 子通信域</b>：只有 R0 ~ R3 参与，R4 ~ R7 变灰出局。黄框 R3 的身份变成 <b>rankId 3 / 4</b>。<b>本次参与哪个通信域，由调用时传入的 comm 决定。</b>'}
+  };
+  function apply(k){
+    var d=D[k];
+    cells.forEach(function(c){
+      var r=+c.getAttribute('data-r');
+      var inDom=k==='world'?true:r<4;
+      c.className='drank'+(inDom?' in':' out')+(r===3?' me':'');
+      c.querySelector('.dd').textContent=inDom?('rankId '+r+' / '+d.size+(r===3?' · 本进程':'')):'不在本通信域';
+    });
+    $('#domPhase').textContent=d.ph;
+    $('#domCardA').innerHTML=d.a;
+    $('#domCardB').innerHTML=d.b;
+    $('#domNarr').innerHTML=d.n;
+  }
+  $$('.dombtn',stage).forEach(function(b){
+    b.addEventListener('click',function(){
+      $$('.dombtn',stage).forEach(function(x){x.classList.toggle('on',x===b)});
+      apply(b.getAttribute('data-dom'));
+    });
+  });
+  apply('world');
+})();
+
+/* ============ Algorithm 三类职责 ============ */
+(function(){
+  var stage=$('#algo3Stage');if(!stage)return;
+  var OUT=[
+    [],
+    ['✓ 方案：Ring AllReduce'],
+    ['需要新资源时计算诉求','Transport · Notify · 从流 · Scratch Buffer'],
+    ['任务：ReduceScatter ×3','任务：AllGather ×3','含同步点与依赖顺序','产物：可执行通信计划']
+  ];
+  var PH=['初始状态','职责 1 · 算法选择','职责 2 · 按需资源计算','职责 3 · 算法编排'];
+  var NR=[
+    '三张卡片对应 Algorithm 侧的三类职责。资源计算只在需要新资源时进行。',
+    '<b>① 算法选择。</b>Selector 结合原语、数据量、Rank 数和拓扑确定本次通信采用的算法方案。',
+    '<b>② 资源计算。</b>需要新资源时，由 Executor 计算 Transport、Notify、从流、Scratch Buffer 等资源诉求；已有资源可以复用，不需要重复创建。',
+    '<b>③ 算法编排。</b>Executor 负责整体编排，Template 承载具体算法步骤；Executor 在编排过程中创建并调用相应 Template。'
+  ];
+  function apply(i){
+    for(var n=0;n<3;n++){
+      $('#a3c'+n).classList.toggle('on',i>=n+1);
+      $('#a3o'+n).innerHTML=i>=n+1?OUT[n+1].map(function(t){return '<span class="a3chip">'+t+'</span>'}).join(''):'';
+    }
+    $('#algo3Phase').textContent=PH[i];
+    $('#algo3Narr').innerHTML='<span class="step-no">'+(i===0?'起步':('第 '+i+' / 3 步'))+'</span>'+NR[i];
+  }
+  player({play:$('#algo3Play'),next:$('#algo3Next'),reset:$('#algo3Reset'),dots:$('#algo3Dots'),n:4,interval:2800,apply:apply});
+})();
+
+/* ============ 请求信息 vs 业务数据 ============ */
+(function(){
+  var stage=$('#flowStage');if(!stage)return;
+  /* 数据面状态矩阵（记号沿用第 3 课 Ring 动画） */
+  var ST=[
+    [[['A₀','s1'],['B₀','s1'],['C₀','s1'],['D₀','s1']],[['A₁','s1'],['B₁','s1'],['C₁','s1'],['D₁','s1']],[['A₂','s1'],['B₂','s1'],['C₂','s1'],['D₂','s1']],[['A₃','s1'],['B₃','s1'],['C₃','s1'],['D₃','s1']]],
+    [[['A₀','ghost'],['B₀','s1'],['C₀','s1'],['D₃₀','s2']],[['A₀₁','s2'],['B₁','ghost'],['C₁','s1'],['D₁','s1']],[['A₂','s1'],['B₁₂','s2'],['C₂','ghost'],['D₂','s1']],[['A₃','s1'],['B₃','s1'],['C₂₃','s2'],['D₃','ghost']]],
+    [[['A₀','ghost'],['B₀','s1'],['C₂₃₀','s3'],['D₃₀','ghost']],[['A₀₁','ghost'],['B₁','ghost'],['C₁','s1'],['D₃₀₁','s3']],[['A₀₁₂','s3'],['B₁₂','ghost'],['C₂','ghost'],['D₂','s1']],[['A₃','s1'],['B₁₂₃','s3'],['C₂₃','ghost'],['D₃','ghost']]],
+    [[['–','ghost'],['B','full'],['–','ghost'],['–','ghost']],[['–','ghost'],['–','ghost'],['C','full'],['–','ghost']],[['–','ghost'],['–','ghost'],['–','ghost'],['D','full']],[['A','full'],['–','ghost'],['–','ghost'],['–','ghost']]],
+    [[['A','full'],['B','full'],['–','ghost'],['–','ghost']],[['–','ghost'],['B','full'],['C','full'],['–','ghost']],[['–','ghost'],['–','ghost'],['C','full'],['D','full']],[['A','full'],['–','ghost'],['–','ghost'],['D','full']]],
+    [[['A','full'],['B','full'],['–','ghost'],['D','full']],[['A','full'],['B','full'],['C','full'],['–','ghost']],[['–','ghost'],['B','full'],['C','full'],['D','full']],[['A','full'],['–','ghost'],['C','full'],['D','full']]],
+    [[['A','full'],['B','full'],['C','full'],['D','full']],[['A','full'],['B','full'],['C','full'],['D','full']],[['A','full'],['B','full'],['C','full'],['D','full']],[['A','full'],['B','full'],['C','full'],['D','full']]]];
+  var FL=[null,
+    [[0,0,1,0,'A₀'],[1,1,2,1,'B₁'],[2,2,3,2,'C₂'],[3,3,0,3,'D₃']],
+    [[1,0,2,0,'A₀₁'],[2,1,3,1,'B₁₂'],[3,2,0,2,'C₂₃'],[0,3,1,3,'D₃₀']],
+    [[2,0,3,0,'A₀₁₂'],[3,1,0,1,'B₁₂₃'],[0,2,1,2,'C₂₃₀'],[1,3,2,3,'D₃₀₁']],
+    [[0,1,1,1,'B'],[1,2,2,2,'C'],[2,3,3,3,'D'],[3,0,0,0,'A']],
+    [[0,0,1,0,'A'],[1,1,2,1,'B'],[2,2,3,2,'C'],[3,3,0,3,'D']],
+    [[0,3,1,3,'D'],[1,0,2,0,'A'],[2,1,3,1,'B'],[3,2,0,2,'C']]];
+  var PH=['初始状态','软件准备 1/5 · Public API','软件准备 2/5 · 通信上下文','软件准备 3/5 · Selector','软件准备 4/5 · 检查并准备资源','软件准备 5/5 · 编排与任务下发','业务数据 · ReduceScatter 1/3','业务数据 · ReduceScatter 2/3','业务数据 · ReduceScatter 3/3','业务数据 · AllGather 1/3','业务数据 · AllGather 2/3','业务数据 · AllGather 3/3 · 完成'];
+  var CHIPS={
+    api:['✓ 本 Rank 参数检查','AllReduce · SUM · count 8'],
+    fw:['通信域 world · 4R','rank 0/4','检查所需资源'],
+    alg:['Selector → Ring','需要时 CalcRes','Executor → Template'],
+    pf:['HCOMM 资源创建 / 复用','Task 提交'],
+    dev:['Tensor 按任务执行']
+  };
+  var NR=[
+    '左侧表示软件流程中的<b>请求 / 执行信息</b>，右侧表示本例中的<b>业务 Tensor</b>。这里不用“控制面 / 数据面”命名，以免与 HCOMM 的架构术语混淆。',
+    '<b>第 1 步 · Public API。</b>接口接收参数并做本 Rank 可完成的检查；各 Rank 的 count / dataType / op 需要按接口约束保持一致。此时 Tensor 没有因为软件分层而被逐层复制。',
+    '<b>第 2 步 · 通信上下文。</b>根据 comm 关联 world · 4 Rank 与拓扑环境，请求从“一行调用”变成有通信上下文的任务描述。',
+    '<b>第 3 步 · Selector。</b>本例选中 Ring，随后进入资源准备阶段。',
+    '<b>第 4 步 · 资源准备。</b>Framework 检查算法需要的资源；已有资源可以复用，没有可用资源时由 Executor 计算诉求，再由 Platform / HCOMM 准备资源。',
+    '<b>第 5 步 · 编排与任务下发。</b>资源就绪后，Executor 组织整体执行流程，并调用具体 Template 完成 RS×3 → AG×3 等算法步骤，再通过底层能力提交到 stream0。',
+    '<b>业务数据 · ReduceScatter 1/3。</b>4 路并发：R0→R1 发 A₀、R1→R2 发 B₁、R2→R3 发 C₂、R3→R0 发 D₃；接收方与本地数据归约。',
+    '<b>业务数据 · ReduceScatter 2/3。</b>部分和继续沿环流动：A₀₁→R2、B₁₂→R3、C₂₃→R0、D₃₀→R1，各自继续归约。',
+    '<b>业务数据 · ReduceScatter 3/3。</b>最后一轮归约完成：每个 Rank 恰好持有 1 个完整归约分片。',
+    '<b>业务数据 · AllGather 1/3。</b>各 Rank 把自己持有的完整分片沿环发给下游，发送方保留副本。',
+    '<b>业务数据 · AllGather 2/3。</b>继续转发刚收到的完整分片，完整结果逐步扩散。',
+    '<b>业务数据 · AllGather 3/3 · 完成！</b>所有 Rank 集齐 [A,B,C,D]，结果写入 recvBuf。软件流程传递参数、上下文、资源与任务信息；业务 Tensor 按任务在设备侧数据通路中移动。'
+  ];
+  var layEls={};
+  $$('.flayer',stage).forEach(function(el){layEls[el.getAttribute('data-k')]=el});
+  $('#flowLeft').style.transition='opacity .5s';
+  function apply(i){
+    LKEYS.forEach(function(k,ki){
+      var el=layEls[k],on=i>=ki+1;
+      el.style.borderColor=on?LC[k]:'rgba(255,255,255,.14)';
+      el.style.background=on?hexA(LC[k],.13):'rgba(255,255,255,.05)';
+      var chips=$('.fchips',el);
+      chips.innerHTML=on?CHIPS[k].map(function(t){return '<span class="fchip">'+t+'</span>'}).join(''):'';
+    });
+    $('#flowLeft').style.opacity=i>=6?'0.62':'1';
+    $('#flowDiv').classList.toggle('hot',i>=5);
+    for(var j=0;j<4;j++)$('#fl'+j).classList.toggle('on',i>=6);
+    var st=ST[i>=6?i-5:0];
+    for(var r=0;r<4;r++)for(var c=0;c<4;c++){
+      var cell=$('#fg-'+r+'-'+c);
+      cell.textContent=st[r][c][0];
+      cell.className='rblk '+st[r][c][1];
+    }
+    if(i>=6){FL[i-5].forEach(function(f,idx){flyBlock(stage,$('#fg-'+f[0]+'-'+f[1]),$('#fg-'+f[2]+'-'+f[3]),f[4],idx)})}
+    $('#flowPhase').textContent=PH[i];
+    $('#flowNarr').innerHTML='<span class="step-no">'+(i+1)+'/12</span>'+NR[i];
+  }
+  player({play:$('#flowPlay'),next:$('#flowNext'),reset:$('#flowReset'),dots:$('#flowDots'),n:12,interval:2600,apply:apply});
+})();
+
+
+/* ============ 排查导航小游戏 ============ */
+(function(){
+  var stage=$('#ngStage');if(!stage)return;
+  var NG=[
+   {sym:'训练脚本报错：输入只有 <b>8 个 FP32 元素</b>，却把 count 填成了字节数 32，导致接口表达的数据个数错误。',
+    ans:'api',why:'count / 数据类型 / Buffer / 调用方式错误属于<b>请求参数本身不正确</b>——Public API 层最先能发现的问题。'},
+   {sym:'日志显示某个 Rank 没有出现在预期的通信组里，<b>通信域状态异常</b>，集合通信一直卡在等待。',
+    ans:'fw',why:'Rank 不在预期组内、通信域状态异常，是<b>参与者和通信上下文</b>的问题——优先看 Framework / Communicator。'},
+   {sym:'怀疑 AllReduce 没有选到合适的算法——<b>切片方式和通信步骤</b>都跟预期对不上。',
+    ans:'alg',why:'算法未按预期选择、切片或通信步骤异常，需要检查<b>选择条件和算法编排</b>——Framework + Algorithm 方向。'},
+   {sym:'初始化阶段报错：<b>建链失败 / Notify 资源创建失败</b>。',
+    ans:'pf',why:'建链、Buffer、同步或执行资源创建失败，问题出在<b>通信基础资源</b>——Platform / HCOMM 层。'},
+   {sym:'任务已经下发，运行中出现 <b>Device 侧或链路错误</b>（执行中 hang 死 / 链路异常断开）。',
+    ans:'dev',why:'任务已下发说明上层组织已完成，错误进入<b>底层执行阶段</b>——Device / Runtime / 链路方向。'}
+  ];
+  var OPTS=[{k:'api',t:'📮 Public API'},{k:'fw',t:'🏗 Framework'},{k:'alg',t:'⚙️ Algorithm'},{k:'pf',t:'🔌 Platform'},{k:'dev',t:'💾 Device'}];
+  var idx=0,score=0,locked=false,done=false;
+  var dots=makeDots($('#ngDots'),NG.length);
+  var optWrap=$('#ngOpts');
+  var btns=[];
+  function buildOpts(){
+    optWrap.innerHTML=OPTS.map(function(o){return '<button class="ngopt" data-k="'+o.k+'">'+o.t+'</button>'}).join('');
+    btns=$$('.ngopt',optWrap);
+    btns.forEach(function(b){
+      b.addEventListener('click',function(){
+        if(locked)return;locked=true;
+        var g=NG[idx],k=b.getAttribute('data-k');
+        var ok=k===g.ans;
+        if(ok){score++;b.classList.add('right')}
+        else{
+          b.classList.add('wrong');
+          btns.forEach(function(x){if(x.getAttribute('data-k')===g.ans)x.classList.add('right')});
+        }
+        btns.forEach(function(x){x.disabled=true});
+        $('#ngFb').innerHTML=(ok?'<b>✅ 正确！</b> ':'<b>❌ 再想想——</b>正确答案是 <b>'+LN[g.ans]+'</b>。')+'<b>为什么：</b>'+g.why;
+        $('#ngFb').classList.add('show');
+        $('#ngScore').innerHTML='得分 <b>'+score+' / '+NG.length+'</b>';
+        $('#ngNext').disabled=false;
+        $('#ngNext').textContent=idx===NG.length-1?'查看结果 →':'下一题 →';
+        dots[idx].classList.add('on');
+      });
+    });
+  }
+  buildOpts();
+  function render(){
+    locked=false;
+    var g=NG[idx];
+    $('#ngCount').textContent='第 '+(idx+1)+' / '+NG.length+' 题';
+    $('#ngSym').innerHTML='<span class="nno">'+(idx+1)+'</span><div>'+g.sym+'</div>';
+    btns.forEach(function(b){b.className='ngopt';b.disabled=false});
+    $('#ngFb').classList.remove('show');
+    $('#ngNext').disabled=true;
+    $('#ngNext').textContent='下一题 →';
+    dots.forEach(function(d,i){d.classList.toggle('on',i<idx)});
+  }
+  $('#ngNext').addEventListener('click',function(){
+    if(done){idx=0;score=0;done=false;$('#ngNext').textContent='下一题 →';$('#ngScore').innerHTML='得分 <b>0 / '+NG.length+'</b>';buildOpts();render();return}
+    if(idx<NG.length-1){idx++;render()}
+    else{
+      done=true;
+      var msg=score===5?'——5 题全部正确。':(score>=3?'——建议再看一遍 5.1 的排查起点表。':'——建议复习第 4 节调用链和 5.1 的排查起点表。');
+      $('#ngCount').textContent='完成';
+      $('#ngSym').innerHTML='<span class="nno">🏁</span><div><b>全部完成！</b> 你的得分：<b style="color:#fde047">'+score+' / '+NG.length+'</b> '+msg+'</div>';
+      optWrap.innerHTML='';
+      $('#ngFb').classList.remove('show');
+      $('#ngNext').disabled=false;
+      $('#ngNext').textContent='↺ 重新开始';
+    }
+  });
+  render();
+})();
+})();
+</script>
+</body>
+</html>

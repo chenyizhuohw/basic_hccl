@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>大话集合通信 · 第6课：HCCL 用户 API 探秘 · 从 AllReduce 到 Barrier</title>
+<style>
+:root{
+  --primary:#2563eb; --primary-dark:#1e40af; --accent:#f59e0b; --green:#10b981;
+  --ink:#1e293b; --ink-soft:#475569; --bg:#f1f5f9; --card:#ffffff;
+  --canvas:#0b1220; --canvas-ink:#e2e8f0; --line:#e2e8f0;
+  --radius:16px;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{font-family:"PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);line-height:1.8}
+
+/* ===== 顶部横幅 ===== */
+.hero{background:linear-gradient(135deg,#1e3a8a 0%,#2563eb 55%,#0ea5e9 100%);color:#fff;padding:48px 24px 40px}
+.hero-inner{max-width:1100px;margin:0 auto}
+.series{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.3);padding:4px 14px;border-radius:999px;font-size:14px;letter-spacing:2px}
+.hero h1{font-size:clamp(26px,4vw,40px);margin:16px 0 8px;font-weight:800}
+.hero .sub{opacity:.92;font-size:16px;max-width:880px}
+.meta{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+.meta span{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.25);border-radius:8px;padding:4px 12px;font-size:13px}
+
+nav{position:sticky;top:0;z-index:99;background:rgba(255,255,255,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);box-shadow:0 2px 10px rgba(15,23,42,.05)}
+nav .nav-inner{max-width:1100px;margin:0 auto;display:flex;gap:4px;overflow-x:auto;padding:0 12px}
+nav a{white-space:nowrap;padding:13px 14px;font-size:14px;color:var(--ink-soft);text-decoration:none;border-bottom:3px solid transparent;font-weight:600}
+nav a:hover{color:var(--primary);border-color:var(--primary)}
+
+main{max-width:1100px;margin:0 auto;padding:32px 20px 80px}
+.card{background:var(--card);border-radius:var(--radius);box-shadow:0 4px 20px rgba(15,23,42,.06);padding:36px 40px;margin-bottom:36px;border-top:4px solid var(--primary)}
+.card.orange{border-top-color:var(--accent)}
+.card.green{border-top-color:var(--green)}
+.sec-tag{display:inline-block;background:#eff6ff;color:var(--primary);font-size:13px;font-weight:700;padding:3px 12px;border-radius:999px;letter-spacing:1px;margin-bottom:10px}
+.card h2{font-size:26px;margin-bottom:20px;display:flex;align-items:center;gap:10px}
+.card h3{font-size:19px;margin:26px 0 12px;color:var(--primary-dark)}
+.card h4{font-size:16.5px;margin:18px 0 10px;color:var(--primary-dark)}
+.card p{margin-bottom:14px;color:#334155}
+.card ul,.card ol{margin:0 0 16px 24px;color:#334155}
+.card li{margin-bottom:8px}
+b,strong{color:var(--ink)}
+.hero .sub b,.hero h1 b{color:#fff}
+.next p b{color:#fff;font-weight:800}
+.hl{background:linear-gradient(transparent 62%,#fde68a 62%);font-weight:700}
+.term{border-bottom:2px dashed var(--accent);cursor:help;font-weight:600}
+
+.metaphor,.keypoint,.warn{border-radius:12px;padding:16px 20px;margin:18px 0;font-size:15px}
+.metaphor{background:#fffbeb;border:1px solid #fde68a;border-left:5px solid var(--accent)}
+.keypoint{background:#ecfdf5;border:1px solid #a7f3d0;border-left:5px solid var(--green)}
+.warn{background:#fef2f2;border:1px solid #fecaca;border-left:5px solid #ef4444}
+.metaphor .t,.keypoint .t,.warn .t{font-weight:800;display:block;margin-bottom:6px}
+
+.goal-major{display:flex;gap:20px;background:#f8fafc;border:1px solid var(--line);border-left:5px solid var(--primary);border-radius:14px;padding:20px 24px;margin-bottom:16px;align-items:flex-start;transition:box-shadow .25s,transform .25s}
+.goal-major:hover{box-shadow:0 6px 20px rgba(37,99,235,.12);transform:translateX(3px)}
+.goal-major .gn{flex:none;width:52px;height:52px;border-radius:14px;background:linear-gradient(135deg,#2563eb,#0ea5e9);color:#fff;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800;box-shadow:0 4px 12px rgba(37,99,235,.35)}
+.goal-major .gb{flex:1;min-width:0}
+.goal-major h3{margin:2px 0 4px;font-size:17.5px;color:var(--primary-dark)}
+.goal-major .gq{font-size:15px;color:#475569;margin:0 0 6px;font-style:italic}
+.goal-major ul{margin:0;list-style:none}
+.goal-major li{padding-left:0;margin-bottom:4px}
+.goal-major .gref{margin:10px 0 0;font-size:12.5px;color:var(--ink-soft)}
+.goal-major .gref a{color:var(--primary);text-decoration:none;border-bottom:1px dashed var(--primary);margin:0 2px}
+.goal-major .gref a:hover{border-bottom-style:solid}
+
+.codebox{background:#0f172a;border-radius:12px;margin:18px 0;overflow:hidden;border:1px solid #1e293b}
+.codebox .bar{display:flex;align-items:center;gap:8px;background:#1e293b;padding:9px 16px;font-size:12.5px;color:#cbd5e1}
+.codebox .bar i{width:11px;height:11px;border-radius:50%;display:inline-block}
+.codebox .bar i:nth-child(1){background:#ef4444}.codebox .bar i:nth-child(2){background:#f59e0b}.codebox .bar i:nth-child(3){background:#22c55e}
+.codebox pre{padding:18px 20px;overflow-x:auto;font-size:13.5px;line-height:1.75;font-family:"Cascadia Code",Consolas,"Courier New",monospace;color:#e2e8f0}
+.kw{color:#c084fc}.fn{color:#7dd3fc}.cm{color:#8b9bb4;font-style:italic}.st{color:#fdba74}.num{color:#f472b6}.ty{color:#5eead4}
+
+.tbl{width:100%;border-collapse:collapse;margin:18px 0;font-size:14.5px;min-width:640px}
+.tbl-wrap{overflow-x:auto}
+.tbl th{background:#1e40af;color:#fff;padding:12px 14px;text-align:left;font-weight:700}
+.tbl td{padding:11px 14px;border-bottom:1px solid var(--line);color:#334155;vertical-align:top}
+.tbl tr:nth-child(even) td{background:#f8fafc}
+.tbl td:first-child{font-weight:700;white-space:nowrap;color:var(--primary-dark)}
+
+.quiz{background:#f8fafc;border:1px solid var(--line);border-radius:14px;padding:22px 26px;margin-bottom:20px}
+.quiz .qtitle{font-weight:800;margin-bottom:14px;font-size:16px}
+.quiz .qtitle .qn{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:8px;background:var(--primary);color:#fff;font-size:14px;margin-right:10px;vertical-align:-4px}
+.opts{display:grid;gap:10px}
+.opt{cursor:pointer;background:#fff;border:1.5px solid #cbd5e1;border-radius:10px;padding:11px 16px;font-size:15px;transition:.2s;user-select:none}
+.opt:hover{border-color:var(--primary);background:#eff6ff}
+.opt .tag{display:inline-block;width:24px;font-weight:800;color:var(--primary)}
+.quiz.right .opt.correct{background:#ecfdf5;border-color:var(--green);font-weight:700}
+.quiz.wrong .opt.correct{background:#ecfdf5;border-color:var(--green)}
+.quiz.wrong .opt.incorrect{background:#fef2f2;border-color:#ef4444}
+.quiz.done .opt{cursor:default}
+.explain{display:none;margin-top:14px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:13px 16px;font-size:14.5px;color:#1e3a8a}
+.explain.show{display:block;animation:fadein .4s}
+.explain b{color:var(--primary-dark)}
+@keyframes fadein{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+details.think{margin-top:14px}
+details.think summary{cursor:pointer;font-weight:700;color:var(--primary);padding:8px 0}
+details.think .explain{display:block}
+
+.glossary{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+.gitem{background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:13px 16px}
+.gitem b{color:var(--primary-dark)}
+.gitem .en{color:var(--ink-soft);font-size:13px;margin-right:6px}
+.gitem p{margin:4px 0 0;font-size:14px}
+
+.next{background:linear-gradient(135deg,#1e3a8a,#2563eb);color:#fff;border-radius:var(--radius);padding:32px 40px;margin-bottom:36px}
+.next h2{color:#fff;margin-bottom:12px}
+.next p{color:#dbeafe}
+.next .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.next .chips span{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:3px 12px;font-size:13px}
+footer{text-align:center;color:var(--ink-soft);font-size:13px;padding-bottom:40px}
+
+@media (max-width:760px){
+  .card{padding:26px 20px}
+  nav a{padding:12px 10px;font-size:13px}
+}
+</style>
+<link rel="stylesheet" href="../../assets/lesson.css">
+</head>
+<body>
+<div class="hc-bar" role="navigation" aria-label="站点导航">
+  <div class="hc-bar-in">
+    <a class="hc-brand" href="../../">📡 大话集合通信</a>
+    <div class="hc-links">
+      <a href="../../">首页</a>
+      <a class="hc-opt" href="../../#lessons">课程目录</a>
+      <a href="../../?focus=search">🔍 搜索</a>
+      <a class="hc-opt" href="https://github.com/chenyizhuohw/basic_hccl" target="_blank" rel="noopener">GitHub</a>
+    </div>
+    <div class="hc-pager"><a href="../05/" title="我的第一个 HCCL 程序：Hello HCCL">← 上一课</a><a href="../07/" title="Communicator 的生命周期">下一课 →</a></div>
+  </div>
+</div>
+
+<div class="hero">
+  <div class="hero-inner">
+    <span class="series">📡 大话集合通信系列 · 共 16 课</span>
+    <h1>第 6 课：HCCL 用户 API 探秘 —— 从 AllReduce 到 Barrier</h1>
+    <p class="sub">第 5 课我们把 <b>Hello HCCL</b> 跑起来了，"会用"；本课我们要<b>系统扫描</b> HCCL 的用户态 API 全貌——把签名、参数语义、约束与发展脉络讲透，让你从会用到写得对、写得稳。</p>
+    <div class="meta">
+      <span>⏱ 时长：90 min（讲授 50 + 动手 40）</span>
+      <span>📚 分类：进阶 · API</span>
+      <span>🧩 前置要求：完成第 5 课 Hello HCCL</span>
+    </div>
+  </div>
+</div>
+
+<nav>
+  <div class="nav-inner">
+    <a href="#goals">🎯 学习目标</a>
+    <a href="#map">🗺️ API 全景</a>
+    <a href="#comm">🛰️ 通信域管理</a>
+    <a href="#ops">🧮 集合通信算子</a>
+    <a href="#allreduce">⚙️ AllReduce</a>
+    <a href="#barrier">🛑 Barrier</a>
+    <a href="#errors">⚠️ 错误处理</a>
+    <a href="#exercises">✍️ 课后练习</a>
+    <a href="#lab">💻 动手实践</a>
+    <a href="#glossary">📔 术语表</a>
+  </div>
+</nav>
+
+<main>
+
+<!-- ============ 学习目标 ============ -->
+<section class="card" id="goals">
+  <span class="sec-tag">开课前 · 先明确靶心</span>
+  <h2>🎯 本课学习目标</h2>
+  <p>三条目标层层递进：<b>先识全貌 → 再拆细节 → 后学会查错</b>。</p>
+
+  <div class="goal-major">
+    <span class="gn">1</span>
+    <div class="gb">
+      <h3>🗺️ 认全两大阵营</h3>
+      <p class="gq">说出 HCCL 用户 API 的两大阵营与统一返回值模型。</p>
+      <p class="gref">对应章节：<a href="#map">🗺️ API 全景</a> · <a href="#comm">🛰️ 通信域管理</a></p>
+    </div>
+  </div>
+
+  <div class="goal-major">
+    <span class="gn">2</span>
+    <div class="gb">
+      <h3>⚙️ 正确填参</h3>
+      <p class="gq">对每个集合通信算子能正确填写形参（设备 buffer、count、类型、op、comm、stream）。</p>
+      <p class="gref">对应章节：<a href="#ops">🧮 集合通信算子</a> · <a href="#allreduce">⚙️ AllReduce</a> · <a href="#barrier">🛑 Barrier</a></p>
+    </div>
+  </div>
+
+  <div class="goal-major">
+    <span class="gn">3</span>
+    <div class="gb">
+      <h3>⚠️ 会查错</h3>
+      <p class="gq">懂得如何检查 API 返回值，并借助打屏日志定位问题。</p>
+      <p class="gref">对应章节：<a href="#errors">⚠️ 错误处理</a> · <a href="#lab">💻 动手实践</a></p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 第1章 API 全景 ============ -->
+<section class="card" id="map">
+  <span class="sec-tag">第 1 章 · 课程导入</span>
+  <h2>🗺️ HCCL 用户 API 的一张全景地图</h2>
+
+  <h3>1.1 用户 API 的入口与分层</h3>
+  <p>对外看，HCCL 把能力浓缩在一个头文件里：<code>include/hccl.h</code>。它是 L1 算子层（coll_comm_ops）面向框架适配层的唯一头文件，声明了<b>集合通信算子</b>与<b>点对点算子</b>。而<b>通信域类</b>接口在后续依赖头（如 <code>hccl_comm.h</code>）中声明。</p>
+  <div class="metaphor"><span class="t">🌰 打个比方</span>
+    通信域就像<b>一群人的微信群</b>：先得群都建好、人拉进来，才能在群里发言；算子就是群里的一条条“公告动作”。本课先学会<b>建群（通信域）＋发令（算子）＋看回执（返回值）</b>。
+  </div>
+
+  <h3>1.2 两大 API 阵营与统一返回值</h3>
+  <ul>
+    <li><b>通信域管理</b>：创建 / 销毁，解决「一群设备如何通信」的<b>前提</b>。</li>
+    <li><b>集合通信算子</b>：在已建立的通信域上交换 / 规约数据，是使用最频繁的部分。</li>
+    <li>所有接口都返回 <b>HcclResult</b>——这是贯穿本课的「通用语言」，第 4 章专门讲解。</li>
+  </ul>
+</section>
+
+<!-- ============ 第2章 通信域管理 ============ -->
+<section class="card orange" id="comm">
+  <span class="sec-tag">第 2 章 · 通信域管理</span>
+  <h2>🛰️ 通信域管理：API 使用方式的起点</h2>
+
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i> include/hccl.h — 通信域创建与销毁的典型用法</div>
+<pre>HcclComm comm = <span class="kw">nullptr</span>;
+<span class="cm">// 1. 基于集群拓扑文件（ranktable.json）+ 本进程 rankId 创建通信域</span>
+<span class="fn">HcclCommInitClusterInfo</span>(<span class="st">"ranktable.json"</span>, rankId, &amp;comm);
+
+<span class="cm">// …… 在 comm 上反复调度集合通信算子 ……</span>
+
+<span class="cm">// 2. 成对出现：用完销毁</span>
+<span class="fn">HcclCommDestroy</span>(comm);</pre>
+  </div>
+
+  <h3>2.1 HcclCommInitClusterInfo</h3>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>参数</th><th>含义</th></tr>
+    <tr><td>const char* clusterInfo</td><td>如 <code>ranktable.json</code>，描述哪些设备、以何种拓扑组成集群</td></tr>
+    <tr><td>uint32_t rank</td><td>本进程在这个通信域中的成员编号</td></tr>
+    <tr><td>HcclComm* comm</td><td>输出参数，创建成功后回填通信域句柄</td></tr>
+  </table>
+  </div>
+  <p>语义：让多设备<b>基于统一拓扑组成一个可通信的集合</b>。每个 rank 调用时用的拓扑一致，才谈得上“集体行动”。</p>
+
+  <h3>2.2 HcclCommDestroy</h3>
+  <p>释放通信域资源。和创建接口<b>成对出现</b>，讲究“成对出现的资源生命周期”——只建不销会泄漏资源。</p>
+
+  <div class="keypoint"><span class="t">📌 划重点</span>
+    通信域是<b>可复用资源</b>：一次创建，多次调度算子。其他通信域 API（子通信域、多通信域管理等）留待<b>第 7 课「Communicator 的生命周期」</b>深入，此处先建立认知锚点。
+  </div>
+</section>
+
+<!-- ============ 第3章 集合通信算子 ============ -->
+<section class="card" id="ops">
+  <span class="sec-tag">第 3 章 · 集合通信算子</span>
+  <h2>🧮 集合通信算子：从 HcclAllReduce 到 HcclBarrier</h2>
+
+  <h3>3.1 总览：按 include/hccl.h 声明逐一展开</h3>
+  <p>库内的算子接口形态高度相似，掌握一个即可举一反三。这一节中所有 API 都对应第 2 课中的原语，下面逐行按原语列出（同一行内只有 <code>V</code>/<code>VC</code> 后缀的差别）：</p>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>API</th><th>功能回忆</th></tr>
+    <tr><td>HcclAllReduce</td><td>全员参与的规约，结果人手一份</td></tr>
+    <tr><td>HcclReduce</td><td>全员规约，结果只落到 root</td></tr>
+    <tr><td>HcclReduceScatter / HcclReduceScatterV</td><td>规约后把结果分片，按 rank 分发（各自拿一片）</td></tr>
+    <tr><td>HcclAllGather / HcclAllGatherV</td><td>收集各 rank 数据，拼齐后人手一份</td></tr>
+    <tr><td>HcclBroadcast</td><td>root 把一份数据广播给全员</td></tr>
+    <tr><td>HcclScatter</td><td>root 把不同分片分发给各 rank</td></tr>
+    <tr><td>HcclAlltoAll / HcclAlltoAllV / HcclAlltoAllVC</td><td>每人与每人各发一份，实现全对全交换</td></tr>
+    <tr><td>HcclBatchSendRecv</td><td>一组 Send/Recv 打包执行，用于自定义通信模式</td></tr>
+    <tr><td>HcclBarrier</td><td>全员等齐再走，纯同步屏障，无数据传递</td></tr>
+  </table>
+  </div>
+  <div class="keypoint"><span class="t">📌 关于 V / VC 后缀</span>
+    标准 API 中每个 rank 的收发量相同，形参简洁（一个 <code>count</code> 即可）。带 <b>V</b> 的版本（Variable）把数据量用 <code>Counts / Displs</code> 数组表达，支持在一个维度上 <b>不均匀</b>的数据；带 <b>VC</b> 的版本则再按 <b>发送/接收对（Count 对）</b>精细描述，把“谁给谁多少”算得最细。一律遵循“<b>标准版本够用就用标准版，数据不均匀才上 V/VC</b>”的原则。
+  </div>
+
+  <h3>3.2 详细拆解 HcclAllReduce</h3>
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i> include/hccl.h — HcclAllReduce 的完整签名</div>
+<pre><span class="ty">HcclResult</span> <span class="fn">HcclAllReduce</span>(
+    <span class="ty">void</span>*     sendBuf,     <span class="cm">// 输入数据地址（设备侧指针）</span>
+    <span class="ty">void</span>*     recvBuf,     <span class="cm">// 输出数据地址（设备侧指针）</span>
+    <span class="ty">uint64_t</span> count,       <span class="cm">// 参与规约的元素个数</span>
+    <span class="ty">HcclDataType</span> dataType, <span class="cm">// 数据类型</span>
+    <span class="ty">HcclReduceOp</span> op,      <span class="cm">// 规约操作：SUM / MIN / MAX / PROD</span>
+    <span class="ty">HcclComm</span> comm,        <span class="cm">// 通信域句柄（来自第 2 章）</span>
+    <span class="ty">aclrtStream</span> stream);  <span class="cm">// 异步执行所在流</span></pre>
+  </div>
+
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>形参</th><th>含义与约束</th></tr>
+    <tr><td>sendBuf / recvBuf</td><td>输入 / 输出数据地址（设备侧指针）。注意这里的 <code>send</code> 指“本端待规约的输入”，<b>并非网卡发送缓冲</b>。</td></tr>
+    <tr><td>count</td><td>参与规约的元素个数。</td></tr>
+    <tr><td>dataType</td><td>数据类型，限定为库允许的集合：int8/16/32/64、uint64、fp16/fp32/fp64、bfp16 等。</td></tr>
+    <tr><td>op</td><td><code>HcclReduceOp</code> 枚举：SUM / MIN / MAX / PROD。</td></tr>
+    <tr><td>comm</td><td>通信域句柄，来自第 2 章的创建结果。</td></tr>
+    <tr><td>stream</td><td>异步执行所在流。</td></tr>
+  </table>
+  </div>
+  <div class="warn"><span class="t">⚠️ 易错点</span>
+    <b>send/recv 是相对算子的“输入/输出”</b>，不是网卡收发。AllReduce 的语义是<b>全员归约、结果人手一份</b>，所以所有 rank 的 recvBuf 最终都拿到相同结果。
+  </div>
+
+  <h3>3.3 参数规律总结</h3>
+  <ul>
+    <li>大多数算子 = 「<b>buf(s) + count + dataType + (op/root) + comm + stream</b>」的组合，掌握 AllReduce 后其他算子可类推。</li>
+    <li><b>root</b>（Broadcast / Reduce / Scatter）指明数据源头 / 汇聚目标 rank。</li>
+    <li><b>V 类接口</b>（如 HcclReduceScatterV）用 <code>Counts / Displs</code> 数组表达各 rank 不均匀的数据量。</li>
+  </ul>
+
+  <h3>3.4 扩展：HcclBarrier</h3>
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i> include/hccl.h — 最小同步算子</div>
+<pre><span class="ty">HcclResult</span> <span class="fn">HcclBarrier</span>(<span class="ty">HcclComm</span> comm, <span class="ty">aclrtStream</span> stream);</pre>
+  </div>
+  <p>它是实现「全集合同步屏障」的<b>最小算子</b>——只有两个参数，没有任何数据搬运。一组 rank 之间<b>互相等待到齐</b>，常用于验证通信域连通性或制造同步点。比起数据搬运类算子，它收敛到极简形态，正好让我们体会 API 的“从繁到简”。</p>
+</section>
+
+<!-- ============ 第4章 错误处理 ============ -->
+<section class="card" id="errors">
+  <span class="sec-tag">第 4 章 · 错误处理</span>
+  <h2>⚠️ 错误处理：HcclResult 与日志定位</h2>
+
+  <h3>4.1 返回值模型：HcclResult 与常见错误码</h3>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>返回码</th><th>含义</th></tr>
+    <tr><td>HCCL_SUCCESS</td><td>成功</td></tr>
+    <tr><td>HCCL_E_NOT_SUPPORT</td><td>不支持（dataType / op 组合超出能力）</td></tr>
+    <tr><td>HCCL_E_PARA / E_PARAMS</td><td>参数非法</td></tr>
+    <tr><td>HCCL_E_PTR</td><td>空指针</td></tr>
+    <tr><td>HCCL_E_NOMEM</td><td>内存不足</td></tr>
+    <tr><td>HCCL_E_UNAVAIL</td><td>资源不可用</td></tr>
+    <tr><td>HCCL_E_INTERNAL</td><td>内部错误</td></tr>
+  </table>
+  </div>
+
+  <h3>4.2 编程要点：显式检查返回值</h3>
+  <p>对每个 API 的返回值做<b>显式检查</b>，配合 <code>HCCL_CHECK / ACL_CHECK</code> 宏快速兜底：</p>
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i> hello_hccl.cc — 返回值显式检查示范</div>
+<pre><span class="kw">auto</span> ret = <span class="fn">HcclAllReduce</span>(sendBuf, recvBuf, count, dataType, op, comm, stream);
+<span class="kw">if</span> (ret != <span class="ty">HCCL_SUCCESS</span>) {
+    <span class="fn">HCCL_ERROR</span>(<span class="st">"HcclAllReduce failed, ret=%d"</span>, ret);  <span class="cm">// 丢给日志</span>
+    <span class="kw">return</span> ret;                                        <span class="cm">// 提前退出</span>
+}</pre>
+  </div>
+
+  <h3>4.3 日志定位</h3>
+  <p>当返回非 SUCCESS 时，打屏日志里的关键字段能帮我们快速缩小范围：</p>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>字段</th><th>用途</th></tr>
+    <tr><td>PID / 时间</td><td>定位是哪个进程、何时出错</td></tr>
+    <tr><td>错误类型 [ERROR]</td><td>区分警告 / 错误 / 致命</td></tr>
+    <tr><td>streamID</td><td>哪一条流上的算子出错</td></tr>
+    <tr><td>taskID</td><td>哪个任务/算子实例出错</td></tr>
+    <tr><td>rank</td><td>哪个成员出错，利于多卡对照</td></tr>
+  </table>
+  </div>
+  <p>定位套路：从「哪个 API 返回非 SUCCESS」反查——是<b>参数问题</b>（dataType/op/count 非法）还是<b>配置问题</b>（拓扑/通信域未建好）抑或<b>环境/资源问题</b>（内存、驱动、链路）。</p>
+</section>
+
+<!-- ============ 课后练习 ============ -->
+<section class="card orange" id="exercises">
+  <span class="sec-tag">章节测验 · 即点即判</span>
+  <h2>✍️ 课后练习（学完就测，别偷懒）</h2>
+  <p style="font-size:14px;color:#475569">点击选项立即判分并显示解析。建议先自己想 10 秒再点。</p>
+
+  <div class="quiz" data-answer="B">
+    <div class="qtitle"><span class="qn">1</span>HCCL 用户 API 大体可分为哪两大阵营？</div>
+    <div class="opts">
+      <div class="opt"><span class="tag">A</span>C/C++ 接口与 Python 接口</div>
+      <div class="opt"><span class="tag">B</span>通信域管理 与 集合通信算子</div>
+      <div class="opt"><span class="tag">C</span>同步接口与异步接口</div>
+      <div class="opt"><span class="tag">D</span>主机侧接口与设备侧接口</div>
+    </div>
+    <div class="explain"><b>解析：</b>选 B。通信域管理解决“一群设备如何通信”的前提；集合通信算子负责在已建通信域上交换/规约数据。两者并称 HCCL 用户 API 的两大阵营。</div>
+  </div>
+
+  <div class="quiz" data-answer="A">
+    <div class="qtitle"><span class="qn">2</span>关于 HcclCommInitClusterInfo，下列说法正确的是？</div>
+    <div class="opts">
+      <div class="opt"><span class="tag">A</span>它依赖集群拓扑文件（如 ranktable.json）来创建通信域</div>
+      <div class="opt"><span class="tag">B</span>每次执行集合算子前都必须重新调用一次</div>
+      <div class="opt"><span class="tag">C</span>它把数据规约后分发给所有 rank</div>
+      <div class="opt"><span class="tag">D</span>它的返回值类型是 void</div>
+    </div>
+    <div class="explain"><b>解析：</b>选 A。通信域基于统一拓扑创建，且是可复用资源（一次创建多次调度算子），故 B 错；C 是算子职责而非通信域创建；D 错——所有 HCCL 接口都返回 HcclResult。</div>
+  </div>
+
+  <div class="quiz" data-answer="C">
+    <div class="qtitle"><span class="qn">3</span>HcclBarrier 这个算子的特点是？</div>
+    <div class="opts">
+      <div class="opt"><span class="tag">A</span>它把各 rank 的数据累加到 root 卡</div>
+      <div class="opt"><span class="tag">B</span>它要求显式指定 root 与 reduce op</div>
+      <div class="opt"><span class="tag">C</span>它只有 comm 与 stream 两个参数，实现全员同步屏障</div>
+      <div class="opt"><span class="tag">D</span>它用于发送/接收用户自定义数据</div>
+    </div>
+    <div class="explain"><b>解析：</b>选 C。HcclBarrier(comm, stream) 不搬数据，只让一组 rank 互相等待到齐，是极简同步算子，常用于验证连通性/制造同步点。</div>
+  </div>
+
+  <div class="quiz think-quiz">
+    <div class="qtitle"><span class="qn">4</span>💭 思考题：第 5 课 Hello HCCL 里，为什么要显式检查 HcclAllReduce 的返回值、并借日志里的 streamID / taskID / rank 定位问题？试着结合本课“通信域管理 + 集合通信算子 + HcclResult”的线索谈谈。</div>
+    <details class="think">
+      <summary>👉 点击查看参考答案</summary>
+      <div class="explain"><b>参考：</b>显式检查返回值 = 把“出没出错、错在哪一层”前置暴露：通信域没建好（配置/拓扑问题）、dataType 或 count 非法（参数问题）、内存/链路不可用（资源问题）都会反映在返回码上。日志里的 streamID/taskID 能定位是哪条流、哪个算子；rank 能让我们多卡对照，判断是普遍失败还是某一成员独有问题——这正是第 4 章“从返回码反查根因”的实战用法。</div>
+    </details>
+  </div>
+</section>
+
+<!-- ============ 动手实践 ============ -->
+<section class="card green" id="lab">
+  <span class="sec-tag">动手 20 min · 编程实践</span>
+  <h2>💻 动手实践：写一个带查错的 AllReduce 骨架</h2>
+  <p>把概念落到代码：<b>补全一个最小程序</b>——建通信域 → 调 HcclAllReduce → 显式查错 → 销毁通信域。重点不是跑通，而是<b>体会返回值检查与资源成对释放</b>。</p>
+
+  <h3>实践 ：补全代码（3 处 TODO）</h3>
+  <p>保存为 <b>allreduce_skeleton.cc</b>，补全 3 处 TODO。要求：<b>每个 API 调用都用 <code>CHK_RET</code> 宏包裹</b>——它会把结果交给返回值检查，非 <code>HCCL_SUCCESS</code> 时打印日志并返回该错误码，帮我们省去手写 <code>if</code> 检查。</p>
+
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i> allreduce_skeleton.cc — 用 CHK_RET 包裹每个 API 的骨架（补全 TODO）</div>
+<pre><span class="kw">#include</span> <span class="st">"hccl/hccl.h"</span>
+<span class="kw">#include</span> <span class="st">"acl/acl.h"</span>
+
+<span class="kw">int</span> <span class="fn">main</span>() {
+    <span class="cm">// TODO 1：用 CHK_RET 包裹 HcclCommInitClusterInfo 创建通信域</span>
+    <span class="cm">//（基于 "ranktable.json"，本进程 rank 为 myRank，回填 comm）</span>
+    <span class="ty">HcclComm</span> comm = <span class="kw">nullptr</span>;
+
+    <span class="cm">// TODO 2：用 CHK_RET 包裹 HcclAllReduce（count、dataType、op 自选）</span>
+
+    <span class="cm">// TODO 3：用 CHK_RET 包裹 HcclCommDestroy，成对释放</span>
+
+    <span class="kw">return</span> <span class="num">0</span>;
+}</pre>
+  </div>
+
+  <details class="think">
+    <summary>👉 卡住了？点击查看 3 处 TODO 参考答案</summary>
+    <div class="codebox" style="margin-top:12px">
+      <div class="bar"><i></i><i></i><i></i> TODO 参考答案</div>
+<pre><span class="cm">// TODO 1：基于拓扑与 rankId，用 CHK_RET 包裹创建通信域</span>
+<span class="fn">CHK_RET</span>(<span class="fn">HcclCommInitClusterInfo</span>(<span class="st">"ranktable.json"</span>, myRank, &amp;comm));
+
+<span class="cm">// TODO 2：用 CHK_RET 包裹 HcclAllReduce——全员归约、结果人手一份</span>
+<span class="fn">CHK_RET</span>(<span class="fn">HcclAllReduce</span>(sendBuf, recvBuf, count, dataType, op, comm, stream));
+
+<span class="cm">// TODO 3：用 CHK_RET 包裹销毁，成对释放</span>
+<span class="fn">CHK_RET</span>(<span class="fn">HcclCommDestroy</span>(comm));</pre>
+    </div>
+  </details>
+
+</section>
+
+<!-- ============ 术语表 ============ -->
+<section class="card" id="glossary">
+  <span class="sec-tag">随身手册</span>
+  <h2>📔 本课术语速查表</h2>
+  <div class="glossary">
+    <div class="gitem"><b>HcclResult</b><span class="en">HCCL 返回值</span><p>所有 HCCL 接口的统一返回类型，HCCL_SUCCESS 表示成功，HCCL_E_* 家族表示各类错误。</p></div>
+    <div class="gitem"><b>通信域</b><span class="en">HcclComm</span><p>一组设备基于统一拓扑组成的可通信集合，是可复用的通信资源。</p></div>
+    <div class="gitem"><b>rank</b><span class="en">Rank</span><p>通信域中的成员编号，例如 0、1、2、3。</p></div>
+    <div class="gitem"><b>rank 表</b><span class="en">ranktable.json</span><p>描述集群设备与拓扑的配置文件，HcclCommInitClusterInfo 的依赖。</p></div>
+    <div class="gitem"><b>HcclDataType</b><span class="en">数据类型</span><p>如 int8/16/32/64、uint64、fp16/fp32/fp64、bfp16，受算子支持集合约束。</p></div>
+    <div class="gitem"><b>HcclReduceOp</b><span class="en">规约操作</span><p>SUM / MIN / MAX / PROD，决定归约时对数据做什么运算。</p></div>
+    <div class="gitem"><b>root</b><span class="en">根节点</span><p>Broadcast/Reduce/Scatter 中数据源头或汇聚目标的 rank。</p></div>
+    <div class="gitem"><b>stream</b><span class="en">流</span><p>异步执行的载体，ACL 中的 aclrtStream，算子在该流上排队执行。</p></div>
+    <div class="gitem"><b>AllReduce</b><span class="en">全归约</span><p>全员参与归约（如求和），结果人手一份。本课课程入口。</p></div>
+    <div class="gitem"><b>Barrier</b><span class="en">同步屏障</span><p>极简算子，只让全员等齐，不搬数据，验证连通性/制造同步点。</p></div>
+    <div class="gitem"><b>HCCL_CHECK</b><span class="en">检查宏</span><p>快速检查返回值的辅助宏，非 SUCCESS 即报错退出，省去手写 if。</p></div>
+  </div>
+</section>
+
+<!-- ============ 下节预告 ============ -->
+<div class="next">
+  <h2>🚀 下节预告：第 7 课 · Communicator 的生命周期</h2>
+  <p>本课我们把通信域当作“可复用的黑盒”在使用。那它到底是如何被创建、扩展、销毁的？子通信域、多通信域如何处理？下一课我们钻进 Communicator 内部，把通信域的“一生”看个通透。</p>
+  <div class="chips"><span>HcclComm 生命周期</span><span>创建</span><span>子通信域</span><span>销毁</span><span>资源管理</span></div>
+</div>
+
+<footer>大话集合通信系列 · 第 6 课 / 共 16 课 · 下一课见 👋</footer>
+</main>
+
+<script>
+document.querySelectorAll('.quiz[data-answer]').forEach(quiz=>{
+  const answer = quiz.dataset.answer;
+  const opts = quiz.querySelectorAll('.opt');
+  const explain = quiz.querySelector('.explain');
+  opts.forEach(opt=>{
+    opt.addEventListener('click', ()=>{
+      if(quiz.classList.contains('done')) return;
+      quiz.classList.add('done');
+      const pick = opt.querySelector('.tag').textContent.trim();
+      if(pick === answer){
+        quiz.classList.add('right');
+        opt.classList.add('correct');
+        explain.innerHTML = '✅ <b>回答正确！</b>' + explain.innerHTML.replace('<b>解析：</b>','');
+      } else {
+        quiz.classList.add('wrong');
+        opt.classList.add('incorrect');
+        opts.forEach(o=>{ if(o.querySelector('.tag').textContent.trim()===answer) o.classList.add('correct'); });
+        explain.innerHTML = '❌ <b>再想想～</b>' + explain.innerHTML;
+      }
+      explain.classList.add('show');
+    });
+  });
+});
+</script>
+
+<div class="hc-footnav">
+  <a class="hc-fn prev" href="../05/"><span>← 上一课</span><b>我的第一个 HCCL 程序：Hello HCCL</b></a>
+  <a class="hc-fn next" href="../07/"><span>下一课 →</span><b>Communicator 的生命周期</b></a>
+</div>
+</body>
+</html>

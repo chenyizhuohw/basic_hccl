@@ -1,0 +1,2009 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script>document.documentElement.classList.add('js');</script>
+<title>大话集合通信 · 第14课：排错工具箱——日志 / Profiling / Dump 三板斧</title>
+<style>
+:root{
+  --primary:#2563eb; --primary-dark:#1e40af; --accent:#f59e0b; --green:#10b981;
+  --ink:#1e293b; --ink-soft:#475569; --bg:#f1f5f9; --card:#ffffff;
+  --canvas:#0b1220; --canvas-ink:#e2e8f0; --line:#e2e8f0;
+  --c0:#38bdf8; --c1:#34d399; --c2:#f472b6; --c3:#fbbf24;
+  --radius:16px;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:64px}
+body{font-family:"PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);line-height:1.8}
+
+/* ===== 顶部横幅 ===== */
+.hero{background:linear-gradient(135deg,#1e3a8a 0%,#2563eb 55%,#0ea5e9 100%);color:#fff;padding:48px 24px 40px}
+.hero-inner{max-width:1100px;margin:0 auto}
+.series{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.3);padding:4px 14px;border-radius:999px;font-size:14px;letter-spacing:2px}
+.hero h1{font-size:clamp(26px,4vw,40px);margin:16px 0 8px;font-weight:800}
+.hero .sub{opacity:.92;font-size:16px;max-width:900px}
+.meta{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+.meta span{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.25);border-radius:8px;padding:4px 12px;font-size:13px}
+
+/* ===== 导航 ===== */
+nav{position:sticky;top:0;z-index:99;background:rgba(255,255,255,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);box-shadow:0 2px 10px rgba(15,23,42,.05)}
+nav .nav-inner{max-width:1100px;margin:0 auto;display:flex;gap:4px;overflow-x:auto;padding:0 12px}
+nav a{white-space:nowrap;padding:13px 14px;font-size:14px;color:var(--ink-soft);text-decoration:none;border-bottom:3px solid transparent;font-weight:600}
+nav a:hover{color:var(--primary);border-color:var(--primary)}
+
+/* ===== 布局 ===== */
+main{max-width:1100px;margin:0 auto;padding:32px 20px 80px}
+.card{background:var(--card);border-radius:var(--radius);box-shadow:0 4px 20px rgba(15,23,42,.06);padding:36px 40px;margin-bottom:36px;border-top:4px solid var(--primary)}
+.card.orange{border-top-color:var(--accent)}
+.card.green{border-top-color:var(--green)}
+.sec-tag{display:inline-block;background:#eff6ff;color:var(--primary);font-size:13px;font-weight:700;padding:3px 12px;border-radius:999px;letter-spacing:1px;margin-bottom:10px}
+.card h2{font-size:26px;margin-bottom:20px;display:flex;align-items:center;gap:10px}
+.card h3{font-size:19px;margin:26px 0 12px;color:var(--primary-dark)}
+.card h4{font-size:16px;margin:20px 0 8px;color:#334155}
+.card p{margin-bottom:14px;color:#334155}
+.card ul,.card ol{margin:0 0 16px 24px;color:#334155}
+.card li{margin-bottom:8px}
+b,strong{color:var(--ink)}
+.hero .sub b,.hero h1 b{color:#fff}
+.stage b{color:#fff}
+.next p b{color:#fff;font-weight:800}
+.hl{background:linear-gradient(transparent 62%,#fde68a 62%);font-weight:700}
+.term{border-bottom:2px dashed var(--accent);cursor:help;font-weight:600}
+
+/* 提示框 */
+.metaphor,.keypoint,.warn{border-radius:12px;padding:16px 20px;margin:18px 0;font-size:15px}
+.metaphor{background:#fffbeb;border:1px solid #fde68a;border-left:5px solid var(--accent)}
+.keypoint{background:#ecfdf5;border:1px solid #a7f3d0;border-left:5px solid var(--green)}
+.warn{background:#fef2f2;border:1px solid #fecaca;border-left:5px solid #ef4444}
+.metaphor .t,.keypoint .t,.warn .t{font-weight:800;display:block;margin-bottom:6px}
+
+/* 信息速览面板（图标 + 分行，用于密集概念的排版） */
+.infopanel{background:#fff;border:1px solid #bfdbfe;border-radius:12px;padding:12px 18px;margin:0 0 10px}
+.infopanel .pt{margin:0 0 6px;font-weight:800;color:var(--primary-dark);font-size:14.5px}
+.inforow{display:flex;gap:10px;align-items:flex-start;padding:4px 0}
+.inforow .ic{flex:none;font-size:16px;line-height:1.7}
+.inforow p{margin:0;font-size:14px;color:#334155}
+
+/* 学习目标卡片 */
+.goal-major{display:flex;gap:20px;background:#f8fafc;border:1px solid var(--line);border-left:5px solid var(--primary);border-radius:14px;padding:20px 24px;margin-bottom:16px;align-items:flex-start;transition:box-shadow .25s,transform .25s}
+.goal-major:hover{box-shadow:0 6px 20px rgba(37,99,235,.12);transform:translateX(3px)}
+.goal-major .gn{flex:none;width:52px;height:52px;border-radius:14px;background:linear-gradient(135deg,#2563eb,#0ea5e9);color:#fff;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800;box-shadow:0 4px 12px rgba(37,99,235,.35)}
+.goal-major .gb{flex:1;min-width:0}
+.goal-major h3{margin:2px 0 4px;font-size:17.5px;color:var(--primary-dark)}
+.goal-major .gq{font-size:15px;color:#475569;margin:0 0 10px;font-style:italic}
+.goal-major .gref{margin:10px 0 0;font-size:12.5px;color:var(--ink-soft)}
+.goal-major .gref a{color:var(--primary);text-decoration:none;border-bottom:1px dashed var(--primary);margin:0 2px}
+.goal-major .gref a:hover{border-bottom-style:solid}
+
+/* 开篇故事 */
+.story{background:linear-gradient(135deg,#fffbeb,#fff7ed);border:1px solid #fde68a;border-radius:12px;padding:24px 28px;margin:10px 0}
+.story p{margin-bottom:10px}
+.story .hero-name{color:#b45309;font-weight:800}
+
+/* ===== 动画画布通用 ===== */
+.stage{background:var(--canvas);border-radius:14px;padding:18px;margin:20px 0;color:var(--canvas-ink);overflow-x:auto}
+.stage h4{color:#93c5fd;font-size:15px;margin-bottom:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.stage h4 .pill{font-size:12px;background:rgba(56,189,248,.15);border:1px solid rgba(56,189,248,.4);color:#7dd3fc;border-radius:999px;padding:1px 10px;font-weight:600}
+.ctrl{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
+.btn{cursor:pointer;border:none;border-radius:8px;padding:9px 18px;font-size:14px;font-weight:700;font-family:inherit;transition:transform .1s,box-shadow .2s}
+.btn:active{transform:scale(.96)}
+.btn-play{background:var(--primary);color:#fff}
+.btn-play:hover{background:var(--primary-dark)}
+.btn-ghost{background:rgba(255,255,255,.08);color:#cbd5e1;border:1px solid rgba(255,255,255,.2)}
+.btn-ghost:hover{background:rgba(255,255,255,.16)}
+.btn:disabled{opacity:.35;cursor:not-allowed}
+.stepper{display:flex;gap:6px;margin-left:auto;align-items:center}
+.dot{width:10px;height:10px;border-radius:50%;background:rgba(255,255,255,.18);transition:.3s}
+.dot.on{background:#38bdf8;box-shadow:0 0 8px #38bdf8}
+.narr{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:14px 18px;margin-top:14px;font-size:15px;min-height:74px;color:#e2e8f0}
+.narr .step-no{color:#7dd3fc;font-weight:800;margin-right:8px}
+.narr b{color:#ffffff}
+
+/* ===== SVG 动画通用 ===== */
+svg{display:block;margin:0 auto;max-width:100%}
+svg text{font-family:inherit}
+.svgtext{paint-order:stroke;stroke:#0b1220;stroke-width:3px;stroke-linejoin:round}
+.pblk{transition:transform 1.05s cubic-bezier(.55,.05,.35,1),opacity .5s ease}
+.hide{opacity:0;pointer-events:none}
+.spin{animation:spin 1.4s linear infinite;transform-box:fill-box;transform-origin:center}
+@keyframes spin{to{transform:rotate(360deg)}}
+.blink{animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:.25}}
+.pulse{animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:.55}50%{opacity:1}}
+.glow{filter:drop-shadow(0 0 8px rgba(56,189,248,.9))}
+.dashflow{stroke-dasharray:7 6;animation:dash 1.2s linear infinite}
+@keyframes dash{to{stroke-dashoffset:-26}}
+.breathe{animation:breathe 2.4s ease-in-out infinite}
+@keyframes breathe{0%,100%{opacity:.45}50%{opacity:1}}
+svg.snap .pblk{transition:none!important}
+
+/* ===== Tab 切换 ===== */
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.tab{cursor:pointer;background:rgba(255,255,255,.07);color:#cbd5e1;border:1px solid rgba(255,255,255,.18);border-radius:8px;padding:8px 16px;font-size:14px;font-weight:700;font-family:inherit}
+.tab.on{background:#2563eb;color:#fff;border-color:#2563eb}
+.tabpane{display:none}
+.tabpane.on{display:block;animation:fadein .5s}
+.srccap{margin-top:12px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);border-radius:9px;padding:8px 14px;font-size:12.5px;color:#94a3b8;display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline}
+.srccap b{color:#7dd3fc;font-weight:700}
+.srccap code{font-family:inherit;color:#7dd3fc;word-break:break-all}
+.srccap .sub{color:#64748b;font-size:11.5px}
+.card code{font-family:inherit;background:#eff6ff;color:#1d4ed8;border-radius:5px;padding:0 6px;font-size:.92em;word-break:break-all}
+@keyframes fadein{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+/* ===== 代码块 ===== */
+.codebox{background:#0f172a;border-radius:12px;margin:18px 0;overflow:hidden;border:1px solid #1e293b}
+.codebox .bar{display:flex;align-items:center;gap:8px;background:#1e293b;padding:9px 16px;font-size:12.5px;color:#cbd5e1}
+.codebox .bar i{width:11px;height:11px;border-radius:50%;display:inline-block}
+.codebox .bar i:nth-child(1){background:#ef4444}.codebox .bar i:nth-child(2){background:#f59e0b}.codebox .bar i:nth-child(3){background:#22c55e}
+.codebox pre{padding:18px 20px;overflow-x:auto;font-size:13.5px;line-height:1.75;font-family:"Cascadia Code",Consolas,"Courier New",monospace;color:#e2e8f0}
+.kw{color:#c084fc}.fn{color:#7dd3fc}.cm{color:#8b9bb4;font-style:italic}.st{color:#fdba74}.num{color:#f472b6}.ty{color:#5eead4}
+.copy-btn{margin-left:auto;cursor:pointer;border:1px solid rgba(148,163,184,.35);background:rgba(255,255,255,.06);color:#cbd5e1;border-radius:7px;padding:4px 10px;font-size:12px;font-weight:700;font-family:inherit;line-height:1.4;transition:background .2s,border-color .2s,color .2s}
+.copy-btn:hover{background:rgba(56,189,248,.14);border-color:rgba(56,189,248,.55);color:#e0f2fe}
+.copy-btn.copied{background:rgba(52,211,153,.14);border-color:rgba(52,211,153,.55);color:#a7f3d0}
+
+/* ===== 表格 ===== */
+.tbl{width:100%;border-collapse:collapse;margin:18px 0;font-size:14.5px;min-width:620px}
+.tbl-wrap{overflow-x:auto}
+.tbl th{background:#1e40af;color:#fff;padding:12px 14px;text-align:left;font-weight:700}
+.tbl td{padding:11px 14px;border-bottom:1px solid var(--line);color:#334155;vertical-align:top}
+.tbl tr:nth-child(even) td{background:#f8fafc}
+.tbl td:first-child{font-weight:700;white-space:nowrap;color:var(--primary-dark)}
+.tbl.compact{font-size:13.5px}
+.tbl.compact td,.tbl.compact th{padding:9px 11px}
+
+/* ===== 练习题 ===== */
+.quiz{background:#f8fafc;border:1px solid var(--line);border-radius:14px;padding:22px 26px;margin-bottom:20px}
+.quiz .qtitle{font-weight:800;margin-bottom:14px;font-size:16px}
+.quiz .qtitle .qn{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:8px;background:var(--primary);color:#fff;font-size:14px;margin-right:10px;vertical-align:-4px}
+.opts{display:grid;gap:10px}
+.opt{cursor:pointer;background:#fff;border:1.5px solid #cbd5e1;border-radius:10px;padding:11px 16px;font-size:15px;transition:.2s;user-select:none}
+.opt:hover{border-color:var(--primary);background:#eff6ff}
+.opt .tag{display:inline-block;width:24px;font-weight:800;color:var(--primary)}
+.quiz.right .opt.correct{background:#ecfdf5;border-color:var(--green);font-weight:700}
+.quiz.wrong .opt.correct{background:#ecfdf5;border-color:var(--green)}
+.quiz.wrong .opt.incorrect{background:#fef2f2;border-color:#ef4444}
+.quiz.right .opt.correct::after{content:" ✓";font-weight:900;color:#047857}
+.quiz.wrong .opt.correct::after{content:" ✓";font-weight:900;color:#047857}
+.quiz.wrong .opt.incorrect::after{content:" ✗";font-weight:900;color:#b91c1c}
+.quiz.done .opt{cursor:default}
+.explain{display:none;margin-top:14px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:13px 16px;font-size:14.5px;color:#1e3a8a}
+.explain.show{display:block;animation:fadein .4s}
+html:not(.js) .explain{display:block}
+html:not(.js) .opt{cursor:default}
+html:not(.js) .tl-nav,html:not(.js) .env-presets,html:not(.js) .copy-btn{display:none}
+.explain b{color:var(--primary-dark)}
+
+/* ===== 可折叠的动手实践 ===== */
+.lab-fold{margin-top:8px}
+.lab-fold > summary{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;cursor:pointer;list-style:none;background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:11px 16px;font-size:14.5px;font-weight:800;color:var(--primary-dark);user-select:none}
+.lab-fold > summary::-webkit-details-marker{display:none}
+.lab-fold > summary::before{content:"▸";font-size:12px;color:var(--primary);transition:transform .2s}
+.lab-fold[open] > summary::before{transform:rotate(90deg)}
+.lab-fold .fold-hint{margin-left:auto;font-weight:400;font-size:12.5px;color:#64748b}
+.lab-fold .lab-body{padding-top:4px}
+/* ===== 扩展阅读折叠 ===== */
+.ext-fold{margin-top:8px}
+.ext-fold > summary{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;cursor:pointer;list-style:none;background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:11px 16px;font-size:14.5px;font-weight:800;color:#334155;user-select:none}
+.ext-fold > summary::-webkit-details-marker{display:none}
+.ext-fold > summary::before{content:"▸";font-size:12px;color:#64748b;transition:transform .2s}
+.ext-fold[open] > summary::before{transform:rotate(90deg)}
+.ext-fold .fold-hint{margin-left:auto;font-weight:400;font-size:12.5px;color:#64748b}
+.ext-fold .ext-body{padding-top:4px}
+
+/* ===== 动手实践 ===== */
+.lab-step{border-left:4px solid #2563eb;background:#f8fafc;border-radius:0 12px 12px 0;padding:16px 20px;margin:16px 0}
+.lab-step > .num{display:inline-flex;width:28px;height:28px;border-radius:50%;background:#2563eb;color:#fff;align-items:center;justify-content:center;font-weight:800;margin-right:8px}
+.lab-step h4{display:inline;color:#1e40af}
+.lab-step p{margin:8px 0 0}
+.checkline{display:flex;gap:8px;align-items:flex-start;margin:6px 0;color:#475569;cursor:pointer}
+.checkline input{margin-top:7px}
+
+/* ===== 术语表 ===== */
+.glossary{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+.gitem{background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:13px 16px}
+.gitem b{color:var(--primary-dark)}
+.gitem .en{color:var(--ink-soft);font-size:13px;margin-right:6px}
+.gitem p{margin:4px 0 0;font-size:14px}
+
+/* 下节预告 & 页脚 */
+.next{background:linear-gradient(135deg,#1e3a8a,#2563eb);color:#fff;border-radius:var(--radius);padding:32px 40px;margin-bottom:36px}
+.next h2{color:#fff;margin-bottom:12px}
+.next p{color:#dbeafe}
+.next .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.next .chips span{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:3px 12px;font-size:13px}
+footer{text-align:center;color:var(--ink-soft);font-size:13px;padding-bottom:40px}
+
+/* ===== 第14课新增：三板斧 / 排错决策台 ===== */
+.toolgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:18px 0}
+.tool{background:#f8fafc;border:1px solid var(--line);border-top:4px solid var(--primary);border-radius:12px;padding:18px 18px 16px}
+.tool.logs{border-top-color:#38bdf8}.tool.prof{border-top-color:#f59e0b}.tool.dump{border-top-color:#ef4444}
+.tool .ti{font-size:26px;line-height:1.2}
+.tool h4{margin:6px 0 8px;font-size:17px;color:#0f172a}
+.tool .tq{font-size:13.5px;color:#475569;margin:0 0 8px;min-height:44px}
+.tool .tm{font-size:12.5px;color:#64748b;margin:0}
+.tool .tm b{color:#334155}
+.triage-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.triage-cell{background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.triage-cell h4{font-size:14px;margin:0 0 8px;color:#1e40af}
+.triage-cell ul{margin:0 0 0 18px;font-size:13.5px;line-height:1.75}
+.triage-cell li{margin-bottom:5px}
+.triage-cell.risk{background:#fef2f2;border-color:#fecaca}
+.triage-cell.risk h4{color:#b91c1c}
+.triage-cell.risk li{color:#7f1d1d}
+.triage-matrix td:not(:first-child){text-align:center;font-size:17px;font-weight:800}
+.triage-matrix .yes{color:#047857}
+.triage-matrix .no{color:#cbd5e1}
+
+/* ===== 日志树 ===== */
+.tree-layout{display:grid;grid-template-columns:1.02fr 1fr;gap:16px;min-width:720px}
+.tree{background:rgba(255,255,255,.03);border:1px solid rgba(148,163,184,.18);border-radius:12px;padding:14px 14px 10px}
+.tree-node{display:block;width:100%;text-align:left;cursor:pointer;border:1px solid transparent;background:transparent;color:#cbd5e1;border-radius:8px;padding:6px 9px;font-family:inherit;font-size:13px;line-height:1.5;transition:.18s}
+.tree-node:hover{background:rgba(56,189,248,.1);border-color:rgba(56,189,248,.3)}
+.tree-node.on{background:rgba(37,99,235,.28);border-color:#38bdf8;color:#fff;font-weight:700}
+.tree-node code{font-family:inherit;color:#7dd3fc;font-size:12.5px}
+.tree-children{margin-left:18px;border-left:1px dashed rgba(148,163,184,.35);padding-left:12px;margin-top:2px;margin-bottom:2px}
+.tree-tag{display:inline-block;font-size:10.5px;font-weight:800;border-radius:999px;padding:0 7px;margin-left:6px;background:rgba(56,189,248,.14);color:#7dd3fc;border:1px solid rgba(56,189,248,.3)}
+.tree-tag.run{background:rgba(52,211,153,.12);color:#6ee7b7;border-color:rgba(52,211,153,.35)}
+.tree-file{display:block;padding:5px 9px;color:#94a3b8;font-family:Consolas,monospace;font-size:12px;line-height:1.55;word-break:break-all}
+.tree-info{background:#111c2e;border:1px solid rgba(148,163,184,.25);border-radius:12px;padding:16px 18px;color:#cbd5e1;font-size:13.5px;min-height:280px}
+.tree-info .ti-title{color:#7dd3fc;font-weight:800;margin-bottom:8px;font-size:15px}
+.tree-info p{margin:0 0 8px;color:#cbd5e1}
+.tree-info ul{margin:6px 0 0 18px;color:#cbd5e1}
+.tree-info li{margin-bottom:5px}
+.tree-info code{background:rgba(56,189,248,.1);color:#7dd3fc;padding:1px 5px;border-radius:4px;font-family:inherit;font-size:12.5px}
+.tree-info .ti-sample{margin-top:10px;background:rgba(0,0,0,.25);border:1px solid rgba(148,163,184,.2);border-radius:8px;padding:8px 10px;color:#94a3b8;font-family:Consolas,monospace;font-size:12px;word-break:break-all;line-height:1.65}
+.tree-info .ti-note{margin-top:10px;color:#fbbf24;font-size:12.5px}
+
+/* ===== 环境变量配参台 ===== */
+.envlab{display:grid;grid-template-columns:1.05fr 1fr;gap:16px;min-width:720px}
+.env-form{background:rgba(255,255,255,.03);border:1px solid rgba(148,163,184,.18);border-radius:12px;padding:14px 16px}
+.env-form label{display:block;font-size:12.5px;color:#94a3b8;margin-bottom:12px;line-height:1.6}
+.env-form label b{color:#cbd5e1;display:block;margin-bottom:3px;font-size:12.5px}
+.env-form input,.env-form select{width:100%;margin-top:4px;background:#111c2e;border:1px solid #334155;color:#e2e8f0;border-radius:8px;padding:8px 10px;font-family:inherit;font-size:13px;outline:none}
+.env-form input:focus,.env-form select:focus{border-color:#38bdf8;box-shadow:0 0 0 2px rgba(56,189,248,.16)}
+.env-presets{display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin-top:4px}
+.env-presets span{font-size:12px;color:#64748b;margin-right:2px}
+.mini-btn{cursor:pointer;border:1px solid rgba(148,163,184,.35);background:rgba(255,255,255,.05);color:#cbd5e1;border-radius:7px;padding:5px 9px;font-size:12px;font-family:inherit;font-weight:700}
+.mini-btn:hover{border-color:#38bdf8;color:#e0f2fe}
+.env-result{background:#111c2e;border:1px solid rgba(148,163,184,.25);border-radius:12px;padding:14px 16px;font-size:13px;color:#cbd5e1}
+.env-result .er-title{color:#7dd3fc;font-weight:800;margin-bottom:8px;font-size:14px}
+.env-result .er-row{display:flex;gap:8px;align-items:baseline;padding:5px 0;border-bottom:1px dashed rgba(148,163,184,.14)}
+.env-result .er-row:last-of-type{border-bottom:none}
+.env-result .er-k{flex:none;width:86px;color:#94a3b8;font-size:12px}
+.env-result .er-v{color:#e2e8f0;font-weight:700}
+.env-result .er-v code{background:rgba(56,189,248,.1);color:#7dd3fc;padding:1px 5px;border-radius:4px;font-family:inherit}
+.env-result .er-note{margin-top:9px;color:#fbbf24;font-size:12px;line-height:1.65}
+.env-result .er-note code{color:#fde68a;background:rgba(251,191,36,.1);padding:1px 4px;border-radius:4px}
+
+/* ===== Profiling Timeline ===== */
+.tl-top{min-width:760px}
+.tl-row{display:grid;grid-template-columns:112px 1fr;gap:10px;align-items:center;margin:6px 0}
+.tl-label{font-size:12px;color:#94a3b8;text-align:right;padding-right:4px;line-height:1.4}
+.tl-label b{color:#cbd5e1;display:block;font-size:12.5px}
+.tl-track{position:relative;height:34px;background:rgba(255,255,255,.04);border:1px solid rgba(148,163,184,.14);border-radius:8px;overflow:hidden}
+.exp-track{display:flex;gap:3px;height:32px;align-items:stretch;background:transparent;border:none;overflow:visible}
+.exp{flex:1;min-width:15px;border:1px solid transparent;border-radius:6px;cursor:pointer;font-size:10px;font-weight:800;font-family:inherit;color:#0b1220;padding:0;line-height:1;transition:.15s}
+.exp:hover{filter:brightness(1.12)}
+.exp.warm{background:#475569;color:#f8fafc;border-color:#94a3b8}
+.exp.formal{background:#38bdf8;color:#082f49;border-color:#7dd3fc}
+.exp.check{background:#34d399;color:#052e16;border-color:#6ee7b7}
+.exp.on{outline:2px solid #fbbf24;outline-offset:1px;transform:translateY(-1px);box-shadow:0 0 10px rgba(251,191,36,.5)}
+.tl-meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0 12px;font-size:13px;color:#94a3b8;min-width:760px}
+.exp-badge{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:800;border-radius:999px;padding:3px 11px;border:1px solid transparent}
+.exp-badge.warm{background:rgba(148,163,184,.18);color:#cbd5e1;border-color:rgba(148,163,184,.4)}
+.exp-badge.formal{background:rgba(56,189,248,.14);color:#7dd3fc;border-color:rgba(56,189,248,.4)}
+.exp-badge.check{background:rgba(52,211,153,.14);color:#6ee7b7;border-color:rgba(52,211,153,.4)}
+.tl-meta .exp-hint{flex:1;min-width:220px;font-size:12.5px;color:#94a3b8;line-height:1.6}
+.tl-nav{display:flex;gap:6px;margin-left:auto}
+.tl-nav .btn{padding:6px 11px;font-size:12px}
+.tl-legend{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;min-width:760px}
+.legend-item{cursor:pointer;display:inline-flex;align-items:center;gap:6px;border:1px solid rgba(148,163,184,.22);background:rgba(255,255,255,.04);color:#cbd5e1;border-radius:999px;padding:4px 10px;font-size:11.5px;font-family:inherit;font-weight:700}
+.legend-item:hover{border-color:#38bdf8}
+.legend-item.on{border-color:#fbbf24;background:rgba(251,191,36,.1);color:#fde68a}
+.legend-item .sw{width:10px;height:10px;border-radius:3px;display:inline-block}
+.tl-planes{min-width:760px}
+.task{position:absolute;top:5px;height:24px;border:none;border-radius:5px;cursor:pointer;font-size:10.5px;font-weight:800;color:#0b1220;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 5px;font-family:inherit;line-height:24px;transition:.15s}
+.task:hover{filter:brightness(1.15)}
+.task.on{outline:2px solid #fff;outline-offset:1px}
+.t-notify,.t-notify-wait{background:#a78bfa;color:#1e1b4b}
+.t-notify-record{background:#c4b5fd;color:#1e1b4b}
+.t-memcpy{background:#94a3b8;color:#0f172a}
+.t-ub{background:#38bdf8;color:#082f49}
+.t-reduce{background:#34d399;color:#052e16}
+.t-rdma{background:#fb923c;color:#431407}
+.tl-empty{position:absolute;left:10px;top:8px;font-size:11.5px;color:#94a3b8}
+.task-detail{background:rgba(255,255,255,.05);border:1px solid rgba(148,163,184,.2);border-radius:10px;padding:12px 15px;font-size:13px;color:#cbd5e1;margin-top:10px;min-width:760px}
+.task-detail .td-title{font-size:14px;color:#fff;font-weight:800;margin-bottom:4px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.task-detail .td-row{margin:4px 0;line-height:1.7}
+.task-detail .td-k{color:#7dd3fc;font-weight:700}
+.task-detail .td-warn{color:#fca5a5}
+.task-detail b{color:#fde047}
+
+/* ===== Dump ===== */
+.dumpflow{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0}
+.dstep{flex:1;min-width:150px;background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:14px 16px;text-align:center}
+.dstep .di{font-size:26px;line-height:1.3}
+.dstep b{display:block;margin:4px 0;color:#1e40af}
+.dstep span{font-size:12.5px;color:#64748b;line-height:1.6}
+.dumpflow .arrow{align-self:center;color:#94a3b8;font-size:18px;flex:none}
+.stack{display:grid;gap:7px;margin:14px 0;max-width:760px}
+.stack .frame{border:1px solid #cbd5e1;background:#f8fafc;border-radius:9px;padding:9px 14px;font-family:Consolas,"Courier New",monospace;font-size:13px;color:#334155}
+.stack .frame.top{border-color:#fecaca;background:#fef2f2;color:#991b1b}
+.stack .frame.hot{border-color:#fde68a;background:#fffbeb;color:#92400e;font-weight:700}
+.stack .frame small{font-family:inherit;font-weight:400;color:#64748b;margin-left:8px}
+.reveal{background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:12px 0}
+.reveal summary{cursor:pointer;font-weight:800;color:var(--primary-dark);font-size:14.5px;list-style-position:outside}
+.reveal summary::marker{color:var(--accent)}
+.reveal p{margin:8px 0 0;font-size:14px}
+.reveal ul{margin:8px 0 0 20px;font-size:14px}
+
+/* ===== 合体流程 ===== */
+.sumflow.five{grid-template-columns:repeat(5,1fr)}
+.checklist{background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin:14px 0}
+.checklist .ch{font-weight:800;color:#1e40af;margin-bottom:6px}
+.checklist .checkline{margin:5px 0;font-size:14px}
+
+/* ===== 响应式 ===== */
+@media (max-width:1000px){
+  .dumpflow{flex-direction:column}
+  .dumpflow .arrow{transform:rotate(90deg);align-self:center}
+}
+@media (max-width:900px){
+  .tree-layout,.envlab{min-width:0;grid-template-columns:1fr}
+  .tl-meta,.tl-legend,.task-detail{min-width:0}
+}
+@media (max-width:760px){
+  .card{padding:26px 20px}
+  nav a{padding:12px 10px;font-size:13px}
+  .sumflow{grid-template-columns:1fr 1fr;min-width:0}
+  .sumflow.five{grid-template-columns:1fr 1fr}
+  .recwrap{min-width:0}
+  .flow-wrap{min-width:0}
+  .flow-steps{flex-wrap:wrap;gap:8px}
+  .fstep{min-width:44%}
+  .card{overflow-wrap:anywhere}
+  .glossary{grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr))}
+  .codebox .bar i,.copy-btn{flex:none}
+  .toolgrid{grid-template-columns:1fr}
+  .triage-grid{grid-template-columns:1fr}
+  .tl-top,.tl-planes{min-width:1000px}
+  .exp{font-size:10px}
+  .task{font-size:10.5px}
+  .dumpflow{flex-direction:column}
+  .dumpflow .arrow{transform:rotate(90deg);align-self:center}
+}
+button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible,[role="button"]:focus-visible{outline:2px solid #fbbf24;outline-offset:2px}
+@media print{nav,.ctrl,.copy-btn,.env-presets,.tl-nav{display:none!important}.card{box-shadow:none;break-inside:auto}.stage{print-color-adjust:exact;-webkit-print-color-adjust:exact;overflow:visible}.tl-top,.tl-planes,.tl-meta,.tl-legend,.task-detail,.tree-layout,.envlab{min-width:0!important}.tbl-wrap{overflow:visible}.hero,.next{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}}
+</style>
+<link rel="stylesheet" href="../../assets/lesson.css">
+</head>
+<body>
+<div class="hc-bar" role="navigation" aria-label="站点导航">
+  <div class="hc-bar-in">
+    <a class="hc-brand" href="../../">📡 大话集合通信</a>
+    <div class="hc-links">
+      <a href="../../">首页</a>
+      <a class="hc-opt" href="../../#lessons">课程目录</a>
+      <a href="../../?focus=search">🔍 搜索</a>
+      <a class="hc-opt" href="https://github.com/chenyizhuohw/basic_hccl" target="_blank" rel="noopener">GitHub</a>
+    </div>
+    <div class="hc-pager"><a href="../13/" title="AICPU Launch——算子如何跑在NPU上">← 上一课</a></div>
+  </div>
+</div>
+
+<!-- ============ 顶部 ============ -->
+<div class="hero">
+  <div class="hero-inner">
+    <span class="series">📡 大话集合通信系列 · 共 16 课</span>
+    <h1>第 14 课：排错工具箱——日志 / Profiling / Dump 三板斧</h1>
+    <p class="sub">程序报错、进程卡住、性能变慢、突然崩溃——真正难的往往不是"修"，而是"看见"。这一课把三把工具放回同一条排错流水线：<b>先定界，再用日志还原链路，用 Profiling 看清时间，用 Dump 留住崩溃现场</b>。</p>
+    <div class="meta">
+      <span>⏱ 学习用时：100分钟（阅读60分钟＋实践40分钟）</span>
+      <span>📚 分类：平台 · 诊断 / DFX</span>
+      <span>🧩 前置要求：第 1 ~ 13 课</span>
+    </div>
+  </div>
+</div>
+
+<nav>
+  <div class="nav-inner">
+    <a href="#goals">🎯 学习目标</a>
+    <a href="#story">📖 开篇故事</a>
+    <a href="#triage">🧭 排错总纲</a>
+    <a href="#logs">🪵 日志</a>
+    <a href="#profiling">📈 Profiling</a>
+    <a href="#dump">💣 Dump</a>
+    <a href="#kit">🧰 三板斧合体</a>
+    <a href="#exercises">✍️ 课后练习</a>
+    <a href="#lab">💻 动手实践</a>
+    <a href="#glossary">📔 术语表</a>
+  </div>
+</nav>
+
+<main>
+
+<!-- ============ 学习目标 ============ -->
+<section class="card" id="goals">
+  <span class="sec-tag">开课前 · 先明确靶心</span>
+  <h2>🎯 本课学习目标</h2>
+  <p>四条目标对应排错流水线的四步：<b>先定界 → 会取日志 → 会看时间 → 会留现场</b>。学完不要求你背下所有日志关键字，但要能拿到一个故障现场时，知道<b>先做什么、去哪找、怎么下结论</b>。</p>
+
+  <div class="goal-major">
+    <span class="gn">1</span>
+    <div class="gb">
+      <h3>🧭 先定界：按症状选对第一把斧</h3>
+      <p class="gq">能说清机型、拓扑、环境、目标与现场；面对报错、卡住、变慢、崩溃四类症状，知道先取日志、先看 Profiling，还是先保 core。</p>
+      <p class="gref">对应章节：<a href="#triage">🧭 排错总纲</a> · <a href="#kit">🧰 三板斧合体</a></p>
+    </div>
+  </div>
+
+  <div class="goal-major">
+    <span class="gn">2</span>
+    <div class="gb">
+      <h3>🪵 会取会读：让日志开口说话</h3>
+      <p class="gq">掌握四组 Ascend 日志环境变量、debug/run 与 plog/device 的目录分工、全量收集方法，以及"先定阶段、找首错、横向比"的读法。</p>
+      <p class="gref">对应章节：<a href="#logs">🪵 日志</a></p>
+    </div>
+  </div>
+
+  <div class="goal-major">
+    <span class="gn">3</span>
+    <div class="gb">
+      <h3>📈 会看时间：从 Timeline 里找到等待与慢卡</h3>
+      <p class="gq">能开启并解析 Profiling，分清预热 / 正式 / 校验轮，读懂 Communication 行与 Plane 编排，并判断"时间花在哪、在等谁、是否稳定、是否对称"。</p>
+      <p class="gref">对应章节：<a href="#profiling">📈 Profiling</a></p>
+    </div>
+  </div>
+
+  <div class="goal-major">
+    <span class="gn">4</span>
+    <div class="gb">
+      <h3>💣 会留现场：用 coredump 留住崩溃瞬间</h3>
+      <p class="gq">能保存 core、原可执行文件与匹配的 <code>.so</code>，用 gdb 读出线程栈；能结合日志把崩溃栈对回具体 rank 和操作。</p>
+      <p class="gref">对应章节：<a href="#dump">💣 Dump</a> · <a href="#lab">💻 动手实践</a></p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 开篇故事 ============ -->
+<section class="card orange" id="story">
+  <span class="sec-tag">用故事开个头</span>
+  <h2>📖 开篇故事：三次异常</h2>
+  <div class="story">
+    <p><span class="hero-name">小明</span>已经能独立跑通 8 卡 AllReduce 了。这天他连续遇到三次异常。</p>
+    <p><b>第一次异常</b>：训练脚本报错退出，业务日志里躺着一行 <code>EI0002</code>，还有一堆看不懂的 <code>[ERROR] HCCL...</code>。</p>
+    <p><b>第二次异常</b>：1G 数据量下，带宽只有个位数。</p>
+    <p><b>第三次异常</b>：进程直接没了，终端只留一句 <code>Segmentation fault (core dumped)</code>，连 ERROR 日志都没来得及写。</p>
+    <p>小明下意识起身："这要怎么办？" 导师按住他："<b>先别急。</b>你看到的是三种不同的现场，对应三把不同的斧头。现场只有一份，先分辨清楚，再决定用哪把斧头。"</p>
+    <p>导师给他三句话：<b>日志是全程录像，Profiling 是秒表加慢放，Dump 是封存现场。</b>先把现场保住，再对症下药。</p>
+  </div>
+  <div class="keypoint"><span class="t">📌 划重点</span>
+    三板斧不是"三选一"的孤岛，也不是要构成一条证据链，而是要对症下药：<b>日志回答"发生了什么、在哪个阶段"，Profiling 回答"时间花在哪、在等谁"，Dump 回答"崩在哪条指令、哪个线程"</b>。先看症状，再选最合适的斧头；需要时再把多方证据放在一起对照，才能从"表象"走到"根因"。
+  </div>
+</section>
+
+<!-- ============ 排错总纲 ============ -->
+<section class="card" id="triage">
+  <span class="sec-tag">概念 01 · 先定界，再取证</span>
+  <h2>🧭 排错总纲：先定界，再取证</h2>
+  <p>排错先花五分钟把"现场"说清楚，后面的工具才知道往哪砍：<b>先确定机型、拓扑、环境信息和目标</b>。这就是排错的总纲。</p>
+
+  <h3>1.1 开场五问：先把这五件事写下来</h3>
+  <div class="infopanel">
+    <p class="pt">📋 排错前的最小现场记录</p>
+    <div class="inforow"><span class="ic">🖥</span><p><b>机型与形态</b>：是 Server 还是 PoD？单机几卡、几机几卡？这决定了拓扑和可能的链路类型。</p></div>
+    <div class="inforow"><span class="ic">🕸</span><p><b>拓扑与组网</b>：机内 HCCS / 机间 RoCE / UB？rank 表、节点数、卡数、网卡与 IP 规划是什么？</p></div>
+    <div class="inforow"><span class="ic">🧩</span><p><b>环境版本</b>：CANN、HCCL、HCOMM 的分支/版本，驱动版本，是否自编译，以及对应的 <code>libhccl.so</code> 路径。</p></div>
+    <div class="inforow"><span class="ic">🎯</span><p><b>目标</b>：这次是看功能（运行无 error）、异常用例（希望出现特定 error），还是看性能（端到端、单操作理论值或历史值）？</p></div>
+    <div class="inforow"><span class="ic">🧾</span><p><b>现场</b>：完整命令、退出码、发生时间、失败 rank、能否复现；日志 / Profiling / core 是否还在？</p></div>
+  </div>
+  <div class="warn"><span class="t">⚠️ 性能目标要单独说清楚</span>
+    <b>完整端到端性能需要在关闭 Profiling 和日志生成的情况下测</b>。排错态（开 DEBUG、开打屏、开 Profiling）测出来的数字，只能用于相对定位，不能直接当最终性能基线。
+  </div>
+
+  <h3>1.2 三把斧各自回答什么问题</h3>
+  <div class="toolgrid">
+    <div class="tool logs">
+      <div class="ti">🪵</div>
+      <h4>日志：全程录像</h4>
+      <p class="tq">"发生了什么？在哪个阶段？谁先出的错？"</p>
+      <p class="tm"><b>产物：</b>debug + run 下的 plog / device 日志，业务 stdout/stderr。<br><b>特点：</b>连续、文本、信息全；跨节点、跨 rank 一起看才有意义。</p>
+    </div>
+    <div class="tool prof">
+      <div class="ti">📈</div>
+      <h4>Profiling：秒表 + 慢放</h4>
+      <p class="tq">"时间花在哪？在等谁？稳定吗？和对称卡比呢？"</p>
+      <p class="tm"><b>产物：</b>msprof 导出的 Timeline JSON。<br><b>特点：</b>能看任务编排、Notify 等待、带宽与快慢卡；需要全量 rank。</p>
+    </div>
+    <div class="tool dump">
+      <div class="ti">💣</div>
+      <h4>Dump：封存现场</h4>
+      <p class="tq">"崩在哪条指令？哪个线程？调用栈是什么？"</p>
+      <p class="tm"><b>产物：</b>coredump + 可执行文件 + 匹配的 CANN <code>.so</code>。<br><b>特点：</b>崩溃瞬间的内存快照；必须用<b>同一套</b>二进制和库去解析。</p>
+    </div>
+  </div>
+
+  <h3>1.3 四类问题，先看哪些文件？</h3>
+  <p>✓ = 先看；✗ = 一般不看。具体怎么取、怎么读，见后面的<a href="#logs">日志</a> / <a href="#profiling">Profiling</a> / <a href="#dump">Dump</a>章节。</p>
+  <div class="tbl-wrap">
+    <table class="tbl compact triage-matrix">
+      <thead><tr><th>问题</th><th>🪵 日志</th><th>📈 Profiling</th><th>💣 core</th></tr></thead>
+      <tbody>
+        <tr><td><b>💥 报错退出</b></td><td class="yes">✓</td><td class="no">✗</td><td class="no">✗</td></tr>
+        <tr><td><b>⏳ 卡住 / 超时</b></td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+        <tr><td><b>🐢 性能变慢</b></td><td class="yes">✓</td><td class="yes">✓</td><td class="no">✗</td></tr>
+        <tr><td><b>💣 崩溃 / core dumped</b></td><td class="yes">✓</td><td class="no">✗</td><td class="yes">✓</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ============ 日志 ============ -->
+<section class="card" id="logs">
+  <span class="sec-tag">工具 01 · 全程录像</span>
+  <h2>🪵 日志：先把"发生了什么"还原出来</h2>
+  <p>日志是三把斧里<b>最基础、最常用、也最容易被误读</b>的一把。它回答三个问题：<b>在哪个阶段、谁先出的错、错之前发生了什么</b>。但日志不是"搜到 ERROR 就结案"——同一时刻的多个 rank、多个进程、多个日志级别，拼起来才是一条时间线。</p>
+
+  <h3>2.1 日志目录：debug / run，plog / device</h3>
+  <p><b>日志根目录下包含两个需要的文件夹，需要将全部节点下这两个目录的日志文件都获取</b>。这里的"两个"就是 <code>debug</code> 和 <code>run</code>；每个目录下又有 Host 侧的 <code>plog</code> 和 Device 侧的 <code>device-N</code>。先把这张目录树看熟：</p>
+
+  <div class="stage">
+    <h4>🗂 日志目录树：单机两卡示意 <span class="pill">点击目录看说明</span></h4>
+    <noscript><div class="narr">⚠️ 当前未启用 JavaScript，目录树不能点击切换；下方显示的是根目录概览，具体文件含义见正文与表格。</div></noscript>
+    <div class="tree-layout">
+      <div class="tree" role="group" aria-label="日志目录树">
+        <button type="button" class="tree-node on" data-node="root" aria-pressed="true">📁 <code>$ASCEND_PROCESS_LOG_PATH</code></button>
+        <div class="tree-children">
+          <button type="button" class="tree-node" data-node="debug" aria-pressed="false">📂 debug/ <span class="tree-tag">调试</span></button>
+          <div class="tree-children">
+            <button type="button" class="tree-node" data-node="dbgplog" aria-pressed="false">📁 plog/</button>
+            <div class="tree-children">
+              <div class="tree-file">📄 plog-758573_20261116142754031.log</div>
+              <div class="tree-file">📄 plog-758574_20261116142754031.log</div>
+            </div>
+            <button type="button" class="tree-node" data-node="dbgdev0" aria-pressed="false">📁 device-0/</button>
+            <div class="tree-children">
+              <div class="tree-file">📄 device-758573_20261116142802163.log</div>
+            </div>
+            <button type="button" class="tree-node" data-node="dbgdev1" aria-pressed="false">📁 device-1/</button>
+            <div class="tree-children">
+              <div class="tree-file">📄 device-758574_20261116142802169.log</div>
+            </div>
+          </div>
+          <button type="button" class="tree-node" data-node="run" aria-pressed="false">📂 run/ <span class="tree-tag run">运行</span></button>
+          <div class="tree-children">
+            <button type="button" class="tree-node" data-node="runplog" aria-pressed="false">📁 plog/</button>
+            <div class="tree-children">
+              <div class="tree-file">📄 plog-758573_20261116142754232.log</div>
+              <div class="tree-file">📄 plog-758574_20261116142754233.log</div>
+            </div>
+            <button type="button" class="tree-node" data-node="rundev0" aria-pressed="false">📁 device-0/</button>
+            <div class="tree-children">
+              <div class="tree-file">📄 device-758573_20261116142802421.log</div>
+            </div>
+            <button type="button" class="tree-node" data-node="rundev1" aria-pressed="false">📁 device-1/</button>
+            <div class="tree-children">
+              <div class="tree-file">📄 device-758574_20261116142802239.log</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="tree-info" id="treeInfo" aria-live="polite">
+        <div class="ti-title">📁 日志根目录</div>
+        <p>由 <code>ASCEND_PROCESS_LOG_PATH</code> 指定；未设置时按优先级回退。目录不存在会自动创建。</p>
+        <p>本页用单机两卡示例：进程 758573 / 758574，分别对应两个设备目录。</p>
+        <div class="ti-note">点左侧目录，查看每个目录里到底有什么。</div>
+      </div>
+    </div>
+    <div class="srccap"><span>📂 <b>目录示例</b>：单机两卡，<code>pid=758573 / 758574</code></span><span class="sub">实际目录名、文件名中的 pid 与时间戳以现场为准</span></div>
+  </div>
+
+  <div class="tbl-wrap">
+    <table class="tbl compact">
+      <thead><tr><th>目录</th><th>写什么</th><th>代码里的对应</th><th>什么时候看</th></tr></thead>
+      <tbody>
+        <tr><td>debug/</td><td>调试日志：DEBUG / INFO / WARNING / ERROR 等级别，报错细节通常在这里</td><td><code>HCCL_INFO</code>、<code>HCCL_WARNING</code>、<code>HCCL_ERROR</code> 等</td><td>已报错，要追具体函数、参数、上下文时</td></tr>
+        <tr><td>run/</td><td>关键运行日志：通信域初始化/析构、算子下发等；体量小，适合先看行为</td><td><code>HCCL_RUN_INFO</code> 等；开启 <code>HCCL_ENTRY_LOG_ENABLE</code> 后算子入口也进这里</td><td>先对"做了什么"，再决定是否深挖 debug</td></tr>
+        <tr><td>plog/</td><td>Host 侧进程日志，文件名形如 <code>plog-&lt;pid&gt;_&lt;时间&gt;.log</code></td><td>Host 进程里的 HCCL / ACL / Runtime 等模块</td><td>看控制面、下发、参数、环境变量</td></tr>
+        <tr><td>device-N/</td><td>Device 侧进程日志，文件名形如 <code>device-&lt;pid&gt;_&lt;时间&gt;.log</code></td><td>Device 侧 / AICPU 等执行侧日志</td><td>与 plog 成对看，定位执行侧问题</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="keypoint"><span class="t">📌 为什么要"全量"收</span>
+    集合通信是一个通信域里的全局协同行为。遇到某个节点上的 HCCL 报错，不能只盯着这一台：可以和其他节点的正常行为做对比，也可以观察跨节点行为。所以，有必要获取所有机器上全量日志。
+  </div>
+
+  <h3>2.2 四组 Ascend 日志环境变量</h3>
+  <p>这四组日志变量管的是 <b>日志落在哪、落多细、打不打屏</b>；HCCL 自己的模块开关（<code>HCCL_DEBUG_CONFIG</code> 等）放在 2.6 节。</p>
+
+  <div class="tbl-wrap">
+    <table class="tbl compact">
+      <thead><tr><th>环境变量</th><th>作用</th><th>取值 / 默认</th><th>关键约束</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><code>ASCEND_PROCESS_LOG_PATH</code></td>
+          <td>设置日志保存路径</td>
+          <td>任意有读写权限的目录；目录不存在会自动创建</td>
+          <td>优先级：<code>ASCEND_PROCESS_LOG_PATH</code> &gt; <code>ASCEND_WORK_PATH</code>（其下 <code>log</code>）&gt; 默认 <code>$HOME/ascend/log</code></td>
+        </tr>
+        <tr>
+          <td><code>ASCEND_LOG_PRINT_TO_STDOUT</code></td>
+          <td>Host 侧应用类日志是否打屏，以及打屏级别</td>
+          <td><b>0</b> 关闭（默认，仅落盘）；<b>1</b> 全部级别（不设阈值）；<b>2</b> 仅 WARNING / ERROR；<b>3</b> 仅 ERROR</td>
+          <td>打屏同时仍会落盘；实际打屏受 <code>ASCEND_GLOBAL_LOG_LEVEL</code> 约束：<code>=1</code> 跟随 global，<code>=2/3</code> 取两者中<b>数值较大</b>者；非法值 / 空按默认</td>
+        </tr>
+        <tr>
+          <td><code>ASCEND_GLOBAL_LOG_LEVEL</code></td>
+          <td>调试日志的全局落盘级别；run 日志固定 INFO、安全日志固定 DEBUG，不受它影响</td>
+          <td><b>0</b> DEBUG；<b>1</b> INFO；<b>2</b> WARNING；<b>3</b> ERROR（默认）；<b>4</b> NULL（不输出）</td>
+          <td>设为 DEBUG 可能因日志量过大影响业务性能；非法值按默认</td>
+        </tr>
+        <tr>
+          <td><code>ASCEND_MODULE_LOG_LEVEL</code></td>
+          <td>按模块设置调试日志级别</td>
+          <td>格式：<code>module_name=module_level</code>，如 <code>TBE=0:RUNTIME=0</code>；多个模块用冒号分隔；模块名支持 GE、ASCENDCL、DRV、RUNTIME 等（完整见 <code>log_types.h</code>）</td>
+          <td>等号/冒号前后无空格；非法格式或模块名会导致<b>整体不生效</b>；优先级高于全局级别；只对调试日志生效，不影响运行/安全日志</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="stage">
+    <h4>🎛 环境变量配参台 <span class="pill">改一改，看调试日志落盘与打屏级别</span></h4>
+    <noscript><div class="narr">⚠️ 当前未启用 JavaScript，配参台不能联动计算；下方显示的是默认示例结果，具体规则见上表与正文。</div></noscript>
+    <div class="envlab">
+      <div class="env-form">
+        <label><b>ASCEND_PROCESS_LOG_PATH</b><input id="envPath" type="text" value="/home/logs" spellcheck="false"></label>
+        <label><b>ASCEND_GLOBAL_LOG_LEVEL</b>
+          <select id="envGlobal">
+            <option value="0">0 · DEBUG（最细，谨慎）</option>
+            <option value="1" selected>1 · INFO</option>
+            <option value="2">2 · WARNING</option>
+            <option value="3">3 · ERROR（默认）</option>
+            <option value="4">4 · NULL（不输出）</option>
+          </select>
+        </label>
+        <label><b>ASCEND_LOG_PRINT_TO_STDOUT</b>
+          <select id="envStdout">
+            <option value="0">0 · 关闭打屏（仅落盘）</option>
+            <option value="1">1 · 全部级别打屏</option>
+            <option value="2" selected>2 · 仅 WARNING / ERROR</option>
+            <option value="3">3 · 仅 ERROR</option>
+          </select>
+        </label>
+        <div class="env-presets">
+          <span>一键配方：</span>
+          <button type="button" class="mini-btn" data-preset="debug">功能排错</button>
+          <button type="button" class="mini-btn" data-preset="deep">深度调试</button>
+          <button type="button" class="mini-btn" data-preset="error">快速看错</button>
+          <button type="button" class="mini-btn" data-preset="perf">性能基线</button>
+        </div>
+      </div>
+      <div class="env-result" id="envResult" aria-live="polite">
+        <div class="er-title">🧾 当前生效效果</div>
+        <div class="er-row"><span class="er-k">日志根目录</span><span class="er-v"><code>/home/logs</code></span></div>
+        <div class="er-row"><span class="er-k">调试日志落盘</span><span class="er-v">INFO（1）</span></div>
+        <div class="er-row"><span class="er-k">Host 打屏</span><span class="er-v">WARNING / ERROR（2）</span></div>
+        <div class="er-row"><span class="er-k">Event 日志</span><span class="er-v">不参与级别过滤、不上屏</span></div>
+        <div class="er-note">这里的"调试日志落盘"只控制 <code>debug/</code> 调试日志；<code>run/</code> 日志固定 INFO，不受它影响。打屏取 global 与 stdout 的约束。</div>
+      </div>
+    </div>
+    <div class="srccap"><span>📌 <b>两组常用组合示例</b></span><span class="sub">global=3 + stdout=2 → 打屏 ERROR、落盘 ERROR；global=2 + stdout=3 → 打屏 ERROR、落盘 WARNING</span></div>
+  </div>
+
+  <div class="infopanel">
+    <p class="pt">🧪 推荐怎么配</p>
+    <div class="inforow"><span class="ic">🔍</span><p><b>功能排错</b>：<code>ASCEND_PROCESS_LOG_PATH=/home/logs</code>、<code>ASCEND_GLOBAL_LOG_LEVEL=1</code>、<code>ASCEND_LOG_PRINT_TO_STDOUT=2</code>。落盘有 INFO，屏幕只出 WARNING/ERROR，既能看到上下文，又不至于刷屏。</p></div>
+    <div class="inforow"><span class="ic">🔬</span><p><b>深度调试</b>：确实需要 DEBUG 时再设 <code>ASCEND_GLOBAL_LOG_LEVEL=0</code>；同时尽量只对问题模块使用 <code>ASCEND_MODULE_LOG_LEVEL</code>，避免全量 DEBUG 把性能拖垮。</p></div>
+    <div class="inforow"><span class="ic">⏱</span><p><b>性能基线</b>：<code>ASCEND_LOG_PRINT_TO_STDOUT=0</code>，不要开 INFO/DEBUG；并清除 <code>HCCL_TEST_PROFILING</code>。<code>ASCEND_GLOBAL_LOG_LEVEL=4</code> 可关闭调试日志，并按需把 <code>ASCEND_GLOBAL_EVENT_ENABLE=0</code>；run 日志固定 INFO、无法关闭。完整端到端性能要在关闭 Profiling 和日志生成（至少关掉调试日志与打屏）的条件下测。</p></div>
+  </div>
+
+  <h3>2.3 日志长什么样：一行拆成七段</h3>
+  <p>不同 CANN 版本格式会有差异，但核心字段基本一致。下面是一段真实日志（已精简）：</p>
+
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i> 示例日志片段（节选）<button type="button" class="copy-btn">复制</button></div>
+<pre>[INFO] HCCL(758573,gstool):2026-11-16-14:28:04.429.458 [ccu_kernel.cc:3052] [758573]Kernel inst 5
+[INFO] HCCL(758573,gstool):2026-11-16-14:28:04.429.461 [ccu_kernel.cc:3213] [758573][CcuKernel] lsx rep count 0 (reserve 0 instrs)
+[INFO] HCCL(758573,gstool):2026-11-16-14:28:04.429.463 [ccu_kernel.cc:3183] [758573][CcuKernel] cke wait rep count 1 (reserve 14 instrs)
+[INFO] HCCL(758573,gstool):2026-11-16-14:28:04.429.465 [ccu_kernel_mgr.cc:834] [758573][CcuKernelMgr][ReleaseInstrRes] userDevId[0], dieId[1], startId[0], count[35]
+[INFO] ASCENDCL(758573,gstool):2026-11-16-14:28:04.604.022 [device.cpp:540]758573 aclrtGetLogicDevIdByPhyDevIdImpl: start to execute aclrtGetLogicDevIdByPhyDevId, phyDevId is [0]
+[WARNING] HCCL(758573,gstool):2026-11-16-14:28:04.604.037 [base_comm_res_per_dev.cc:99] [758573][BaseCommResPerDevMgr][FindOrCreate] already deinited, reject creating device subtree, devPhyId[0].
+[ERROR] HCCL(758573,gstool):2026-11-16-14:28:04.604.042 [tp_mgr.cc:607] [758573][TpMgr][ReleaseTpAttr] failed, tp attr is not found, tpHandle[0x842400142000000].
+[INFO] ASCENDCL(758573,gstool):2026-11-16-14:28:04.604.045 [device.cpp:540]758573 aclrtGetLogicDevIdByPhyDevIdImpl: start to execute aclrtGetLogicDevIdByPhyDevId, phyDevId is [0]
+[WARNING] HCCL(758573,gstool):2026-11-16-14:28:04.604.050 [base_comm_res_per_dev.cc:99] [758573][BaseCommResPerDevMgr][FindOrCreate] already deinited, reject creating device subtree, devPhyId[0].
+[ERROR] HCCL(758573,gstool):2026-11-16-14:28:04.604.052 [tp_mgr.cc:607] [758573][TpMgr][ReleaseTpAttr] failed, tp attr is not found, tpHandle[0x842400142000000].
+[ERROR] HCCL(758573,gstool):2026-11-16-14:28:04.604.070 [tp_mgr.cc:397] [758573][TpMgr][ReleaseTpInfo] failed, tp info is not found, param[RaUbGetTpInfoParam[...]]</pre>
+  </div>
+
+  <div class="tbl-wrap">
+    <table class="tbl compact">
+      <thead><tr><th>片段</th><th>含义</th><th>排错时看什么</th></tr></thead>
+      <tbody>
+        <tr><td><code>[INFO]</code></td><td>日志级别：DEBUG / INFO / WARNING / ERROR</td><td>先看 ERROR / WARNING；但不要跳过 ERROR 前面的 INFO/WARNING 上下文</td></tr>
+        <tr><td><code>HCCL</code></td><td>模块名，还可能出现 <code>ASCENDCL</code>、<code>RUNTIME</code>、<code>GE</code> 等</td><td>确认是谁在报错：HCCL、Runtime，还是业务/框架</td></tr>
+        <tr><td><code>(758573,gstool)</code></td><td>进程 PID 与进程名</td><td>对上 rank / 节点 / 启动命令；多进程时不要把不同进程的日志混在一起</td></tr>
+        <tr><td><code>2026-11-16-14:28:04.429.458</code></td><td>时间戳（到微秒）</td><td>跨 rank 排序、找最早异常；注意跨节点时钟一致</td></tr>
+        <tr><td><code>[ccu_kernel.cc:3052]</code></td><td>源码文件与行号</td><td>快速定位代码位置；不同版本行号可能变化，以函数名/上下文为准</td></tr>
+        <tr><td><code>[758573]</code></td><td>线程 ID（tid）</td><td>同一线程的日志才是连续上下文；多线程并发时尤其重要</td></tr>
+        <tr><td><code>Kernel inst 5</code></td><td>日志正文</td><td>看关键字：阶段、对象、错误码、参数、句柄</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>2.4 日志侦探：这些 ERROR，能直接结案吗？</h3>
+  <p>看上面那段日志的后半段：<code>already deinited, reject creating device subtree</code> 的 WARNING 之后，紧跟着 <code>ReleaseTpAttr failed</code>、<code>ReleaseTpInfo failed</code> 的 ERROR，而且循环出现。它看起来很像"资源释放失败"，但先别急着下结论。</p>
+  <details class="reveal">
+    <summary>🔎 点开看解读：这些 ERROR 说明了什么、还不能说明什么</summary>
+    <ul>
+      <li><b>能说明</b>：这段日志发生在 <code>BaseCommResPerDevMgr</code> 的 <code>FindOrCreate</code> 与 <code>TpMgr</code> 的释放路径上，且出现 <code>already deinited</code>，很像<b>退出 / 清理阶段</b>的重复释放或"已去初始化后仍被调用"。</li>
+      <li><b>不能说明</b>：它不一定是整次故障的<b>首因</b>。如果进程在此之前已经因为别的错误开始退出，或正在被信号终止，这些释放失败可能只是级联噪声。</li>
+      <li><b>还要看</b>：这段日志之前的最早异常；进程的退出码 / 信号；同时间其他 rank 的日志；有没有 core。若这是 coredump 前的尾巴，先去看 Dump，而不是只改 <code>ReleaseTpAttr</code>。</li>
+      <li><b>结论写法</b>："退出阶段出现 <code>already deinited</code> 后重复释放 tp 属性；需结合更早日志 / core 判断是否为首因。" 这比"就是 TP 属性配置错误"严谨得多。</li>
+    </ul>
+  </details>
+  <div class="metaphor"><span class="t">🌰 打个比方</span>
+    一个人晕倒前把水杯打翻了。你看到的是"水杯碎了"，但根因可能是低血糖。日志里的后置 ERROR 就像碎掉的水杯——它是现场的一部分，不一定是起因。
+  </div>
+
+  <h3>2.5 五步读日志法：从"满屏 ERROR"到"一条证据链"</h3>
+  <ol>
+    <li><b>定范围</b>：先锁定节点、rank、PID、时间窗。不要一上来全盘 grep；先把出问题的进程和它对端圈出来。</li>
+    <li><b>找首错</b>：按时间排序看 ERROR / 故障码，但记住"最早报错"可能是"等待者"；继续找更早的 WARNING、停住者、异常退出。</li>
+    <li><b>定阶段</b>：用阶段关键字判断是通信域初始化、参数面建链，还是算子执行；这决定后面该查环境、网络还是执行。</li>
+    <li><b>读上下文</b>：沿同一 PID / tid 往前读，找最后一个成功动作、入参、句柄、error code、对端信息。</li>
+    <li><b>横向比</b>：把同轮各 rank 的入口日志、<code>Communicator Key Info</code>、<code>LocalRank Key Info</code>、<code>LinkInfo</code> 摆在一起，看谁先停、谁在等、谁的行为不一致。</li>
+  </ol>
+
+  <details class="ext-fold">
+    <summary><span>📚 扩展阅读：更多日志知识</span><span class="fold-hint">点击展开 / 收起</span></summary>
+    <div class="ext-body">
+  <h4>可直接复制的取证命令</h4>
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i> Shell · 日志取证（在每台节点上执行）<button type="button" class="copy-btn">复制</button></div>
+<pre># 日志根目录：优先级 ASCEND_PROCESS_LOG_PATH > ASCEND_WORK_PATH/log > $HOME/ascend/log
+if [ -n "${ASCEND_PROCESS_LOG_PATH:-}" ]; then
+  LOG_ROOT="$ASCEND_PROCESS_LOG_PATH"
+elif [ -n "${ASCEND_WORK_PATH:-}" ]; then
+  LOG_ROOT="$ASCEND_WORK_PATH/log"
+else
+  LOG_ROOT="$HOME/ascend/log"
+fi
+
+# 1) 先看目录结构：debug/run 下各有 plog 与 device-*
+find "$LOG_ROOT" -maxdepth 3 -type f | sort | head -60
+
+# 2) 按时间戳看所有 ERROR / 故障码（标准格式下时间戳位于第 2~4 个冒号字段）
+grep -Rh --include='*.log' -E '\[ERROR\]|EI[0-9]{4}|EJ[0-9]{4}' "$LOG_ROOT" | sort -t: -k2,4 | head -80
+
+# 3) 保留文件名，定位是哪台/哪个进程
+grep -RIn --include='*.log' -E '\[ERROR\]|EI[0-9]{4}|EJ[0-9]{4}' "$LOG_ROOT" | head -80
+
+# 4) 看阶段关键字：初始化 / 建链 / 执行
+grep -RIn --include='*.log' -E 'InitGroupStage|InitChannelStage|TaskExecStage|TaskExceptionHandler|FFTS\+ run failed|Task run failed' "$LOG_ROOT" | head -80
+
+# 5) 看通信域、rank、链路与生效的环境变量
+grep -RIn --include='*.log' -E 'Communicator Key Info|LocalRank Key Info|LinkInfo|HCCL_ENV|base_config|Env config' "$LOG_ROOT" | head -80
+
+# 6) 每个日志文件最后 3 行：快速找"谁最早停住"
+for f in $(find "$LOG_ROOT" -name '*.log' | sort); do
+  echo "=== $f"; tail -n 3 "$f"
+done | head -200</pre>
+  </div>
+
+  <div class="tbl-wrap">
+    <table class="tbl compact">
+      <thead><tr><th>阶段</th><th>日志关键词</th><th>高频故障码（摘录，按 950 表为主）</th><th>先查什么</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>通信域初始化</td>
+          <td><code>InitGroupStage</code>、<code>topoinfo</code>、<code>ranktable</code>、<code>RanktableConfig</code></td>
+          <td>EI0001（环境变量）、EI0004（ranktable 读取/解析）、EI0014 / EI0015（集群信息）、EI0019 / EI0020（端口绑定）</td>
+          <td>环境变量实际值、ranktable 内容、版本一致性；先看 <code>[HCCL_ENV]</code></td>
+        </tr>
+        <tr>
+          <td>参数面建链</td>
+          <td><code>InitChannelStage</code>、<code>transport</code>、<code>LinkInfo</code></td>
+          <td>EI0005（参数一致性）、EI0006 / EI0010（建链失败/超时）、EI0008（版本）、EI0011（内存资源）、EI0019 / EI0020（端口绑定）</td>
+          <td>全节点网络/端口/IP、rank 表、资源与版本；结合 <code>LinkInfo</code></td>
+        </tr>
+        <tr>
+          <td>算子执行</td>
+          <td><code>TaskExecStage</code>、<code>TaskExceptionHandler</code>、<code>FFTS+ run failed</code>、<code>Task run failed</code></td>
+          <td>EI0002（执行超时）、EI0003（入参）、EI0012（SDMA）、EI0013（CQE）</td>
+          <td>找最早停住/最晚到的 rank；看心跳、Notify 等待；必要时上 Profiling</td>
+        </tr>
+        <tr>
+          <td>退出 / 清理</td>
+          <td><code>already deinited</code>、<code>ReleaseTp...</code>、<code>HcclCommDestroy</code></td>
+          <td>—（可能是级联，不一定有独立故障码）</td>
+          <td>找更早的首错、退出码/信号、core；不要只改清理路径</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="srccap">
+    <span>📌 故障码按 950 系列表整理；同一码在不同产品上的阶段归属可能不同（如 A2/A3 下 EI0010 为 Server 内卡间建链失败、EI0011 归 InitGroupStage，且没有 EI0020）</span>
+    <span class="sub">现场请以所用产品的故障码表为准；本表只用于把日志现象快速分到"初始化 / 建链 / 执行 / 退出"四大阶段</span>
+  </div>
+
+  <div class="infopanel">
+    <p class="pt">🔑 日志里的"对号三件套"</p>
+    <div class="inforow"><span class="ic">🆔</span><p><code>[Communicator Key Info]</code> / <code>[LocalRank Key Info]</code> / <code>[LinkInfo]</code>：把通信域、本端 rank、device 与链路对起来。跨 rank 比较行为时先搜它们。</p></div>
+    <div class="inforow"><span class="ic">⚙️</span><p><code>[HCCL_ENV]</code>：HCCL 解析后的环境变量实际值（部分版本检索 <code>base_config</code> / <code>Env config</code>）。怀疑"环境变量没生效"时，先看这里，不要只信 shell 里的 <code>echo</code>。</p></div>
+    <div class="inforow"><span class="ic">🚪</span><p><code>Entry-Hccl...</code>：通信算子入口日志。开启 <code>HCCL_ENTRY_LOG_ENABLE=1</code> 后，可以在 run 日志里按 tag 对齐各 rank 的调用行为。</p></div>
+  </div>
+  
+    </div>
+  </details>
+
+  <div class="warn"><span class="t">⚠️ 日志开得越细，性能越可能被改变</span>
+    <code>ASCEND_GLOBAL_LOG_LEVEL=0</code>、<code>ASCEND_LOG_PRINT_TO_STDOUT=1</code>、<code>HCCL_DEBUG_CONFIG</code>、<code>HCCL_DIAGNOSE_ENABLE</code> 都会增加日志量或缓存开销。它们适合<b>复现和定位</b>，不适合拿来测最终性能。定位完记得清掉，再做一次干净基线。
+  </div>
+
+  <div class="keypoint"><span class="t">📌 日志章节小结</span>
+    <b>先看 run 对行为，再看 debug 追细节；先找阶段，再找首错；先看单进程上下文，再横向比全 rank。</b> 不要只拿一个节点、一个 ERROR、一个时间点就下结论。
+  </div>
+</section>
+
+<!-- ============ Profiling ============ -->
+<section class="card green" id="profiling">
+  <span class="sec-tag">工具 02 · 秒表 + 慢放</span>
+  <h2>📈 Profiling：把"时间花在哪"摊开来看</h2>
+  <p>日志能告诉你"做了什么"，但不擅长回答"到底慢在哪、在等谁、是不是某一轮抖了、是不是某张卡拖了后腿"。Profiling 把一次运行拆成时间线上的任务块：<b>每个块在哪个流（Plane）上、持续多久、前后依赖是什么</b>，一眼就能看见。看性能问题，第一把斧通常就是它。</p>
+
+  <div class="metaphor"><span class="t">🌰 打个比方</span>
+    日志像监控录像：能看到谁进了哪个房间、什么时候出来；Profiling 像给每个人配了秒表，还能把动作慢放。你会发现，有人不是"干活慢"，而是"站在门口等别人"——这就是 <code>Notify_Wait</code> 的价值。
+  </div>
+
+  <h3>3.1 开启、解析、打开：三步拿到 Timeline</h3>
+  <div class="tbl-wrap">
+    <table class="tbl compact">
+      <thead><tr><th>环境变量</th><th>作用</th><th>取值 / 默认</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><code>HCCL_TEST_PROFILING</code></td>
+          <td>是否开启 HCCL Test 的 Profiling 采集</td>
+          <td><b>0</b> 关闭（默认）；<b>1</b> 开启</td>
+          <td>这是 <b>HCCL Test 工具</b>的开关。训练/推理框架请使用框架或 msprof 对应的采集入口，不要直接套用这个变量。</td>
+        </tr>
+        <tr>
+          <td><code>HCCL_TEST_PROFILING_PATH</code></td>
+          <td>Profiling 输出目录</td>
+          <td>默认 <code>/var/log/npu/profiling</code>；可改为任意有权限的目录</td>
+          <td>目录不存在会自动创建；跨机时每台机器各自输出，需分别收集。</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="infopanel">
+    <p class="pt">📌 变量适用场景：别把 HCCL Test 开关用错</p>
+    <div class="inforow"><span class="ic">📄</span><p>这两个变量是 <b>HCCL Test 工具</b>的开关，不是训练 / 推理框架的通用采集入口。若你用的是训练 / 推理框架，请使用框架或 msprof 对应的采集入口；若用 <code>hccl_test</code>，直接按本节做。</p></div>
+  </div>
+
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i> Shell · 开启 Profiling 并运行 HCCL Test<button type="button" class="copy-btn">复制</button></div>
+<pre># 1) 开启 Profiling（仅 HCCL Test 场景）
+export HCCL_TEST_PROFILING=1
+export HCCL_TEST_PROFILING_PATH=/home/profiling
+
+# 2) 运行基于 HCCL 通信库的测试（以 all_reduce_test 为例）
+cd "$ASCEND_HOME_PATH/tools/hccl_test/bin"
+mpirun -n 8 ./all_reduce_test -b 64K -e 64K -d fp32 -w 10 -n 20 -c 1 -p 8
+
+# 3) 解析并导出
+msprof --export=on --output=/home/profiling
+
+# 若 export 后没有生成 JSON，先解析再导出
+# msprof --parse=on  --output=/home/profiling
+# msprof --export=on --output=/home/profiling</pre>
+  </div>
+
+  <p>解析完成后，目标文件通常在类似路径：</p>
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i> 目标文件路径示例<button type="button" class="copy-btn">复制</button></div>
+<pre>/home/profiling/PROF_000001_20261118204444772_02664555MDJCAGFP/mindstudio_profiler_output/msprof_20261118205134.json</pre>
+  </div>
+
+  <div class="infopanel">
+    <p class="pt">🖥 用什么打开 Timeline？</p>
+    <div class="inforow"><span class="ic">🧰</span><p><b>MindStudio Insight（推荐）</b>：从 <a href="https://gitcode.com/Ascend/msinsight/releases" target="_blank" rel="noopener">msinsight releases</a> 获取；仓库内也有使用教程。</p></div>
+    <div class="inforow"><span class="ic">🌐</span><p><b>浏览器 tracing</b>：Edge 可尝试 <code>edge://tracing</code>，Chrome 可尝试 <code>chrome://tracing</code>，加载导出的 JSON。较新版本浏览器可能已移除 tracing 页面，此时优先用 MindStudio Insight / Perfetto。</p></div>
+    <div class="inforow"><span class="ic">📦</span><p><b>注意版本匹配</b>：Profiling 数据与 CANN / msprof 版本相关；升级 CANN 后旧数据可能无法解析，尽量用采集时同版本的解析工具。</p></div>
+  </div>
+
+  <div class="warn"><span class="t">⚠️ Profiling 本身有开销</span>
+    采集、落盘、解析都会影响运行时间。Profiling 适合回答"时间花在哪、在等谁"，不适合直接当作最终端到端性能。要报性能数字时，<b>关掉 Profiling 和日志生成</b>，在干净环境重新测一遍。
+  </div>
+
+  <h3>3.2 读懂 Communication 行：31 个实验块</h3>
+  <p><b>看集合通信问题一般看 Communication，这一行右侧的每一个块代表 hccl test 的每次实验</b>。默认情况下，<b>前 10 个是预热，后面 20 个是正式运行，最后 1 个是校验</b>。把鼠标悬停在块上可看名称；点击下面的实验块可切换轮次标签与解读——各轮共用同一套示意任务排布，真实 Timeline 中每轮任务会变化：</p>
+
+  <div class="stage">
+    <h4>📈 Timeline 实验室：Communication 行与 Plane 编排 <span class="pill">点击实验块 / 任务块 / 图例</span></h4>
+    <div class="tl-top">
+      <div class="tl-row">
+        <div class="tl-label"><b>Communication</b>HCCL 行</div>
+        <div class="tl-track exp-track" id="expTrack" role="group" aria-label="31 个实验块"></div>
+      </div>
+    </div>
+    <div class="tl-meta">
+      <span class="exp-badge formal" id="expBadge" aria-live="polite">F1 · 正式运行 1/20</span>
+      <span class="exp-hint" id="expHint" aria-live="polite">正式轮（默认 20 轮）用于统计与对比；同组内应相对稳定。</span>
+      <div class="tl-nav">
+        <button type="button" class="btn btn-ghost" id="expPrev">◀ 上一轮</button>
+        <button type="button" class="btn btn-ghost" id="expNext">下一轮 ▶</button>
+      </div>
+    </div>
+    <div class="tl-legend" id="taskLegend" role="group" aria-label="任务图例，点击筛选">
+      <button type="button" class="legend-item on" data-task="notify-wait"><span class="sw" style="background:#a78bfa"></span>Notify_Wait</button>
+      <button type="button" class="legend-item" data-task="notify-record"><span class="sw" style="background:#c4b5fd"></span>Notify_Record</button>
+      <button type="button" class="legend-item" data-task="memcpy"><span class="sw" style="background:#94a3b8"></span>Memcpy</button>
+      <button type="button" class="legend-item" data-task="ub"><span class="sw" style="background:#38bdf8"></span>UB write / read</button>
+      <button type="button" class="legend-item" data-task="reduce"><span class="sw" style="background:#34d399"></span>Reduce</button>
+    </div>
+    <div class="tl-planes" id="tlPlanes" role="group" aria-label="Plane 任务排布"></div>
+    <noscript><div class="narr">⚠️ 当前浏览器未启用 JavaScript，Timeline 实验室无法渲染。请在启用 JavaScript 后刷新页面，或直接阅读正文中的 10 + 20 + 1 说明。</div></noscript>
+    <div class="task-detail" id="taskDetail" aria-live="polite">
+      <div class="td-title"><span style="color:#a78bfa">●</span> Notify_Wait</div>
+      <div class="td-row"><span class="td-k">它在干什么：</span>等待对端 rank 或本端其他流的 Notify 置位，然后清零；表示执行依赖。</div>
+      <div class="td-row"><span class="td-k">看什么：</span>等待时长是否明显长于其他 rank；它等的那个任务是否在别的 Plane 或别的 rank 上晚到。</div>
+      <div class="td-row td-warn">别误读：等待时间算在算子耗时里，但它是"等"，不一定是"传"。</div>
+    </div>
+    <div class="srccap">
+      <span>📌 <b>示意编排</b>：31 块 = W1~W10 预热 + F1~F20 正式 + C 校验；各轮共用同一套示意任务排布</span>
+      <span>🧩 任务名参考 <code>hcomm/src/base_comm/dfx/aicpu/dfx_profiling_handler_lite.cc</code></span>
+      <span class="sub">Plane 内任务排布为教学简化，非某个版本的精确编排；实际以现场 Timeline 为准</span>
+    </div>
+  </div>
+
+  <p>这张图里有三个关键点：</p>
+  <ul>
+    <li><b>块数不是随便来的</b>：默认 10 + 20 + 1 = 31 块；改了 <code>-w</code>、<code>-n</code> 后块数会变。<code>-c</code> 是校验模式（0=关闭、1=静默、2=详细，默认 1）：只有 <code>-c 0</code> 会少一个校验块；<code>-c 2</code> 不会多出块，只是校验输出更详细。</li>
+    <li><b>Plane 是实际执行的流</b>：<code>Plane0</code> 一般是主流、不做操作，后面的流各有各的通信作用；不同版本/算法/引擎的编排会不同，别把示意图当固定答案。</li>
+    <li><b>每个块是一次实验</b>：看性能先选<b>正式轮</b>；预热轮是让链路、缓存、页表进入稳态，校验轮在正式轮后再跑一次并检查结果（<code>-c 1</code> 静默、<code>-c 2</code> 详细；只跑一个校验块），都不适合算性能均值。</li>
+  </ul>
+
+  <h3>3.3 任务图鉴：Timeline 里那些块到底在干嘛</h3>
+  <p>常见任务大致可以归为五类，HCOMM 源码里还有更细的任务名，跨机还会看到 <code>RDMASend</code>。下面把"常见叫法"和"源码名"对上号，方便你在真实 Timeline 里认人：</p>
+
+  <div class="tbl-wrap">
+    <table class="tbl compact">
+      <thead><tr><th>常见叫法</th><th>源码任务名（示例）</th><th>在干什么</th><th>排错时看什么</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>Notify wait</td>
+          <td><code>Notify_Wait</code></td>
+          <td>等待其他 rank 或本端其他流的开始信号，表示执行依赖</td>
+          <td>等待是否异常长；它在等谁；是否只有快卡在等</td>
+        </tr>
+        <tr>
+          <td>Notify Record</td>
+          <td><code>Notify_Record</code></td>
+          <td>发出通知，让依赖此结果的任务继续</td>
+          <td>通知是否发得晚；对应等待方是否被卡住</td>
+        </tr>
+        <tr>
+          <td>Memcpy</td>
+          <td><code>Memcpy</code></td>
+          <td>数据本地拷贝，常见于算子开始/结束时的首尾拷贝（各种 buffer 之间）；也用于定制机型的 PCIe 数据传输</td>
+          <td>首尾拷贝是否异常大；是否被 Host/PCIe 拖慢</td>
+        </tr>
+        <tr>
+          <td>UB write or read / ub inline write</td>
+          <td><code>Ub_Write_Or_Read</code>、<code>Ub_Inline_Write</code> 等</td>
+          <td>数据经 UB 链路跨 NPU 搬运</td>
+          <td>跨卡数据搬运耗时、带宽、是否稳定</td>
+        </tr>
+        <tr>
+          <td>带 Reduce 的（reduce with notify / inline reduce）</td>
+          <td><code>Reduce_Inline</code>、<code>Reuce_With_Notify</code>（源码拼写如此）</td>
+          <td>规约操作</td>
+          <td>规约阶段耗时；与数据量、算法、是否 inline 的关系</td>
+        </tr>
+        <tr>
+          <td>（跨机场景会看到）</td>
+          <td><code>RDMASend</code></td>
+          <td>跨节点 RoCE 发送；可能只是 4 字节同步，也可能携带真实数据</td>
+          <td>看数据大小区分"同步"与"搬数据"；真实通信时间还要看后续 Notify wait</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="infopanel">
+    <p class="pt">🔤 关于任务名</p>
+    <div class="inforow"><span class="ic">📄</span><p>任务名映射来自 HCOMM 的 <code>dfx_profiling_handler_lite.cc</code>，例如 <code>Memcpy</code>、<code>RDMASend</code>、<code>Reduce_Inline</code>、<code>Reduce_TBE</code>、<code>Notify_Record</code>、<code>Notify_Wait</code>、<code>Send_Notify</code>、<code>Send_Payload</code>、<code>Write_With_Notify</code>、<code>Ub_Inline_Write</code>、<code>Ub_Reduce_Inline</code>、<code>Ub_Write_Or_Read</code>、<code>Reuce_With_Notify</code> 等。</p></div>
+    <div class="inforow"><span class="ic">🔍</span><p>不同版本、不同算法/引擎可能使用不同的任务名。看到陌生名字时，先在 HCOMM / HCCL 源码里搜这个字符串，再判断它属于"同步、搬运、规约、通知"中的哪一类。</p></div>
+    <div class="inforow"><span class="ic">📌</span><p><code>Notify_Record</code> 常与 <code>Notify_Wait</code> 成对出现，跨机时也可能以 <code>RDMASend（notify record）</code> 的形式出现。本页交互实验把通知单独画成块，方便理解依赖关系。</p></div>
+  </div>
+
+  <h3>3.4 性能分析四看：预期、稳定、对称、构成</h3>
+  <p>看性能有三个最朴素的问题：<b>某操作时间是否与预期相符、是否一直稳定、是否与对称卡时间接近</b>。再补一个"构成"——时间到底花在等待还是搬运上。合起来就是"四看"：</p>
+
+  <div class="infopanel">
+    <p class="pt">🔭 看 Profiling 的四个镜头</p>
+    <div class="inforow"><span class="ic">🎯</span><p><b>看预期</b>：和理论值、历史值、同配置基线比。总时长不对时，先拆成"等待 + 搬运 + 规约 + 首尾拷贝"，看是哪一段超了。</p></div>
+    <div class="inforow"><span class="ic">📊</span><p><b>看稳定</b>：只看正式轮（默认 20 轮）。每轮都慢，还是偶发尖刺？偶发尖刺要结合时间点、其他 rank、系统事件一起看；不要用一次异常轮代表全部。</p></div>
+    <div class="inforow"><span class="ic">⚖️</span><p><b>看对称</b>：把同一轮各 rank 的同名任务摆在一起。差异大时，先找"谁开始得晚、谁结束得晚"，而不是只看谁的算子总时长最长。</p></div>
+    <div class="inforow"><span class="ic">🧩</span><p><b>看构成</b>：<code>Notify_Wait</code> 长还是数据任务长？等待长通常指向依赖/慢卡；数据任务长再看带宽、链路、拥塞、算法。</p></div>
+  </div>
+
+  <div class="keypoint"><span class="t">📌 快慢卡：长 Notify_Wait 的那张卡，可能不是"慢卡"</span>
+    如果 rank 0 的 <code>Notify_Wait</code> 很长、而 rank 7 的通信任务开始得更晚，那么 rank 0 可能是<b>快卡在等慢卡</b>；<code>Notify_Wait</code> 被算进了 rank 0 的算子耗时，看起来像 rank 0 慢，实际要查 rank 7 的前置计算 / 下发。判断时至少看两样：<b>同轮各 rank 的开始/结束时间</b>，以及<b>等待方在等谁</b>。不要只比较算子总时长。
+  </div>
+
+  <div class="warn"><span class="t">⚠️ 一个数秒的等待，不一定是"卡死"</span>
+    在跨机场景，如果看到某个 <code>Notify_Wait</code> 异常长（例如接近数秒），除了慢卡，还要考虑传输链路上的重传/拥塞。同时结合其他 rank 的 Timeline 和日志判断，不要只凭一个数字下结论。
+  </div>
+
+  <h3>3.5 做一次可信的性能对比</h3>
+  <div class="checklist">
+    <div class="ch">✅ 对比实验检查单</div>
+    <label class="checkline"><input type="checkbox"><span>同一套环境：CANN / HCCL / HCOMM / 驱动 / 拓扑 / 网卡配置一致。</span></label>
+    <label class="checkline"><input type="checkbox"><span>同一数据量、数据类型、规约操作、算法/引擎、rank 数；一次只改一个变量。</span></label>
+    <label class="checkline"><input type="checkbox"><span>使用正式轮（默认 20 轮）做统计；预热与校验轮单独看待。</span></label>
+    <label class="checkline"><input type="checkbox"><span>全量 rank 采集；至少对比"出问题的 rank"和"对称卡"。</span></label>
+    <label class="checkline"><input type="checkbox"><span>排错态与性能态分开：测端到端时关闭 Profiling、调试日志和打屏（run 日志固定 INFO）。</span></label>
+    <label class="checkline"><input type="checkbox"><span>保留原始 Timeline JSON 与采集命令；结论能复现。</span></label>
+  </div>
+
+  <div class="keypoint"><span class="t">📌 Profiling 章节小结</span>
+    <b>先选正式轮，再看四件事：预期、稳定、对称、构成。</b> 看到长等待，先问"它在等谁"；看到某张卡慢，先问"它是真慢，还是在等别人"。最后记住：Profiling 是定位工具，不是最终性能数字的来源。
+  </div>
+</section>
+
+<!-- ============ Dump ============ -->
+<section class="card orange" id="dump">
+  <span class="sec-tag">工具 03 · 封存现场</span>
+  <h2>💣 Dump：把崩溃现场留下来</h2>
+  <p>Dump 不止一种，<b>coredump 只是其中一种</b>；本章讲集合通信排错里常用的默认 coredump。发生 coredump 后，用 CANN 包中的 <code>.so</code> 文件解析即可。</p>
+
+  <h3>4.1 core 是什么：崩溃瞬间的"内存快照"</h3>
+  <p>当进程收到 <code>SIGSEGV</code>、<code>SIGABRT</code> 等信号而终止时，操作系统可以把进程地址空间、寄存器、线程状态、已加载共享库等信息写进 core 文件。它相当于在崩溃瞬间给进程拍了一张"全景照片"：<b>你可以在事后用 gdb 回到那个瞬间，看每个线程停在哪、调用栈是什么、局部变量是什么</b>。</p>
+  <div class="metaphor"><span class="t">🌰 打个比方</span>
+    日志是"行车记录仪"，core 是"事故现场封条"。行车记录仪能告诉你之前发生了什么，但未必拍得到撞击瞬间；core 能让你在事后重新走进现场，看每一块碎片的位置。两者配合，才能既知道"怎么撞的"，又知道"撞在哪"。
+  </div>
+
+  <h3>4.2 先封存，再解析：四步留住现场</h3>
+  <div class="dumpflow">
+    <div class="dstep"><div class="di">🧊</div><b>1. 冻结现场</b><span>记录退出码、信号与时间；先别清理、别升级</span></div>
+    <div class="arrow">➜</div>
+    <div class="dstep"><div class="di">📦</div><b>2. 收集证据</b><span>core + 原可执行文件 + 全部 CANN/HCCL/HCOMM <code>.so</code> + 日志 + 环境</span></div>
+    <div class="arrow">➜</div>
+    <div class="dstep"><div class="di">🔧</div><b>3. 匹配符号</b><span>用<b>同一套</b>二进制和库解析；确认 <code>info sharedlibrary</code></span></div>
+    <div class="arrow">➜</div>
+    <div class="dstep"><div class="di">🧩</div><b>4. 对照日志</b><span>把栈帧对回最后日志、阶段、线程和操作</span></div>
+  </div>
+
+  <div class="checklist">
+    <div class="ch">📋 core 现场封存清单</div>
+    <label class="checkline"><input type="checkbox"><span><b>core 文件</b>：<code>core</code> / <code>core.&lt;pid&gt;</code> / 其他由 <code>core_pattern</code> 生成的文件；确认大小与时间。</span></label>
+    <label class="checkline"><input type="checkbox"><span><b>原可执行文件</b>：触发崩溃的那一个，不要用重新编译后的版本。</span></label>
+    <label class="checkline"><input type="checkbox"><span><b>全部相关 <code>.so</code></b>：CANN、HCCL、HCOMM、驱动用户态库、业务自己的库；记录路径与版本。</span></label>
+    <label class="checkline"><input type="checkbox"><span><b>精确版本</b>：CANN 版本、HCCL / HCOMM 分支与 commit、驱动版本；自编译的记 commit 和编译选项。</span></label>
+    <label class="checkline"><input type="checkbox"><span><b>运行环境</b>：启动命令、环境变量（尤其日志 / Profiling / 拓扑相关）、容器镜像、节点与 rank 映射。</span></label>
+    <label class="checkline"><input type="checkbox"><span><b>日志与输出</b>：stdout/stderr、debug + run、退出码 / 信号、最后几行日志。</span></label>
+    <label class="checkline"><input type="checkbox"><span><b>系统信息</b>：<code>uname -a</code>、<code>ulimit -c</code>、<code>cat /proc/sys/kernel/core_pattern</code>、磁盘余量。</span></label>
+  </div>
+
+  <h3>4.3 用 gdb 读 core：命令与顺序</h3>
+  <p>如果系统还没有生成 core，先确认 core 开关；如果已经拿到 core，直接进入 gdb。下面是最小可用流程（<code>gdb</code> 需在解析机上安装；没有 gdb 时，先在有 gdb 的机器上用同一套二进制与库解析）：</p>
+
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i> Shell · 确认 core 并进入 gdb<button type="button" class="copy-btn">复制</button></div>
+<pre># 0) 确认 core 开关与落盘规则
+ulimit -c unlimited                 # 当前 shell 生效；已运行进程需在启动前设置
+cat /proc/sys/kernel/core_pattern   # 看 core 写到哪里、叫什么名字
+file core*                          # 确认 core 属于哪个可执行文件、什么信号
+
+# 1) 用原可执行文件加载 core（若实际文件名不是 core，替换成 file core* 看到的文件）
+gdb -q ./all_reduce_test core
+
+# 2) gdb 内：先让符号路径对上 CANN 库
+(gdb) set pagination off
+(gdb) set solib-search-path /usr/local/Ascend/cann/lib64
+(gdb) info sharedlibrary             # 检查每个 .so 是否从预期路径加载
+
+# 3) 看当前线程与全部线程
+(gdb) bt
+(gdb) thread apply all bt
+
+# 4) 定位到可疑帧，看局部变量与参数
+(gdb) frame 2
+(gdb) info args
+(gdb) info locals</pre>
+  </div>
+  <div class="srccap">
+    <span>📌 CANN 库路径以现场为准：常见为 <code>$ASCEND_HOME_PATH/cann/lib64</code> 或安装目录下的 <code>lib64</code></span>
+    <span class="sub">如果 core 来自另一台机器，可能还需要 <code>set sysroot</code> 或把原路径下的库补齐；<code>info sharedlibrary</code> 里出现 <code>No such file</code> 时先补库，不要硬读</span>
+  </div>
+
+  <p>读栈时，建议按这个顺序：</p>
+  <div class="stack">
+    <div class="frame top">#0 raise() / abort() / 信号处理函数 <small>最顶层，常见于崩溃"报信"</small></div>
+    <div class="frame">#1 ... <small>运行时 / 标准库的包装层</small></div>
+    <div class="frame hot">#2 ... HCCL / HCOMM / 业务调用帧 <small>先找这一层，对回日志</small></div>
+    <div class="frame">#3 ... 更深调用链 <small>继续往下，直到能解释"为什么走到这里"</small></div>
+  </div>
+  <ul>
+    <li><b>不要只看 <code>#0</code></b>：很多崩溃的 <code>#0</code> 只是 <code>raise</code> / <code>abort</code>，真正触发点在下几层；但也不要一路狂翻，先找<b>第一个业务或 HCCL/HCOMM 帧</b>。</li>
+    <li><b>多线程看全部</b>：<code>thread apply all bt</code> 能看出是否有线程卡在锁、等待或另一个调用链上；当前线程不一定是"罪魁祸首"。</li>
+    <li><b>把栈和日志对上</b>：栈里的函数名 / 文件名 / 行号，应该能和最后几条日志互相解释。如果对不上，先怀疑库版本或符号不匹配。</li>
+    <li><b>看参数与对象</b>：<code>info args</code> / <code>info locals</code> 可以看句柄、指针、长度、rank 等；遇到空指针、越界、句柄非法时，这些信息比"崩了"有用得多。它们依赖调试符号；被 strip 的库可能只显示地址或寄存器，先用 <code>bt</code> / <code>info sharedlibrary</code> 确认符号是否完整。</li>
+  </ul>
+
+  <h3>4.4 如果 core 没生成：先别怀疑"没崩溃"</h3>
+  <p>"Segmentation fault (core dumped)" 只表示系统尝试转储；文件不一定真的落在你能看到的地方。按下面顺序排查：</p>
+  <ol>
+    <li><b><code>ulimit -c</code></b>：是否为 0？注意 <code>ulimit</code> 是进程级继承的，要在<b>启动进程的那个 shell / 容器</b>里设置，而不是事后在另一个终端里设。</li>
+    <li><b><code>core_pattern</code></b>：core 可能被写到别的目录，或交给 <code>systemd-coredump</code> 等工具；看 <code>cat /proc/sys/kernel/core_pattern</code>。如果是管道交给系统服务，可用 <code>coredumpctl list</code> / <code>coredumpctl gdb</code> 查找（视系统而定）。</li>
+    <li><b>容器 / 权限 / 磁盘</b>：容器内 <code>ulimit</code>、挂载目录、写权限、磁盘余量都可能让 core 写不出来。</li>
+    <li><b>不是所有退出都有 core</b>：被 OOM killer 杀、被 <code>kill -9</code>、或某些信号处理方式，可能不产生 core；看 <code>dmesg</code> 是否有 OOM / 段错误记录。</li>
+    <li><b>信号处理冲突</b>：CANN trace 默认会注册一组信号处理函数，把异常堆栈记录到 <code>stackcore_tracer_*.txt</code>。如果业务自己也注册了这些信号（例如 JVM），可能冲突；可设置 <code>ASCEND_COREDUMP_SIGNAL=none</code> 关闭 trace 的信号注册，避免冲突。代价是 trace 不再生成 <code>stackcore_tracer_*.txt</code>，需要靠系统 core 或其他方式定位。</li>
+  </ol>
+
+  <div class="infopanel">
+    <p class="pt">🧵 轻量级 core：stackcore_tracer_*.txt</p>
+    <div class="inforow"><span class="ic">📄</span><p>trace 机制在进程崩溃或收到异常信号时，会把异常堆栈记录到 <code>stackcore_tracer_{signal}_{tid}_{program_name}_{time}.txt</code>，包括栈帧地址和基地址。它不是完整 coredump，需要借助 <code>asys</code> 工具解析（参见 CANN oam-tools 的 asys 文档）。</p></div>
+    <div class="inforow"><span class="ic">🧭</span><p>如果既有系统 core，又有 <code>stackcore_tracer_*.txt</code>，优先用系统 core + 匹配 <code>.so</code> 还原完整调用栈；轻量级文件可作为辅助证据。</p></div>
+  </div>
+
+  <h3>4.5 读 core 的三个常见坑</h3>
+  <div class="triage-grid">
+    <div class="triage-cell risk">
+      <h4>⚠️ 用错二进制 / .so</h4>
+      <p>重新编译、升级 CANN、切分支后再解析旧 core，栈可能"看起来有，但全是错的"。先核对 <code>info sharedlibrary</code> 与版本；必要时从备份恢复同一套库。</p>
+    </div>
+    <div class="triage-cell risk">
+      <h4>⚠️ 只保留 core，没有保留日志</h4>
+      <p>core 能告诉你"崩在哪"，但不一定告诉你"为什么走到这里"。没有最后日志、环境、命令，很难把栈帧对回具体 rank 和操作。</p>
+    </div>
+    <div class="triage-cell risk">
+      <h4>⚠️ 把轻量级 trace 当完整 core</h4>
+      <p><code>stackcore_tracer_*.txt</code> 是轻量级堆栈记录，不是完整 coredump；需要借助 <code>asys</code> 解析，不能直接拿 gdb 当完整 core 读。</p>
+    </div>
+    <div class="triage-cell">
+      <h4>✅ 建议的归档方式</h4>
+      <p>把 core、可执行文件、<code>.so</code>、日志、版本、命令和环境变量放在同一个归档目录，写一份 <code>README.txt</code> 说明来源与时间；避免只发一个孤零零的 core。</p>
+    </div>
+  </div>
+
+  <div class="keypoint"><span class="t">📌 Dump 章节小结</span>
+    <b>先封存，再解析：</b>Host 崩了用 coredump（对齐符号再看栈）；core 能告诉你"崩在哪"，日志能告诉你"为什么走到这里"；两者对上，结论才站得住。
+  </div>
+</section>
+
+<!-- ============ 三板斧合体 ============ -->
+<section class="card" id="kit">
+  <span class="sec-tag">工具合体 · 从现场到结论</span>
+  <h2>🧰 三板斧合体：一条完整的排错流水线</h2>
+  <p>单独会用三把斧还不够。真实故障里，往往是<b>日志先发现异常 → Profiling 确认谁在等谁 → Dump 解释崩溃点</b>，或者<b>Dump 先给出崩溃栈 → 日志补上最后动作 → Profiling 验证时间线</b>。下面把流程固化成五步。</p>
+
+  <h3>五步流水线</h3>
+  <div class="dumpflow">
+    <div class="dstep"><div class="di">🧊</div><b>1. 保现场</b><span>命令、退出码、stdout、日志、Profiling、core（coredump）、版本；先备份</span></div>
+    <div class="arrow">➜</div>
+    <div class="dstep"><div class="di">🩺</div><b>2. 定症状</b><span>报错 / 卡住 / 变慢 / 崩溃；是功能、异常用例还是性能目标</span></div>
+    <div class="arrow">➜</div>
+    <div class="dstep"><div class="di">🧾</div><b>3. 取证据</b><span>日志全量；Profiling 全 rank；core + 符号；横向与纵向对照</span></div>
+    <div class="arrow">➜</div>
+    <div class="dstep"><div class="di">🔬</div><b>4. 找首因</b><span>阶段 → 首错 → 最早停住者 → 等待关系 → 崩溃栈</span></div>
+    <div class="arrow">➜</div>
+    <div class="dstep"><div class="di">✅</div><b>5. 验证收口</b><span>最小复现、一次只改一个变量、干净基线、把证据归档</span></div>
+  </div>
+
+</section>
+
+<!-- ============ 课后练习 ============ -->
+<section class="card" id="exercises">
+  <span class="sec-tag">检查一下 · 9 道题</span>
+  <h2>✍️ 课后练习：把"手感"练出来</h2>
+  <p>点击选项会立刻判断对错并给出解析。建议先不看正文，凭直觉做一遍；做错的题回到对应章节再读一次。</p>
+  <noscript><div class="warn"><span class="t">⚠️ 未启用 JavaScript</span>选项不可点击；所有题目的解析已直接展开，可先阅读解析再启用 JavaScript 作答。</div></noscript>
+
+  <div class="quiz">
+    <div class="qtitle"><span class="qn">1</span>已经设置了 <code>ASCEND_PROCESS_LOG_PATH=/data/hccl_logs</code>，同时设置了 <code>ASCEND_WORK_PATH=/data/work</code>，日志根目录会落在哪？</div>
+    <div class="opts">
+      <div class="opt" data-ok="0"><span class="tag">A</span><code>/data/work/log</code></div>
+      <div class="opt" data-ok="1"><span class="tag">B</span><code>/data/hccl_logs</code></div>
+      <div class="opt" data-ok="0"><span class="tag">C</span><code>$HOME/ascend/log</code></div>
+      <div class="opt" data-ok="0"><span class="tag">D</span><code>/var/log/npu</code></div>
+    </div>
+    <div class="explain" aria-live="polite"><b>解析：</b>路径优先级是 <code>ASCEND_PROCESS_LOG_PATH</code> &gt; <code>ASCEND_WORK_PATH</code>（其下 <code>log</code>）&gt; <code>$HOME/ascend/log</code>。前两者同时设置时，前者优先。</div>
+  </div>
+
+  <div class="quiz">
+    <div class="qtitle"><span class="qn">2</span>设置 <code>ASCEND_GLOBAL_LOG_LEVEL=1</code>、<code>ASCEND_LOG_PRINT_TO_STDOUT=2</code>，下列效果正确的是？</div>
+    <div class="opts">
+      <div class="opt" data-ok="1"><span class="tag">A</span>应用日志落盘 INFO；打屏 WARNING / ERROR</div>
+      <div class="opt" data-ok="0"><span class="tag">B</span>落盘 WARNING；打屏 INFO</div>
+      <div class="opt" data-ok="0"><span class="tag">C</span>落盘 DEBUG；打屏全部</div>
+      <div class="opt" data-ok="0"><span class="tag">D</span>落盘 ERROR；打屏关闭</div>
+    </div>
+    <div class="explain" aria-live="polite"><b>解析：</b>落盘级别由 <code>ASCEND_GLOBAL_LOG_LEVEL=1</code> 决定，即 INFO；打屏级别取它与 <code>ASCEND_LOG_PRINT_TO_STDOUT=2</code> 中较高者，即 WARNING / ERROR。注意：1 是 INFO，2 是 WARNING，不要记反。</div>
+  </div>
+
+  <div class="quiz">
+    <div class="qtitle"><span class="qn">3</span>跨机任务报超时，你要收日志。下面哪种做法最合理？</div>
+    <div class="opts">
+      <div class="opt" data-ok="0"><span class="tag">A</span>只收报错节点，且只收 debug</div>
+      <div class="opt" data-ok="1"><span class="tag">B</span>收全部节点，debug + run，plog + device，并保留 stdout / 退出码</div>
+      <div class="opt" data-ok="0"><span class="tag">C</span>只收全部节点的 run，debug 太占空间</div>
+      <div class="opt" data-ok="0"><span class="tag">D</span>只收 rank 0 的日志，因为它是主 rank</div>
+    </div>
+    <div class="explain" aria-live="polite"><b>解析：</b>集合通信是全局协同行为；超时可能是等待者报的，根因在对端更早的日志里。要全节点、全 rank、debug + run、plog + device，并保留 stdout / 退出码。</div>
+  </div>
+
+  <div class="quiz">
+    <div class="qtitle"><span class="qn">4</span>HCCL Test 默认参数下，Timeline 的 31 个实验块中，哪一段最适合用于性能统计？</div>
+    <div class="opts">
+      <div class="opt" data-ok="0"><span class="tag">A</span>最前面的 10 个预热轮</div>
+      <div class="opt" data-ok="1"><span class="tag">B</span>中间的 20 个正式轮</div>
+      <div class="opt" data-ok="0"><span class="tag">C</span>最后 1 个校验轮</div>
+      <div class="opt" data-ok="0"><span class="tag">D</span>全部 31 个块的平均值</div>
+    </div>
+    <div class="explain" aria-live="polite"><b>解析：</b>默认 <code>-w 10 -n 20 -c 1</code>：前 10 个是预热，中间 20 个是正式运行，最后 1 个是校验。预热用于进入稳态，校验轮在正式轮后再跑一次并检查结果，都不应混入性能均值。</div>
+  </div>
+
+  <div class="quiz">
+    <div class="qtitle"><span class="qn">5</span>某 rank 的 <code>Notify_Wait</code> 特别长，最合理的下一步是？</div>
+    <div class="opts">
+      <div class="opt" data-ok="0"><span class="tag">A</span>直接判定网络丢包，先换交换机</div>
+      <div class="opt" data-ok="1"><span class="tag">B</span>对照同轮其他 rank 的开始 / 结束时间，找它等谁，再查晚到者</div>
+      <div class="opt" data-ok="0"><span class="tag">C</span>只看该 rank 的数据任务带宽</div>
+      <div class="opt" data-ok="0"><span class="tag">D</span>关闭 Profiling 后重跑，问题就消失了</div>
+    </div>
+    <div class="explain" aria-live="polite"><b>解析：</b><code>Notify_Wait</code> 表示依赖等待，等待时间会被算进算子耗时。它可能是快卡在等慢卡；要先找"等谁"和"谁晚到"，再判断是前置计算、下发还是链路问题。</div>
+  </div>
+
+  <div class="quiz">
+    <div class="qtitle"><span class="qn">6</span>进程 core dumped 后，下面哪组材料最有利于还原调用栈？</div>
+    <div class="opts">
+      <div class="opt" data-ok="0"><span class="tag">A</span>只保留 core，重新编译后再解析</div>
+      <div class="opt" data-ok="1"><span class="tag">B</span>core + 原可执行文件 + 匹配的 CANN/HCCL/HCOMM <code>.so</code> + 版本 / 环境</div>
+      <div class="opt" data-ok="0"><span class="tag">C</span>core + 最新 master 的 <code>.so</code></div>
+      <div class="opt" data-ok="0"><span class="tag">D</span>有日志就够了，不需要 core</div>
+    </div>
+    <div class="explain" aria-live="polite"><b>解析：</b>core 只是内存快照；要还原栈，必须用同一套可执行文件、同一套 <code>.so</code> 和符号。重新编译、升级或用最新 master 的库，都可能得到错误或缺失的栈。</div>
+  </div>
+
+  <div class="quiz">
+    <div class="qtitle"><span class="qn">7</span>拿到 core 后，为什么不能只看 <code>bt</code> 的第一帧 <code>#0</code>？</div>
+    <div class="opts">
+      <div class="opt" data-ok="1"><span class="tag">A</span><code>#0</code> 往往只是 <code>raise</code> / <code>abort</code> 等报信帧，真正触发点可能在下面的业务或 HCCL/HCOMM 帧；还要用 <code>thread apply all bt</code> 看其他线程</div>
+      <div class="opt" data-ok="0"><span class="tag">B</span>gdb 只能读第一帧，其他帧要重新编译程序才能看</div>
+      <div class="opt" data-ok="0"><span class="tag">C</span>core 里只保存了第一帧，后面的帧都不存在</div>
+      <div class="opt" data-ok="0"><span class="tag">D</span><code>#0</code> 一定是根因，看其他帧只会干扰判断</div>
+    </div>
+    <div class="explain" aria-live="polite"><b>解析：</b>崩溃栈的 <code>#0</code> 常常是 <code>raise</code> / <code>abort</code> 等报信帧，真正触发点可能在下几层；当前线程也不一定是问题线程。读 core 时应看完整栈，并用 <code>thread apply all bt</code> 检查全部线程，再把栈帧对回日志。</div>
+  </div>
+
+  <div class="quiz">
+    <div class="qtitle"><span class="qn">8</span>日志末尾反复出现 <code>already deinited</code>、<code>ReleaseTpAttr failed</code>、<code>ReleaseTpInfo failed</code>。最恰当的判断是？</div>
+    <div class="opts">
+      <div class="opt" data-ok="0"><span class="tag">A</span>一定是 TP 属性配置错误，直接改拓扑</div>
+      <div class="opt" data-ok="1"><span class="tag">B</span>可能处于退出 / 清理阶段，需结合更早日志、退出原因、对端与 core 判断，不能只凭这几行定根因</div>
+      <div class="opt" data-ok="0"><span class="tag">C</span>第一条 ERROR 就是根因</div>
+      <div class="opt" data-ok="0"><span class="tag">D</span>所有 ERROR 都可以忽略</div>
+    </div>
+    <div class="explain" aria-live="polite"><b>解析：</b>这些行出现在 <code>FindOrCreate</code> / <code>TpMgr</code> 释放路径，且伴随 <code>already deinited</code>，很像退出/清理阶段的级联噪声。它可能不是首因；要结合更早异常、退出码/信号、对端日志和 core。</div>
+  </div>
+
+  <div class="quiz">
+    <div class="qtitle"><span class="qn">9</span>你要向团队报告一个"端到端性能"数字，正确的做法是？</div>
+    <div class="opts">
+      <div class="opt" data-ok="0"><span class="tag">A</span>开着 DEBUG 和打屏跑，方便同时定位</div>
+      <div class="opt" data-ok="0"><span class="tag">B</span>开着 Profiling 跑，数字更"详细"</div>
+      <div class="opt" data-ok="1"><span class="tag">C</span>关闭 Profiling 和日志生成（至少关 DEBUG / 打屏），在干净环境用正式轮 / 端到端流程测，并保留基线</div>
+      <div class="opt" data-ok="0"><span class="tag">D</span>取预热轮里最快的一次，代表最好性能</div>
+    </div>
+    <div class="explain" aria-live="polite"><b>解析：</b>完整端到端性能需要在关闭 Profiling 和日志生成下测。DEBUG、打屏、Profiling 都有开销；预热轮也不代表稳态性能。</div>
+  </div>
+</section>
+
+<!-- ============ 动手实践 ============ -->
+<section class="card" id="lab">
+  <span class="sec-tag">动手实践 · 约 40 分钟</span>
+  <h2>💻 动手实践：从一次 AllReduce 到一次 coredump</h2>
+  <details class="lab-fold">
+    <summary><span>展开动手实践：7 个步骤 + 思考题</span><span class="fold-hint">点击展开 / 收起</span></summary>
+    <div class="lab-body">
+  <p>这一节把三把斧各走一遍：先带日志跑一次 AllReduce，再采一次 Profiling，最后用一个最小 C 程序练习 core 的保存与 gdb 读取。<b>建议在测试环境 / 空闲 NPU 上做，不要在生产任务上演练。</b>2 卡即可开始，8 卡更容易观察快慢卡；多机场景记得每台节点都执行收集命令。</p>
+
+  <div class="warn"><span class="t">⚠️ 实践前确认</span>
+    <ul>
+      <li>已安装 CANN，且当前 shell 已 source <code>set_env.sh</code>（路径按实际安装调整）。</li>
+      <li>有可用的 NPU，且没有正在跑的重要任务。</li>
+      <li>准备一个独立目录保存日志、Profiling 与 core；确认磁盘余量足够（core 可能很大）。</li>
+      <li>演练 core 时优先用最小 C 程序；不要为了练习故意让生产进程崩溃。</li>
+      <li>core 演练需要 <code>gcc</code> 与 <code>gdb</code>；没有 gdb 的机器可以先在装有 gdb 的解析机上读 core。</li>
+    </ul>
+  </div>
+
+  <h3>7 个步骤：从基线到归档</h3>
+
+  <div class="lab-step">
+    <span class="num">1</span><h4>记录基线：机型、拓扑、版本、环境</h4>
+    <p>排错的第一步永远是"先把现场写下来"。在<b>每台节点</b>上执行，并把输出放进同一个证据目录：</p>
+    <div class="codebox">
+      <div class="bar"><i></i><i></i><i></i> Shell · 基线记录（每台节点）<button type="button" class="copy-btn">复制</button></div>
+<pre># 路径按实际 CANN 安装调整
+source /usr/local/Ascend/cann/set_env.sh
+
+export RUN_ROOT="$PWD/hccl_lesson14"
+mkdir -p "$RUN_ROOT"
+cd "$RUN_ROOT"
+
+npu-smi info | tee npu_info.txt
+uname -a | tee -a env.txt
+echo "ASCEND_HOME_PATH=$ASCEND_HOME_PATH" | tee -a env.txt
+# msprof 不支持 --version；用 CANN 的包版本查询脚本（本机实测可列出 msprof 版本）
+bash "$ASCEND_HOME_PATH/query_pkg_version.sh" 2>&1 | tee -a env.txt
+echo "HCCL lib: $(find "$ASCEND_HOME_PATH" -name 'libhccl.so' 2>/dev/null | head -3)" | tee -a env.txt
+
+# 如果使用自编译的 HCCL / HCOMM，记录 commit
+# git -C /path/to/hccl rev-parse HEAD | tee -a env.txt
+# git -C /path/to/hcomm rev-parse HEAD | tee -a env.txt</pre>
+    </div>
+    <p>把 <code>npu_info.txt</code>、<code>env.txt</code> 和后面的日志、Profiling、core 放在一起；将来交接时，别人不用再问"你是什么版本"。</p>
+  </div>
+
+  <div class="lab-step">
+    <span class="num">2</span><h4>带日志跑一次 AllReduce</h4>
+    <p>先确认 HCCL Test 的位置（不同版本可能是 <code>tools/hccl_test/bin</code> 或 <code>tools/hccl_test</code>）：</p>
+    <div class="codebox">
+      <div class="bar"><i></i><i></i><i></i> Shell · 开启日志并运行（单机 8 卡示例）<button type="button" class="copy-btn">复制</button></div>
+<pre># 找到 all_reduce_test
+find "$ASCEND_HOME_PATH" -name all_reduce_test 2>/dev/null | head -5
+
+# 日志：落盘 INFO，打屏只出 WARNING/ERROR
+export ASCEND_PROCESS_LOG_PATH="$RUN_ROOT/logs/run1"
+export ASCEND_GLOBAL_LOG_LEVEL=1
+export ASCEND_LOG_PRINT_TO_STDOUT=2
+unset HCCL_TEST_PROFILING
+
+cd "$(dirname "$(find "$ASCEND_HOME_PATH" -name all_reduce_test 2>/dev/null | head -1)")"
+
+# 8 卡示例；若只有 2 卡：把 mpirun 的 -n 8 与测试工具的 -p 8 改成 2
+# 注意：测试工具里的 -n 20 是正式迭代数，不要改成 2；否则后文的 31 块演示就不成立了
+mpirun -n 8 ./all_reduce_test -b 64K -e 64K -d fp32 -w 10 -n 20 -c 1 -p 8 \
+  2>&1 | tee "$RUN_ROOT/stdout_run1.log"
+echo "EXIT_CODE=${PIPESTATUS[0]}" | tee -a "$RUN_ROOT/stdout_run1.log"</pre>
+    </div>
+    <p>如果你使用的测试工具没有 <code>-p</code> 参数，或 <code>mpirun</code> 需要额外参数（如 <code>--allow-run-as-root</code>），按本机环境调整；<b>把实际命令完整记录下来</b>。</p>
+  </div>
+
+  <div class="lab-step">
+    <span class="num">3</span><h4>用日志回答三个问题</h4>
+    <p>在 <code>RUN_ROOT</code> 下执行（命令与 2.5 节一致，这里再走一遍）：</p>
+    <div class="codebox">
+      <div class="bar"><i></i><i></i><i></i> Shell · 检查目录、ERROR、阶段与最后一行<button type="button" class="copy-btn">复制</button></div>
+<pre>LOG_ROOT="$ASCEND_PROCESS_LOG_PATH"
+
+find "$LOG_ROOT" -maxdepth 3 -type f | sort | head -60
+grep -Rh --include='*.log' -E '\[ERROR\]|EI[0-9]{4}|EJ[0-9]{4}' "$LOG_ROOT" | sort -t: -k2,4 | head -40
+grep -RIn --include='*.log' -E 'InitGroupStage|InitChannelStage|TaskExecStage|TaskExceptionHandler' "$LOG_ROOT" | head -40
+grep -RIn --include='*.log' -E 'Communicator Key Info|LocalRank Key Info|LinkInfo|HCCL_ENV|base_config|Env config' "$LOG_ROOT" | head -40
+
+for f in $(find "$LOG_ROOT" -name '*.log' | sort); do
+  echo "=== $f"; tail -n 3 "$f"
+done | head -120</pre>
+    </div>
+    <p>把答案写下来：<b>① 有没有 ERROR？最早一条是什么？② 处于哪个阶段？③ 各 rank 最后一行分别是什么？</b> 如果这次运行是成功的，也把"没有 ERROR"当作基线——将来出问题时才有对照。</p>
+  </div>
+
+  <div class="lab-step">
+    <span class="num">4</span><h4>采集并解析 Profiling</h4>
+    <p>关掉多余打屏，开启 HCCL Test Profiling，再跑一次同样的参数：</p>
+    <div class="codebox">
+      <div class="bar"><i></i><i></i><i></i> Shell · 开启 Profiling 并导出（单机 8 卡示例）<button type="button" class="copy-btn">复制</button></div>
+<pre>export HCCL_TEST_PROFILING=1
+export HCCL_TEST_PROFILING_PATH="$RUN_ROOT/profiling/run1"
+export ASCEND_LOG_PRINT_TO_STDOUT=0
+export ASCEND_GLOBAL_LOG_LEVEL=3
+
+mpirun -n 8 ./all_reduce_test -b 64K -e 64K -d fp32 -w 10 -n 20 -c 1 -p 8 \
+  2>&1 | tee "$RUN_ROOT/stdout_profiling.log"
+
+msprof --export=on --output="$HCCL_TEST_PROFILING_PATH"
+
+# 找到导出的 JSON
+find "$HCCL_TEST_PROFILING_PATH" -name 'msprof_*.json' | sort
+
+# 如果 export 后没有 JSON，先解析再导出：
+# msprof --parse=on  --output="$HCCL_TEST_PROFILING_PATH"
+# msprof --export=on --output="$HCCL_TEST_PROFILING_PATH"</pre>
+    </div>
+    <p>用 MindStudio Insight 或浏览器的 tracing 页面打开 JSON。先找到 <b>Communication</b> 行，确认是不是 <b>31 个块</b>（默认 <code>-w 10 -n 20 -c 1</code>）；然后选中第一个正式轮（F1），点开 Plane，看看有哪些任务。</p>
+    <div class="tbl-wrap">
+      <table class="tbl compact">
+        <thead><tr><th>要填的观察项</th><th>W1（预热）</th><th>F1（正式）</th><th>F20（正式）</th><th>C（校验）</th></tr></thead>
+        <tbody>
+          <tr><td>该轮总耗时（ms）</td><td>待填</td><td>待填</td><td>待填</td><td>待填</td></tr>
+          <tr><td>最长的任务 / 类型</td><td>待填</td><td>待填</td><td>待填</td><td>待填</td></tr>
+          <tr><td>最长的 Notify_Wait</td><td>待填</td><td>待填</td><td>待填</td><td>待填</td></tr>
+          <tr><td>和对称卡比，谁晚到</td><td>—</td><td>待填</td><td>待填</td><td>—</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>如果发现某个 rank 的 <code>Notify_Wait</code> 特别长，先不要下"网络慢"的结论；回到 3.4 节，对齐同轮其他 rank 的开始/结束时间。</p>
+  </div>
+
+  <div class="lab-step">
+    <span class="num">5</span><h4>coredump 演练：先跑一个安全的小程序</h4>
+    <p>先用一个最小 C 程序练习"生成 core → 用 gdb 读栈"，不要一上来就拿 HCCL 进程练手：</p>
+    <div class="codebox">
+      <div class="bar"><i></i><i></i><i></i> Shell · 最小 core 演练（测试目录内执行）<button type="button" class="copy-btn">复制</button></div>
+<pre>mkdir -p "$RUN_ROOT/core_demo"
+cd "$RUN_ROOT/core_demo"
+
+cat &gt; crash_demo.c &lt;&lt;'EOF'
+#include &lt;stdio.h&gt;
+
+int main(void) {
+    int *p = NULL;
+    puts("about to crash");
+    *p = 42;
+    return 0;
+}
+EOF
+
+gcc -g -O0 crash_demo.c -o crash_demo
+ulimit -c unlimited
+cat /proc/sys/kernel/core_pattern
+
+./crash_demo || true
+ls -lh core* 2>/dev/null || echo "core 未生成：检查 ulimit / core_pattern / 容器设置"</pre>
+    </div>
+    <p>如果生成了 core（文件名可能是 <code>core</code>、<code>core.&lt;pid&gt;</code> 等），用 gdb 打开：</p>
+    <div class="codebox">
+      <div class="bar"><i></i><i></i><i></i> Shell · gdb 读最小 core<button type="button" class="copy-btn">复制</button></div>
+<pre># 把 core 文件名替换成实际生成的文件
+gdb -q ./crash_demo core
+
+(gdb) bt
+(gdb) thread apply all bt
+(gdb) info sharedlibrary
+(gdb) quit</pre>
+    </div>
+    <p>你应该能看到 <code>main</code> 中访问空指针的栈帧；<code>#0</code> 附近可能只是信号处理/raise，<code>main</code> 才是业务帧。这个练习的目的，是让你熟悉"<b>先找业务帧，再往上看</b>"的读法。</p>
+    <p>如果 <code>core_pattern</code> 是管道（例如交给 systemd-coredump），可能不会在当前目录看到 core；可尝试 <code>coredumpctl list</code> / <code>coredumpctl gdb</code>（视系统而定），或换一台允许写 core 的测试机。把实际现象记下来，这本身就是一次"core 为什么没生成"的排错练习。</p>
+  </div>
+
+  <div class="lab-step">
+    <span class="num">6</span><h4>真实 HCCL core：用同一套二进制与 CANN .so 解析</h4>
+    <p>真实场景中，拿到 core 后按下面的思路做（<b>仅演示解析流程，不要故意触发生产崩溃</b>）：</p>
+    <div class="codebox">
+      <div class="bar"><i></i><i></i><i></i> Shell · 真实 core 的解析思路<button type="button" class="copy-btn">复制</button></div>
+<pre># 1) 确认 core 来自哪个程序、什么信号
+file core*
+
+# 2) 用原可执行文件加载 core；不要用重新编译后的版本
+gdb -q /path/to/all_reduce_test /path/to/core
+
+# 3) 指向采集时使用的 CANN 库目录
+(gdb) set pagination off
+(gdb) set solib-search-path /usr/local/Ascend/cann/lib64
+(gdb) info sharedlibrary
+
+# 4) 读栈
+(gdb) bt
+(gdb) thread apply all bt
+
+# 5) 找到业务 / HCCL 帧后，看参数与局部变量
+(gdb) frame N
+(gdb) info args
+(gdb) info locals</pre>
+    </div>
+    <p>最后把栈帧对回最后日志：<b>崩前最后一条日志在哪个阶段？栈里第一个业务/HCCL 帧是什么？两者能互相解释吗？</b> 如果对不上，先检查版本、<code>.so</code> 和 core 是否来自同一次运行，而不是继续猜。</p>
+  </div>
+
+  <div class="lab-step">
+    <span class="num">7</span><h4>把证据打包，写清交接信息</h4>
+    <p>把日志、Profiling、stdout 和基线信息打包；core / 可执行文件 / <code>.so</code> 另存并记录版本。<b>不要只发一个 core 或一张截图。</b></p>
+    <div class="codebox">
+      <div class="bar"><i></i><i></i><i></i> Shell · 归档证据<button type="button" class="copy-btn">复制</button></div>
+<pre>cd "$RUN_ROOT"
+tar -czf "lesson14_evidence_$(hostname)_$(date +%Y%m%d_%H%M%S).tar.gz" \
+  npu_info.txt env.txt stdout_run1.log stdout_profiling.log logs profiling
+
+# core / 可执行文件 / .so 体积大且敏感，按团队规范单独归档
+# 建议附一个 README.txt：来源节点、时间、命令、版本、现象、已做过的验证</pre>
+    </div>
+    <p>最后把来源、命令、版本、现象和已做过的验证写清楚；能写满，说明证据链基本完整；写不满，回到对应章节补证据。</p>
+  </div>
+
+  <h3>思考题</h3>
+  <details class="reveal">
+    <summary>🤔 1. 为什么看快慢卡时，要把同一轮所有 rank 的 Timeline 对齐？</summary>
+    <p>因为"某个 rank 的算子总时长长"可能只是它在 <code>Notify_Wait</code> 里等别人。对齐同一轮后，才能看出谁先开始、谁晚到、谁在等谁。只有把等待方和晚到方放在同一时间轴上，"快卡/慢卡"的判断才有依据。</p>
+  </details>
+  <details class="reveal">
+    <summary>🤔 2. gdb 里 <code>#0</code> 是 <code>raise()</code>，最后一条日志停在 <code>HcclAllReduce</code>，下一步看什么？</summary>
+    <p>继续往下看栈，找第一个业务或 HCCL/HCOMM 帧；用 <code>thread apply all bt</code> 看其他线程；再用 <code>info args</code> / <code>info locals</code> 看参数（句柄、指针、长度、rank）。同时核对 <code>info sharedlibrary</code> 确认库版本匹配。最后把栈帧与最后日志的阶段对上。</p>
+  </details>
+  <details class="reveal">
+    <summary>🤔 3. 进程退出但没有 core，怎么区分"core 没生成"和"进程根本没崩"？</summary>
+    <p>先看退出码/信号：<code>Segmentation fault</code>、<code>SIGABRT</code> 等通常意味着异常终止；<code>kill -9</code> 或被 OOM killer 杀则可能没有 core。再看 <code>ulimit -c</code>、<code>core_pattern</code>、容器权限、磁盘和 <code>dmesg</code>；如果 trace 开了，还可以看 <code>stackcore_tracer_*.txt</code> 是否存在。把"进程如何退出"和"core 为什么没落盘"分开排查。</p>
+  </details>
+    </div>
+  </details>
+</section>
+
+<!-- ============ 术语表 ============ -->
+<section class="card" id="glossary">
+  <span class="sec-tag">随手查</span>
+  <h2>📔 术语表</h2>
+  <p>读日志、看 Timeline、查 core 时遇到的名词，可以在这里快速对一下。英文/代码名保留原样，方便你在源码或日志里搜索。</p>
+  <div class="glossary">
+    <div class="gitem"><b>三板斧</b><span class="en">logs / profiling / dump</span><p>日志（全程录像）、Profiling（秒表 + 慢放）、Dump（封存现场）。分别回答"发生了什么、时间花在哪、崩在哪"。</p></div>
+    <div class="gitem"><b>debug 日志</b><span class="en">debug log</span><p>调试日志，包含 DEBUG / INFO / WARNING / ERROR 等级别；报错细节、上下文、源码位置通常在这里。代码中对应 <code>HCCL_INFO</code> / <code>HCCL_ERROR</code> 等宏。</p></div>
+    <div class="gitem"><b>run 日志</b><span class="en">run log</span><p>关键运行日志，记录通信域初始化/析构、算子下发等；体量较小。代码中对应 <code>HCCL_RUN_INFO</code> 等宏；<code>HCCL_DEBUG_CONFIG</code> 和 <code>HCCL_ENTRY_LOG_ENABLE</code> 的补充信息也写入这里。</p></div>
+    <div class="gitem"><b>plog / device 日志</b><span class="en">plog / device log</span><p>同一日志根目录下，<code>plog/</code> 是 Host 侧进程日志，<code>device-N/</code> 是 Device 侧进程日志；文件名分别形如 <code>plog-&lt;pid&gt;_&lt;时间&gt;.log</code> 与 <code>device-&lt;pid&gt;_&lt;时间&gt;.log</code>。</p></div>
+    <div class="gitem"><b>ASCEND_PROCESS_LOG_PATH</b><span class="en">log path</span><p>日志落盘根目录。优先级高于 <code>ASCEND_WORK_PATH</code> 和默认 <code>$HOME/ascend/log</code>；目录不存在会自动创建；仅 Ascend EP 模式。</p></div>
+    <div class="gitem"><b>ASCEND_LOG_PRINT_TO_STDOUT</b><span class="en">print to stdout</span><p>控制 Host 侧应用类日志是否打屏及打屏级别：0 关闭、1 全部、2 WARNING/ERROR、3 ERROR。打屏同时仍会落盘；实际打屏级别取它与 <code>ASCEND_GLOBAL_LOG_LEVEL</code> 的较大者，<code>=1</code> 相当于不设阈值、实际仍受 global 约束。</p></div>
+    <div class="gitem"><b>ASCEND_GLOBAL_LOG_LEVEL</b><span class="en">global log level</span><p>调试日志的全局落盘级别：0 DEBUG、1 INFO、2 WARNING、3 ERROR（默认）、4 NULL；run 固定 INFO、安全固定 DEBUG，不受它影响。DEBUG 可能影响性能。</p></div>
+    <div class="gitem"><b>ASCEND_GLOBAL_EVENT_ENABLE</b><span class="en">event log enable</span><p>控制 Event 日志开关：0 关闭、1 开启（默认 1）；独立于调试日志级别与打屏阈值，非法/空值按默认。</p></div>
+    <div class="gitem"><b>ASCEND_MODULE_LOG_LEVEL</b><span class="en">module log level</span><p>按模块覆盖调试日志级别，格式 <code>module=level</code>，多个用冒号分隔（如 <code>TBE=0:RUNTIME=0</code>）。无空格；非法格式/模块名会导致整体不生效；只影响调试日志。</p></div>
+    <div class="gitem"><b>HCCL_DEBUG_CONFIG</b><span class="en">HCCL debug config</span><p>HCCL 侧模块开关，支持 <code>ALG</code>（算法）、<code>TASK</code>（任务）、<code>RESOURCE</code>（资源），可加 <code>^</code> 取反；写 run 日志；逗号分隔、无空格。</p></div>
+    <div class="gitem"><b>HCCL_ENTRY_LOG_ENABLE</b><span class="en">entry log enable</span><p>设为 1 时，每调用一次通信算子记录一条入口运行日志；默认 0。适合单算子场景下对齐各 rank 的调用行为。</p></div>
+    <div class="gitem"><b>HCCL_DIAGNOSE_ENABLE</b><span class="en">HCCL diagnose enable</span><p>设为 1 时缓存最近 2000 个算子的详细信息，失败时打印更多上下文；默认 0，会影响性能；当前文档标注 A2/A3 支持，950/910/310P 不支持。</p></div>
+    <div class="gitem"><b>HCCL_ENV</b><span class="en">HCCL env log</span><p>HCCL 在日志中打印的"解析后环境变量实际值"。怀疑变量没生效时，先搜 <code>[HCCL_ENV]</code>，而不是只信 shell 的 <code>echo</code>。</p></div>
+    <div class="gitem"><b>首错 / 级联</b><span class="en">first error / cascade</span><p>首错是最早出现的异常；级联是后续因等待、退出、清理产生的连锁错误。首错不一定是根因，级联也可能很吓人；要结合时序与对端判断。</p></div>
+    <div class="gitem"><b>Profiling / Timeline</b><span class="en">profiling / timeline</span><p>把运行过程按时间轴展开的采集结果。本课用 HCCL Test 的 Profiling，导出 JSON 后用 MindStudio Insight 或浏览器 tracing 查看。</p></div>
+    <div class="gitem"><b>Communication（HCCL）行</b><span class="en">Communication row</span><p>Timeline 中集合通信的汇总行；右侧每个块代表一次 HCCL Test 实验。默认前 10 个预热、后 20 个正式、最后 1 个校验。</p></div>
+    <div class="gitem"><b>Plane</b><span class="en">stream plane</span><p>Timeline 中实际执行任务的流。Plane0 一般是主流、不做操作，后面的流各有通信作用；具体编排随版本/算法/引擎变化。</p></div>
+    <div class="gitem"><b>预热 / 正式 / 校验</b><span class="en">warmup / formal / check</span><p>HCCL Test 默认 <code>-w 10 -n 20 -c 1</code>：预热让链路/缓存进入稳态；正式轮用于统计；校验轮再做一次并检查结果。性能统计看正式轮。<code>-c</code> 是校验模式：0 关闭、1 静默、2 详细；只有 <code>-c 0</code> 才少一个校验块。</p></div>
+    <div class="gitem"><b>Notify_Wait / Notify_Record</b><span class="en">notify wait / record</span><p>Notify_Wait 等待对端或本端其他流的通知，表示执行依赖；Notify_Record 发出通知，让依赖任务继续。等待时间会被算进算子耗时。</p></div>
+    <div class="gitem"><b>快慢卡</b><span class="en">fast / slow rank</span><p>同一轮中，快卡可能因为等慢卡而出现长 <code>Notify_Wait</code>。判断要看各 rank 的开始/结束时间与依赖关系，不能只看算子总时长。</p></div>
+    <div class="gitem"><b>Coredump</b><span class="en">core dump</span><p>收到 <code>SIGSEGV</code> / <code>SIGABRT</code> 等会触发 core 的信号时，操作系统保存的内存与线程状态快照。用 gdb + 原可执行文件 + 匹配的 <code>.so</code> 还原调用栈。</p></div>
+    <div class="gitem"><b>符号 / CANN .so</b><span class="en">symbols / shared library</span><p>core 里通常只存地址；需要匹配的可执行文件、共享库和符号才能把地址翻译成函数名/行号。CANN 场景要使用采集时同一套 <code>.so</code>。</p></div>
+    <div class="gitem"><b>集群心跳 / 根节点</b><span class="en">cluster heartbeat / root node</span><p>HCCL 的集群故障扩散机制；大集群没有清晰首错时，可搜 <code>[TaskExecStage][HeartbeatAbnormal]</code> 找根节点/异常 rank，再反查等待者。</p></div>
+    <div class="gitem"><b>端到端性能</b><span class="en">end-to-end performance</span><p>包含业务计算、下发、通信等完整流程的性能。测端到端时要关闭 Profiling、调试日志和打屏（run 日志固定 INFO，无法关闭），避免工具本身改变结果。</p></div>
+  </div>
+</section>
+
+<!-- ============ 下一课 ============ -->
+<section class="next" id="next">
+  <span class="sec-tag" style="background:rgba(255,255,255,.16);color:#fff">下一站</span>
+  <h2>🚀 第 15 课预告：故障定位实战——从表象到根因的逆向之旅</h2>
+  <p>第 14 课把工具箱摆齐了：日志、Profiling、Dump。下一课，我们不再按工具讲，而是按<b>案例</b>讲：从报错、性能下降、coredump 等表象出发，把首错、时间线、跨 rank 依赖和崩溃现场拼成一条完整的证据链，练习"从表象反推根因"。</p>
+  <div class="chips">
+    <span>🔢 故障码与首错</span>
+    <span>⏳ 卡住与心跳</span>
+    <span>🐢 快慢卡</span>
+    <span>💣 coredump 栈</span>
+    <span>🧩 证据链复盘</span>
+  </div>
+</section>
+
+<footer>
+  <p>大话集合通信 · 第 14 课：排错工具箱——日志 / Profiling / Dump 三板斧</p>
+  <p>内容依据：HCCL / HCOMM 文档与源码 · CANN Runtime / HCCL Test 文档与源码</p>
+  <p>编写基线：HCCL <code>dc9c317b</code> / HCOMM <code>b48c53a54</code> / CANN 9.3.0；实际行为以现场版本为准</p>
+</footer>
+
+
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  function $(sel, ctx) { return (ctx || document).querySelector(sel); }
+  function $$(sel, ctx) { return Array.prototype.slice.call((ctx || document).querySelectorAll(sel)); }
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+    });
+  }
+  function closestEl(el, sel) {
+    while (el && el !== document) {
+      if (el.nodeType === 1 && el.matches && el.matches(sel)) return el;
+      el = el.parentNode;
+    }
+    return null;
+  }
+
+  function fallbackCopy(text) {
+    return new Promise(function (resolve, reject) {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '0';
+      ta.style.left = '0';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        var ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        if (ok) resolve(); else reject(new Error('copy failed'));
+      } catch (err) {
+        document.body.removeChild(ta);
+        reject(err);
+      }
+    });
+  }
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text).catch(function () { return fallbackCopy(text); });
+    }
+    return fallbackCopy(text);
+  }
+
+  /* ---------- 代码复制 ---------- */
+  $$('.copy-btn').forEach(function (btn) {
+    var original = btn.textContent;
+    btn.addEventListener('click', function () {
+      var box = closestEl(btn, '.codebox');
+      var pre = box ? box.querySelector('pre') : null;
+      if (!pre) return;
+      copyText(pre.innerText || pre.textContent || '').then(function () {
+        btn.textContent = '✓ 已复制';
+        btn.classList.add('copied');
+        setTimeout(function () { btn.textContent = original; btn.classList.remove('copied'); }, 1400);
+      }).catch(function () {
+        btn.classList.remove('copied');
+        btn.textContent = '复制失败';
+        setTimeout(function () { btn.textContent = original; }, 1600);
+      });
+    });
+  });
+
+  /* ---------- 日志目录树 ---------- */
+  var TREE_INFO = {
+    root: '<div class="ti-title">📁 日志根目录</div>' +
+      '<p>由 <code>ASCEND_PROCESS_LOG_PATH</code> 指定；未设置时按 <code>ASCEND_WORK_PATH</code> → <code>$HOME/ascend/log</code> 回退。目录不存在会自动创建。</p>' +
+      '<ul>' +
+      '<li>仅适用于 Ascend EP 模式；全量芯片支持。</li>' +
+      '<li>优先级：<code>ASCEND_PROCESS_LOG_PATH</code> &gt; <code>ASCEND_WORK_PATH</code>（其下 <code>log</code>）&gt; <code>$HOME/ascend/log</code>。</li>' +
+      '<li>本页用单机两卡示例：pid 758573 / 758574。</li>' +
+      '</ul>' +
+      '<div class="ti-note">点左侧目录，查看每个目录里到底有什么。</div>',
+    debug: '<div class="ti-title">📂 debug/ · 调试日志</div>' +
+      '<p>放各等级调试日志：ERROR / WARNING / INFO / DEBUG。排查报错、追上下文先看这里。</p>' +
+      '<ul>' +
+      '<li>代码中 <code>HCCL_INFO</code>、<code>HCCL_ERROR</code> 等走 debug。</li>' +
+      '<li>体量通常较大；受 <code>ASCEND_GLOBAL_LOG_LEVEL</code> 等控制。</li>' +
+      '<li>不要只拿 debug 而丢掉 run；两者要对同一条时间线。</li>' +
+      '</ul>' +
+      '<div class="ti-sample">debug/plog/plog-758573_20261116142754031.log<br>debug/plog/plog-758574_20261116142754031.log<br>debug/device-0/device-758573_20261116142802163.log<br>debug/device-1/device-758574_20261116142802169.log</div>',
+    dbgplog: '<div class="ti-title">📁 debug/plog/ · Host 侧调试日志</div>' +
+      '<p>Host 进程（HCCL / ACL / Runtime 等）的调试日志，按 PID 分文件。</p>' +
+      '<ul>' +
+      '<li>文件名：<code>plog-&lt;pid&gt;_&lt;时间&gt;.log</code>。</li>' +
+      '<li>看控制面、下发、环境变量解析、参数与错误上下文。</li>' +
+      '<li>和同 pid 的 device 日志成对看。</li>' +
+      '</ul>' +
+      '<div class="ti-sample">plog-758573_20261116142754031.log<br>plog-758574_20261116142754031.log</div>',
+    dbgdev0: '<div class="ti-title">📁 debug/device-0/ · Device 0 调试日志</div>' +
+      '<p>Device 0 的调试日志，按进程 PID 分文件。</p>' +
+      '<ul>' +
+      '<li>文件名：<code>device-&lt;pid&gt;_&lt;时间&gt;.log</code>。</li>' +
+      '<li>示例里对应 pid 758573；与 <code>plog-758573</code> 成对看。</li>' +
+      '<li>目录名 <code>device-0</code> 对应第 0 张卡。</li>' +
+      '</ul>' +
+      '<div class="ti-sample">device-758573_20261116142802163.log</div>',
+    dbgdev1: '<div class="ti-title">📁 debug/device-1/ · Device 1 调试日志</div>' +
+      '<p>Device 1 的调试日志，按进程 PID 分文件。</p>' +
+      '<ul>' +
+      '<li>文件名：<code>device-&lt;pid&gt;_&lt;时间&gt;.log</code>。</li>' +
+      '<li>示例里对应 pid 758574；与 <code>plog-758574</code> 成对看。</li>' +
+      '<li>目录名 <code>device-1</code> 对应第 1 张卡。</li>' +
+      '</ul>' +
+      '<div class="ti-sample">device-758574_20261116142802169.log</div>',
+    run: '<div class="ti-title">📂 run/ · 运行日志</div>' +
+      '<p>关键运行日志：通信域初始化/析构、算子入口等；体量小，适合先看行为。</p>' +
+      '<ul>' +
+      '<li>代码中 <code>HCCL_RUN_INFO</code> 等走 run。</li>' +
+      '<li><code>HCCL_DEBUG_CONFIG</code>、<code>HCCL_ENTRY_LOG_ENABLE</code> 的补充信息也写入这里。</li>' +
+      '<li>先看 run 对"做了什么"，再进 debug 追细节。</li>' +
+      '</ul>' +
+      '<div class="ti-sample">run/plog/plog-758573_20261116142754232.log<br>run/plog/plog-758574_20261116142754233.log<br>run/device-0/device-758573_20261116142802421.log<br>run/device-1/device-758574_20261116142802239.log</div>',
+    runplog: '<div class="ti-title">📁 run/plog/ · Host 侧运行日志</div>' +
+      '<p>Host 侧的关键运行行为，按 PID 分文件。</p>' +
+      '<ul>' +
+      '<li>文件名：<code>plog-&lt;pid&gt;_&lt;时间&gt;.log</code>。</li>' +
+      '<li>看通信域、入口、阶段与资源行为；比 debug 短很多。</li>' +
+      '</ul>' +
+      '<div class="ti-sample">plog-758573_20261116142754232.log<br>plog-758574_20261116142754233.log</div>',
+    rundev0: '<div class="ti-title">📁 run/device-0/ · Device 0 运行日志</div>' +
+      '<p>Device 0 的关键运行日志，和 <code>run/plog</code> 成对看。</p>' +
+      '<ul>' +
+      '<li>文件名：<code>device-&lt;pid&gt;_&lt;时间&gt;.log</code>。</li>' +
+      '<li>示例里对应 pid 758573；与 <code>plog-758573</code> 时间对齐。</li>' +
+      '</ul>' +
+      '<div class="ti-sample">device-758573_20261116142802421.log</div>',
+    rundev1: '<div class="ti-title">📁 run/device-1/ · Device 1 运行日志</div>' +
+      '<p>Device 1 的关键运行日志，和 <code>run/plog</code> 成对看。</p>' +
+      '<ul>' +
+      '<li>文件名：<code>device-&lt;pid&gt;_&lt;时间&gt;.log</code>。</li>' +
+      '<li>示例里对应 pid 758574；与 <code>plog-758574</code> 时间对齐。</li>' +
+      '</ul>' +
+      '<div class="ti-sample">device-758574_20261116142802239.log</div>'
+  };
+  $$('.tree-node').forEach(function (node) {
+    node.addEventListener('click', function () {
+      var key = node.getAttribute('data-node');
+      $$('.tree-node').forEach(function (n) {
+        var active = n === node;
+        n.classList.toggle('on', active);
+        n.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+      var info = $('#treeInfo');
+      if (info && TREE_INFO[key]) info.innerHTML = TREE_INFO[key];
+    });
+  });
+
+  /* ---------- 环境变量配参台 ---------- */
+  var envPath = $('#envPath');
+  var envGlobal = $('#envGlobal');
+  var envStdout = $('#envStdout');
+  var envResult = $('#envResult');
+  var LEVELS = { 0: 'DEBUG', 1: 'INFO', 2: 'WARNING', 3: 'ERROR', 4: 'NULL（不输出）' };
+  var PRESETS = {
+    debug: { path: '/home/logs', g: '1', s: '2' },
+    deep: { path: '/data/hccl_logs/debug', g: '0', s: '2' },
+    error: { path: '/home/logs', g: '3', s: '3' },
+    perf: { path: '/data/hccl_logs/perf', g: '4', s: '0' }
+  };
+  function renderEnv() {
+    if (!envPath || !envGlobal || !envStdout || !envResult) return;
+    var g = parseInt(envGlobal.value, 10);
+    var s = parseInt(envStdout.value, 10);
+    var rawPath = envPath.value.trim();
+    var path = rawPath || '（未设置）';
+    var fileText = (g === 4) ? '不输出（NULL）' : LEVELS[g] + '（' + g + '）';
+    var appScreen, screenNote;
+    if (g === 4) {
+      appScreen = '不输出（调试日志 NULL）';
+      screenNote = '全局 NULL 关闭调试日志；Event 日志由独立开关控制。';
+    } else if (s === 0) {
+      appScreen = '关闭（仅落盘）';
+      screenNote = '打屏关闭；调试日志仍按落盘级别写入 debug/；run 日志固定 INFO。';
+    } else if (s === 1) {
+      appScreen = LEVELS[g] + '（' + g + '）';
+      screenNote = 'stdout=1 表示全部级别（不设阈值）；实际打屏仍受 global 约束：' + LEVELS[g] + '。';
+    } else {
+      var eff = Math.max(g, s);
+      appScreen = LEVELS[eff] + '（' + eff + '）';
+      screenNote = '打屏级别取 global 与 stdout 中数值较大者：' + LEVELS[g] + ' vs ' + LEVELS[s] + ' → ' + LEVELS[eff] + '。';
+    }
+    var eventText;
+    if (s === 0) eventText = '不上屏；按 ASCEND_GLOBAL_EVENT_ENABLE 独立落盘（默认 1）';
+    else if (s === 1) eventText = '随打屏输出（Event 开关默认 1；=0 关闭）';
+    else eventText = '不参与级别过滤、不上屏';
+    var pathNote = rawPath
+      ? '日志会落到 debug/ 与 run/ 下；全量收集时两个目录都要。'
+      : '未填写 ASCEND_PROCESS_LOG_PATH：回退到 ASCEND_WORK_PATH/log 或 $HOME/ascend/log。';
+    envResult.innerHTML =
+      '<div class="er-title">🧾 当前生效效果</div>' +
+      '<div class="er-row"><span class="er-k">日志根目录</span><span class="er-v"><code>' + esc(path) + '</code></span></div>' +
+      '<div class="er-row"><span class="er-k">调试日志落盘</span><span class="er-v">' + fileText + '</span></div>' +
+      '<div class="er-row"><span class="er-k">Host 打屏</span><span class="er-v">' + appScreen + '</span></div>' +
+      '<div class="er-row"><span class="er-k">Event 日志</span><span class="er-v">' + eventText + '</span></div>' +
+      '<div class="er-note">' + screenNote + '<br>' + pathNote + '</div>';
+  }
+  if (envPath && envGlobal && envStdout) {
+    envPath.addEventListener('input', renderEnv);
+    envGlobal.addEventListener('change', renderEnv);
+    envStdout.addEventListener('change', renderEnv);
+    $$('.mini-btn[data-preset]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var p = PRESETS[btn.getAttribute('data-preset')];
+        if (!p) return;
+        envPath.value = p.path;
+        envGlobal.value = p.g;
+        envStdout.value = p.s;
+        renderEnv();
+      });
+    });
+    renderEnv();
+  }
+
+  /* ---------- Timeline 实验室 ---------- */
+  var expTrack = $('#expTrack');
+  if (expTrack) {
+    var EXP_COUNT = 31;
+    var TASK_TOTAL = 60;
+    var TASK_INFO = {
+      'notify-wait': {
+        label: 'Notify_Wait', color: '#a78bfa',
+        desc: '等待对端 rank 或本端其他流的 Notify 置位，然后清零；表示执行依赖。',
+        look: '等待时长是否明显长于其他 rank；它等的那个任务是否在别的 Plane 或别的 rank 上晚到。',
+        warn: '等待时间算在算子耗时里，但它是"等"，不一定是"传"。'
+      },
+      'notify-record': {
+        label: 'Notify_Record', color: '#c4b5fd',
+        desc: '发出通知，让依赖此结果的任务继续；相当于把"我好了"的信号发给等待方。',
+        look: '通知是否发得晚；对应等待方是否被卡住；是否和 Notify_Wait 成对出现。',
+        warn: 'Notify_Record 本身耗时不等于通信耗时；它只是同步信号。'
+      },
+      'memcpy': {
+        label: 'Memcpy', color: '#94a3b8',
+        desc: '数据本地拷贝，常见于算子开始/结束时的首尾拷贝（各种 buffer 之间）；也用于定制机型的 PCIe 数据传输。',
+        look: '首尾拷贝是否异常大；是否与 PCIe / Host 相关；是否出现在算子开始或结束处。',
+        warn: 'Memcpy 不一定是跨卡通信；不要把所有拷贝都算成网络时间。'
+      },
+      'ub': {
+        label: 'UB write / read', color: '#38bdf8',
+        desc: '数据经 UB 链路跨 NPU 搬运；Ub_Inline_Write 类似。',
+        look: '跨卡搬运耗时、带宽、稳定性；和对称卡比是否接近。',
+        warn: 'UB 搬运与跨机 RoCE 是不同链路；不要把 UB 任务当跨机网络。'
+      },
+      'reduce': {
+        label: 'Reduce', color: '#34d399',
+        desc: '规约操作，如 Reduce_Inline / Reduce_TBE / Reuce_With_Notify。',
+        look: '规约阶段耗时；与数据量、算法、是否 inline 的关系；是否成为瓶颈。',
+        warn: '任务名 Reuce_With_Notify 是源码里的拼写；不要以为是另一个算子。'
+      }
+    };
+    var TASKS = [
+      { p: 1, type: 'notify-wait', name: 'Notify_Wait', start: 0, dur: 10 },
+      { p: 1, type: 'memcpy', name: 'Memcpy', start: 12, dur: 16 },
+      { p: 1, type: 'notify-record', name: 'Notify_Record', start: 31, dur: 5 },
+      { p: 2, type: 'notify-wait', name: 'Notify_Wait', start: 0, dur: 7 },
+      { p: 2, type: 'ub', name: 'Ub_Write_Or_Read', start: 9, dur: 19 },
+      { p: 2, type: 'reduce', name: 'Reduce_Inline', start: 30, dur: 18 },
+      { p: 2, type: 'notify-record', name: 'Notify_Record', start: 50, dur: 5 },
+      { p: 3, type: 'notify-wait', name: 'Notify_Wait', start: 0, dur: 8 },
+      { p: 3, type: 'ub', name: 'Ub_Inline_Write', start: 10, dur: 22 },
+      { p: 3, type: 'notify-wait', name: 'Notify_Wait', start: 36, dur: 14 },
+      { p: 3, type: 'notify-record', name: 'Notify_Record', start: 54, dur: 4 }
+    ];
+    var expState = { exp: 10, task: 'notify-wait' };
+    var expBadge = $('#expBadge');
+    var expHint = $('#expHint');
+    var expPrev = $('#expPrev');
+    var expNext = $('#expNext');
+    var taskLegend = $('#taskLegend');
+    var tlPlanes = $('#tlPlanes');
+    var taskDetail = $('#taskDetail');
+
+    function expMeta(i) {
+      if (i < 10) return { short: 'W' + (i + 1), label: 'W' + (i + 1) + ' · 预热 ' + (i + 1) + '/10', cls: 'warm', hint: '预热轮：让链路、缓存、页表进入稳态；不纳入正式性能统计。' };
+      if (i < 30) return { short: 'F' + (i - 9), label: 'F' + (i - 9) + ' · 正式运行 ' + (i - 9) + '/20', cls: 'formal', hint: '正式轮（默认 20 轮）用于统计与对比；同组内应相对稳定。' };
+      return { short: 'C', label: 'C · 校验轮', cls: 'check', hint: '校验轮：正式轮后单独再跑一次并校验结果；通常只跑 1 次，不计入性能均值。' };
+    }
+    function renderExps() {
+      var html = '';
+      for (var i = 0; i < EXP_COUNT; i++) {
+        var m = expMeta(i);
+        html += '<button type="button" class="exp ' + m.cls + (i === expState.exp ? ' on' : '') + '" data-exp="' + i + '" title="' + m.label + '" aria-label="' + m.label + '" aria-pressed="' + (i === expState.exp ? 'true' : 'false') + '">' + m.short + '</button>';
+      }
+      expTrack.innerHTML = html;
+    }
+    function renderMeta() {
+      var m = expMeta(expState.exp);
+      expBadge.className = 'exp-badge ' + m.cls;
+      expBadge.textContent = m.label;
+      expHint.textContent = m.hint;
+      expPrev.disabled = expState.exp <= 0;
+      expNext.disabled = expState.exp >= EXP_COUNT - 1;
+    }
+    function renderLegend() {
+      var order = ['notify-wait', 'notify-record', 'memcpy', 'ub', 'reduce'];
+      var html = '';
+      order.forEach(function (k) {
+        var t = TASK_INFO[k];
+        html += '<button type="button" class="legend-item' + (k === expState.task ? ' on' : '') + '" data-task="' + k + '" aria-pressed="' + (k === expState.task ? 'true' : 'false') + '"><span class="sw" style="background:' + t.color + '"></span>' + t.label + '</button>';
+      });
+      taskLegend.innerHTML = html;
+    }
+    function renderPlanes() {
+      var byPlane = { 0: [], 1: [], 2: [], 3: [] };
+      TASKS.forEach(function (t) { if (byPlane[t.p]) byPlane[t.p].push(t); });
+      var html = '';
+      [0, 1, 2, 3].forEach(function (p) {
+        html += '<div class="tl-row"><div class="tl-label"><b>Plane' + p + '</b>' + (p === 0 ? '主流（本例无通信任务）' : '通信流') + '</div><div class="tl-track">';
+        if (!byPlane[p].length) {
+          html += '<span class="tl-empty">本例中无通信任务</span>';
+        } else {
+          byPlane[p].forEach(function (t) {
+            var left = (t.start / TASK_TOTAL * 100).toFixed(2);
+            var width = (t.dur / TASK_TOTAL * 100).toFixed(2);
+            html += '<button type="button" class="task t-' + t.type + (t.type === expState.task ? ' on' : '') + '" data-task="' + t.type + '" data-p="' + t.p + '" style="left:' + left + '%;width:' + width + '%" title="' + t.name + ' · ' + t.dur + '/60 时间单位" aria-label="' + t.name + '" aria-pressed="' + (t.type === expState.task ? 'true' : 'false') + '">' + t.name + '</button>';
+          });
+        }
+        html += '</div></div>';
+      });
+      tlPlanes.innerHTML = html;
+    }
+    function renderDetail() {
+      var t = TASK_INFO[expState.task];
+      if (!t) return;
+      taskDetail.innerHTML =
+        '<div class="td-title"><span style="color:' + t.color + '">●</span> ' + t.label + '</div>' +
+        '<div class="td-row"><span class="td-k">它在干什么：</span>' + t.desc + '</div>' +
+        '<div class="td-row"><span class="td-k">看什么：</span>' + t.look + '</div>' +
+        '<div class="td-row td-warn">别误读：' + t.warn + '</div>';
+    }
+    function selectExp(i) {
+      if (i < 0) i = 0;
+      if (i >= EXP_COUNT) i = EXP_COUNT - 1;
+      var active = document.activeElement;
+      var hadFocus = expTrack.contains(active) || active === expPrev || active === expNext;
+      expState.exp = i;
+      renderExps();
+      renderMeta();
+      if (hadFocus) { var onExp = $('.exp.on', expTrack); if (onExp) onExp.focus(); }
+    }
+    function selectTask(type) {
+      if (!TASK_INFO[type]) return;
+      var active = document.activeElement;
+      var fromLegend = taskLegend.contains(active);
+      var fromTask = tlPlanes.contains(active);
+      expState.task = type;
+      renderLegend();
+      renderPlanes();
+      renderDetail();
+      if (fromLegend) { var onLegend = $('.legend-item.on', taskLegend); if (onLegend) onLegend.focus(); }
+      else if (fromTask) { var onTask = $('.task.on', tlPlanes); if (onTask) onTask.focus(); }
+    }
+    expTrack.addEventListener('click', function (e) {
+      var b = closestEl(e.target, '.exp');
+      if (b) selectExp(parseInt(b.getAttribute('data-exp'), 10));
+    });
+    taskLegend.addEventListener('click', function (e) {
+      var b = closestEl(e.target, '.legend-item');
+      if (b) selectTask(b.getAttribute('data-task'));
+    });
+    tlPlanes.addEventListener('click', function (e) {
+      var b = closestEl(e.target, '.task');
+      if (b) selectTask(b.getAttribute('data-task'));
+    });
+    expPrev.addEventListener('click', function () { selectExp(expState.exp - 1); });
+    expNext.addEventListener('click', function () { selectExp(expState.exp + 1); });
+
+    renderExps();
+    renderMeta();
+    renderLegend();
+    renderPlanes();
+    renderDetail();
+  }
+
+  /* ---------- 课后练习 ---------- */
+  $$('.quiz').forEach(function (quiz) {
+    var opts = $$('.opt', quiz);
+    var done = false;
+    opts.forEach(function (opt) {
+      opt.setAttribute('role', 'button');
+      opt.setAttribute('tabindex', '0');
+      opt.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          opt.click();
+        }
+      });
+      opt.addEventListener('click', function () {
+        if (done) return;
+        done = true;
+        var isOk = opt.getAttribute('data-ok') === '1';
+        quiz.classList.add('done', isOk ? 'right' : 'wrong');
+        opts.forEach(function (o) {
+          if (o.getAttribute('data-ok') === '1') o.classList.add('correct');
+          if (o === opt && !isOk) o.classList.add('incorrect');
+        });
+        var ex = $('.explain', quiz);
+        if (ex) ex.classList.add('show');
+      });
+    });
+  });
+
+})();
+</script>
+
+<div class="hc-footnav">
+  <a class="hc-fn prev" href="../13/"><span>← 上一课</span><b>AICPU Launch——算子如何跑在NPU上</b></a>
+  <span class="hc-fn-spacer"></span>
+</div>
+</body>
+</html>

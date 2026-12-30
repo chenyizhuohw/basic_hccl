@@ -1,0 +1,752 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>大话集合通信 · 第12课：传输层揭秘：从 UB 到 RoCE</title>
+<style>
+:root{
+  --primary:#2563eb; --primary-dark:#1e40af; --accent:#f59e0b; --green:#10b981;
+  --ink:#1e293b; --ink-soft:#475569; --bg:#f1f5f9; --card:#ffffff;
+  --canvas:#0b1220; --canvas-ink:#e2e8f0; --line:#e2e8f0;
+  --radius:16px;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{font-family:"PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);line-height:1.8}
+
+/* ===== 顶部横幅 ===== */
+.hero{background:linear-gradient(135deg,#0f766e 0%,#0ea5e9 60%,#2563eb 100%);color:#fff;padding:48px 24px 40px}
+.hero-inner{max-width:1100px;margin:0 auto}
+.series{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.3);padding:4px 14px;border-radius:999px;font-size:14px;letter-spacing:2px}
+.hero h1{font-size:clamp(26px,4vw,40px);margin:16px 0 8px;font-weight:800}
+.hero .sub{opacity:.92;font-size:16px;max-width:880px}
+.hero .sub b{color:#fff}
+.meta{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+.meta span{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.25);border-radius:8px;padding:4px 12px;font-size:13px}
+
+/* ===== 导航 ===== */
+nav{position:sticky;top:0;z-index:99;background:rgba(255,255,255,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);box-shadow:0 2px 10px rgba(15,23,42,.05)}
+nav .nav-inner{max-width:1100px;margin:0 auto;display:flex;gap:4px;overflow-x:auto;padding:0 12px}
+nav a{white-space:nowrap;padding:13px 14px;font-size:14px;color:var(--ink-soft);text-decoration:none;border-bottom:3px solid transparent;font-weight:600}
+nav a:hover{color:var(--primary);border-color:var(--primary)}
+
+/* ===== 布局 ===== */
+main{max-width:1100px;margin:0 auto;padding:32px 20px 80px}
+.card{background:var(--card);border-radius:var(--radius);box-shadow:0 4px 20px rgba(15,23,42,.06);padding:36px 40px;margin-bottom:36px;border-top:4px solid var(--primary)}
+.card.orange{border-top-color:var(--accent)}
+.card.green{border-top-color:var(--green)}
+.sec-tag{display:inline-block;background:#eff6ff;color:var(--primary);font-size:13px;font-weight:700;padding:3px 12px;border-radius:999px;letter-spacing:1px;margin-bottom:10px}
+.card h2{font-size:26px;margin-bottom:20px;display:flex;align-items:center;gap:10px}
+.card h3{font-size:19px;margin:26px 0 12px;color:var(--primary-dark)}
+.card p{margin-bottom:14px;color:#334155}
+.card ul,.card ol{margin:0 0 16px 24px;color:#334155}
+.card li{margin-bottom:8px}
+b,strong{color:var(--ink)}
+code{font-family:"Cascadia Code",Consolas,monospace;background:#e2e8f0;padding:1px 6px;border-radius:5px;font-size:13px;color:#1e293b}
+.hl{background:linear-gradient(transparent 62%,#fde68a 62%);font-weight:700}
+.term{border-bottom:2px dashed var(--accent);cursor:help;font-weight:600}
+
+/* 提示框 */
+.metaphor,.keypoint,.warn{border-radius:12px;padding:16px 20px;margin:18px 0;font-size:15px}
+.metaphor{background:#fffbeb;border:1px solid #fde68a;border-left:5px solid var(--accent)}
+.keypoint{background:#ecfdf5;border:1px solid #a7f3d0;border-left:5px solid var(--green)}
+.warn{background:#fef2f2;border:1px solid #fecaca;border-left:5px solid #ef4444}
+.metaphor .t,.keypoint .t,.warn .t{font-weight:800;display:block;margin-bottom:6px}
+
+/* 三兄弟 trio 卡片 */
+.trio{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:16px 0}
+.tcard{background:#f8fafc;border:1px solid var(--line);border-radius:14px;padding:18px 20px;border-top:4px solid var(--primary)}
+.tcard.tc-ub{border-top-color:#0e7490}
+.tcard.tc-roce{border-top-color:#8b5cf6}
+.tcard.tc-sym{border-top-color:#10b981}
+.tcard h4{font-size:16px;margin-bottom:8px}
+.tcard .role{font-size:12.5px;color:#64748b;display:block;margin-top:2px}
+.tcard ul{margin:10px 0 0 18px}
+.tcard li{margin-bottom:5px;font-size:14px;color:#475569}
+
+/* 双栏对比 */
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:16px 0}
+.comp{background:#f8fafc;border:1px solid var(--line);border-radius:14px;padding:20px 22px;border-top:4px solid var(--accent)}
+.comp.ok{border-top-color:var(--green)}
+.comp.bad{border-top-color:#ef4444}
+.comp h4{font-size:16px;margin-bottom:10px}
+.comp ul{margin:0 0 0 20px}
+.comp li{margin-bottom:6px;font-size:14.5px;color:#334155}
+.comp p{font-size:13.5px;color:#64748b;margin:10px 0 0}
+
+/* 数据流步骤 */
+.flow{display:flex;align-items:stretch;gap:0;margin:18px 0;flex-wrap:wrap}
+.fbox{flex:1;min-width:150px;background:#f8fafc;border:1px solid var(--line);border-top:3px solid var(--primary);border-radius:10px;padding:14px 12px;text-align:center}
+.fbox .fn{font-weight:800;color:var(--primary-dark);display:block;font-size:15px}
+.fbox .fd{font-size:12.5px;color:#64748b;display:block;margin-top:3px}
+.farrow{align-self:center;color:#94a3b8;font-size:20px;flex:none;padding:0 6px}
+/* 归属着色：协议 / 接口 / 语义 / 内存 */
+.fbox .fo{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.5px;border-radius:999px;padding:1px 9px;margin-bottom:7px;background:#e2e8f0;color:#475569}
+.fbox.own-proto{border-top-color:#0e7490}.fbox.own-proto .fo{background:#cffafe;color:#0e7490}
+.fbox.own-api{border-top-color:var(--primary)}.fbox.own-api .fo{background:#dbeafe;color:#1e40af}
+.fbox.own-sem{border-top-color:var(--accent)}.fbox.own-sem .fo{background:#fef3c7;color:#b45309}
+.fbox.own-mem{border-top-color:#8b5cf6;background:#faf5ff}.fbox.own-mem .fo{background:#ede9fe;color:#6d28d9}
+.flow-legend{display:flex;flex-wrap:wrap;gap:14px;margin:-2px 0 16px;font-size:13px;color:#475569}
+.flow-legend span{display:inline-flex;align-items:center;gap:6px}
+.flow-legend i{width:12px;height:12px;border-radius:3px;display:inline-block;flex:none}
+.flow-legend i.own-proto{background:#0e7490}
+.flow-legend i.own-api{background:var(--primary)}
+.flow-legend i.own-sem{background:var(--accent)}
+.flow-legend i.own-mem{background:#8b5cf6}
+
+/* 三列/四列小卡片 */
+.fact-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:16px 0}
+.fact-grid.four{grid-template-columns:repeat(4,1fr)}
+.fact{background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:16px 18px;border-top:3px solid var(--primary)}
+.fact .fb-no{font-size:12px;font-weight:800;color:var(--accent);letter-spacing:1px}
+.fact h4{font-size:15.5px;color:var(--primary-dark);margin:4px 0 6px}
+.fact p{font-size:13.5px;color:#475569;margin:0}
+.fact ul{font-size:13px;color:#475569;margin:8px 0 0 18px}
+.fact li{margin-bottom:4px}
+.fact code{font-size:12px}
+
+/* 代码块 */
+.codebox{background:#0f172a;border-radius:12px;margin:18px 0;overflow:hidden;border:1px solid #1e293b}
+.codebox .bar{display:flex;align-items:center;gap:8px;background:#1e293b;padding:9px 16px;font-size:12.5px;color:#cbd5e1}
+.codebox .bar i{width:11px;height:11px;border-radius:50%;display:inline-block}
+.codebox .bar i:nth-child(1){background:#ef4444}.codebox .bar i:nth-child(2){background:#f59e0b}.codebox .bar i:nth-child(3){background:#22c55e}
+.codebox pre{padding:18px 20px;overflow-x:auto;font-size:13.5px;line-height:1.75;font-family:"Cascadia Code",Consolas,"Courier New",monospace;color:#e2e8f0}
+.kw{color:#c084fc}.fn{color:#7dd3fc}.cm{color:#8b9bb4;font-style:italic}.st{color:#fdba74}.num{color:#f472b6}.ty{color:#5eead4}.nm{color:#fdba74}
+
+/* 折叠提示框 */
+.fold{background:#f8fafc;border:1px solid var(--line);border-radius:12px;margin:18px 0;overflow:hidden}
+.fold details>summary{cursor:pointer;font-weight:800;color:var(--primary-dark);padding:14px 18px;list-style:none;display:flex;align-items:center;gap:8px;font-size:15px;background:#eff6ff;user-select:none}
+.fold details>summary::-webkit-details-marker{display:none}
+.fold details>summary::after{content:"▾";margin-left:auto;transition:transform .2s;color:var(--primary)}
+.fold details[open]>summary::after{transform:rotate(180deg)}
+.fold .fold-body{padding:8px 18px 18px}
+.fold .fold-body p{font-size:14.5px;color:#475569;margin:10px 0}
+
+/* 表格 */
+.tbl{width:100%;border-collapse:collapse;margin:18px 0;font-size:14px;min-width:620px}
+.tbl-wrap{overflow-x:auto}
+.tbl th{background:#0e7490;color:#fff;padding:11px 13px;text-align:left;font-weight:700}
+.tbl td{padding:10px 13px;border-bottom:1px solid var(--line);color:#334155;vertical-align:top}
+.tbl tr:nth-child(even) td{background:#f8fafc}
+.tbl td:first-child{font-weight:700;white-space:nowrap;color:var(--primary-dark)}
+.tbl code{color:var(--primary-dark)}
+.tbl .muted{color:#64748b;font-weight:400}
+
+/* 练习题 */
+.quiz{background:#f8fafc;border:1px solid var(--line);border-radius:14px;padding:22px 26px;margin-bottom:20px}
+.quiz .qtitle{font-weight:800;margin-bottom:14px;font-size:16px}
+.quiz .qtitle .qn{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:8px;background:var(--primary);color:#fff;font-size:14px;margin-right:10px;vertical-align:-4px}
+.opts{display:grid;gap:10px}
+.opt{cursor:pointer;background:#fff;border:1.5px solid #cbd5e1;border-radius:10px;padding:11px 16px;font-size:15px;transition:.2s;user-select:none}
+.opt:hover{border-color:var(--primary);background:#eff6ff}
+.opt .tag{display:inline-block;width:24px;font-weight:800;color:var(--primary)}
+.quiz.right .opt.correct{background:#ecfdf5;border-color:var(--green);font-weight:700}
+.quiz.wrong .opt.correct{background:#ecfdf5;border-color:var(--green)}
+.quiz.wrong .opt.incorrect{background:#fef2f2;border-color:#ef4444}
+.quiz.done .opt{cursor:default}
+.explain{display:none;margin-top:14px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:13px 16px;font-size:14.5px;color:#1e3a8a}
+.explain.show{display:block;animation:fadein .4s}
+.explain b{color:var(--primary-dark)}
+details.think{margin-top:14px}
+details.think summary{cursor:pointer;font-weight:700;color:var(--primary);padding:8px 0}
+details.think .explain{display:block}
+@keyframes fadein{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+/* 术语表 */
+.glossary{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+.gitem{background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:13px 16px}
+.gitem b{color:var(--primary-dark)}
+.gitem .en{color:var(--ink-soft);font-size:13px;margin-right:6px}
+.gitem p{margin:4px 0 0;font-size:14px}
+.gitem code{font-size:12px}
+
+/* 下节预告 & 页脚 */
+.next{background:linear-gradient(135deg,#0e7490,#0ea5e9);color:#fff;border-radius:var(--radius);padding:32px 40px;margin-bottom:36px}
+.next h2{color:#fff;margin-bottom:12px}
+.next p{color:#cffafe}.next p b{color:#fff;font-weight:800}
+.next .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.next .chips span{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:3px 12px;font-size:13px}
+footer{text-align:center;color:var(--ink-soft);font-size:13px;padding-bottom:40px}
+
+@media (max-width:760px){
+  .card{padding:26px 20px}
+  .two-col{grid-template-columns:1fr}
+  .trio{grid-template-columns:1fr}
+  .fact-grid,.fact-grid.four{grid-template-columns:1fr}
+  nav a{padding:12px 10px;font-size:13px}
+}
+</style>
+<link rel="stylesheet" href="../../assets/lesson.css">
+</head>
+<body>
+<div class="hc-bar" role="navigation" aria-label="站点导航">
+  <div class="hc-bar-in">
+    <a class="hc-brand" href="../../">📡 大话集合通信</a>
+    <div class="hc-links">
+      <a href="../../">首页</a>
+      <a class="hc-opt" href="../../#lessons">课程目录</a>
+      <a href="../../?focus=search">🔍 搜索</a>
+      <a class="hc-opt" href="https://github.com/chenyizhuohw/basic_hccl" target="_blank" rel="noopener">GitHub</a>
+    </div>
+    <div class="hc-pager"><a href="../11/" title="资源管理：Thread/Channel/Notify 三兄弟">← 上一课</a><a href="../13/" title="AICPU Launch——算子如何跑在NPU上">下一课 →</a></div>
+  </div>
+</div>
+
+<!-- ============ 顶部 ============ -->
+<div class="hero">
+  <div class="hero-inner">
+    <span class="series">📡 大话集合通信系列 · 共 16 课</span>
+    <h1>第 12 课：传输层揭秘：从 UB 到 RoCE</h1>
+    <p class="sub">上一课我们拿到了资源三兄弟：<b>Thread</b> 谁搬、<b>Channel</b> 往哪搬、<b>Notify</b> 何时搬。但 Channel 只是一张"连到对端"的凭证，<b>数据究竟沿着哪条物理链路、以什么语义过去</b>？本课掀开传输层：先分别看懂 <b>UB</b> 与 <b>RoCE</b> 两大家族，再讲清 <b>单边通信 / 双边通信</b>两种语义，最后认识把它们串起来的 <b>对称内存（Symmetric Memory）</b>。</p>
+    <div class="meta">
+      <span>⏱ 时长：90 min（讲授 60 + 动手 30）</span>
+      <span>📚 分类：进阶 · 传输与协议</span>
+      <span>🧩 前置要求：第 4 课「五层架构」、第 11 课「Thread/Channel/Notify」</span>
+      <span>⚠️ 源码持续演进，细节以最新代码库为准</span>
+    </div>
+  </div>
+</div>
+
+<nav>
+  <div class="nav-inner">
+    <a href="#intro">🌱 引入</a>
+    <a href="#ub">🟦 UB 家族</a>
+    <a href="#roce">🟪 RoCE</a>
+    <a href="#oneside">🔀 单边 vs 双边</a>
+    <a href="#symwin">🪟 对称内存</a>
+    <a href="#summary">✅ 总结</a>
+    <a href="#exercises">✍️ 课后练习</a>
+    <a href="#glossary">📔 术语表</a>
+  </div>
+</nav>
+
+<main>
+
+<!-- ============ CH1 引入 ============ -->
+<section class="card" id="intro">
+  <span class="sec-tag">CHAPTER 01 · 引入</span>
+  <h2>🌱 先看清"传输层"到底在选什么</h2>
+  <p>同样一句 <code>HcclAllReduce</code>，在 8 卡机内可能走 HCCS，跨 Server 可能走 RoCE，在 UB 组网里又可能走 UB 的某一种协议。为什么同一套代码能落到完全不同的硬件路径上？因为 HCCL 把"怎么连"抽象成了 <span class="hl">协议（CommProtocol）× 引擎（CommEngine）</span> 的二维选择，而这个组合最终决定了一个<b>Channel 的实现形态</b>。</p>
+
+  <h3>1.1 协议全集：不止 UB 和 RoCE</h3>
+  <p>先把 <code>CommProtocol</code> 摊开看（<code>include/hcomm_res_defs.h</code>），一共 10 个有效值：</p>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>协议</th><th>一句话定位</th><th>典型场景</th></tr>
+    <tr><td>HCCS / HCCS_ONLY</td><td>片内/板内高速互连（一卡双 Die 也用 HCCS）</td><td>Server 内 Layer0</td></tr>
+    <tr><td>PCIE</td><td>PCIe 点对点，兜底链路</td><td>无 UB/HCCS 时的 fallback</td></tr>
+    <tr><td>SIO</td><td>系统 IO 互连</td><td>特定形态的主机/设备互连</td></tr>
+    <tr><td>ROCE</td><td>RDMA over Converged Ethernet（v2）</td><td>跨 Server 通用网络</td></tr>
+    <tr><td>UB_CTP / UBC_CTP</td><td>UB 事务/传输承载（UBC_CTP 是 UB_CTP 的旧名别名）</td><td>UB 组网跨机</td></tr>
+    <tr><td>UBC_TP</td><td>UB 的 TP 承载，独立枚举值</td><td>UB 组网</td></tr>
+    <tr><td>UB_MEM</td><td>UB 内存语义：对端内存可本地寻址</td><td>机内/近端直访、AIV 单边</td></tr>
+    <tr><td>UBOE</td><td>UB over Ethernet，UB 语义跑在以太网</td><td>复用现网以太</td></tr>
+    <tr><td>UB_RTP</td><td>UB 路由/传输协议（旧名 UBG）</td><td>UB 多跳组网</td></tr>
+  </table>
+  </div>
+  <div class="keypoint"><span class="t">📌 第一个认知纠正</span>
+    <b>"UB" 不是一个协议，而是一族</b>：<code>UB_CTP/UBC_TP</code>、<code>UB_MEM</code>、<code>UBOE</code>、<code>UB_RTP</code> 四个并列枚举值都属于 UB 体系；而 <b>RoCE 只有一种（v2）</b>。所以"多传输后端"不是"UB + RoCE 二选一"，而是"一族 UB 用法 + 一种 RDMA 用法 + 若干机内链路"。
+  </div>
+
+  <h3>1.2 协议只是第一维：真正的后端是"引擎 × 协议"</h3>
+  <p>同一个协议，换个引擎驱动就是另一种后端。base_comm 内部用 <code>HcommChannelKind</code>（<code>channel.h</code>）把这层组合固化下来，共 13 种：</p>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>链路族</th><th>ChannelKind（引擎 × 协议）</th></tr>
+    <tr><td>RoCE</td><td><code>CPU_ROCE</code>、<code>AICPU_TS_ROCE_HOST_LOC</code>、<code>AICPU_TS_ROCE_DEV_LOC</code>、<code>AIV_ROCE</code></td></tr>
+    <tr><td>UB</td><td><code>CPU_URMA</code>、<code>AICPU_TS_URMA</code>、<code>AIV_URMA</code>、<code>CCU_URMA</code>、<code>AIV_UB_MEM</code>、<code>AICPU_TS_UBOE</code>、<code>AICPU_TS_UB_RTP</code></td></tr>
+    <tr><td>机内</td><td><code>AICPU_TS_HCCS</code>、<code>AICPU_TS_PCIE</code></td></tr>
+  </table>
+  </div>
+  <p>这张表就是本课的地图：同一条 UB 链路，AICPU_TS 驱动 URMA 是一种后端，AIV 直接走 UB_MEM 又是另一种；同一条 RoCE 链路，<code>HOST_LOC</code>（一端在 Host 网卡）与 <code>DEV_LOC</code>（两端都在 Device 网卡）也是不同后端。</p>
+
+  <h3>1.3 两种语义：网络语义 vs 内存语义</h3>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>维度</th><th>网络语义原语</th><th>内存语义原语</th></tr>
+    <tr><td>核心对象</td><td>Channel（通信通道）</td><td>通信设备 + 映射内存</td></tr>
+    <tr><td>操作方式</td><td>Write / Read / Notify</td><td>本地拷贝（像操作本地内存）</td></tr>
+    <tr><td>通信模型</td><td>单边 + 双边</td><td>只有单边（一端发起即可）</td></tr>
+    <tr><td>适用协议</td><td>RoCE、UB</td><td>UB_MEM、HCCS</td></tr>
+  </table>
+  </div>
+  <p>本课后面三节正好对应这张表：<b>UB / RoCE</b> 是"路"，<b>单边/双边</b>是"走法"，<b>对称内存</b>是把内存语义的地址问题包装成好用的 API。</p>
+
+  <div class="warn"><span class="t">⚠️ 一个常见误会</span>
+    <b>TCP 不在数据面协议列表里</b>。HCOMM 里 TCP 只承担控制面：rootinfo/ranktable 引导、端口与白名单、建链握手（交换 QP/EID/窗口信息）、心跳监控。数据面永远是 HCCS/PCIE/RoCE/UB。后文提到的"建链 socket"都属控制面，不参与搬数据。
+  </div>
+
+  <div class="metaphor"><span class="t">💬 打个比方</span>
+    <b>协议</b>是公路类型（市内快速路 HCCS、城际高速 RoCE、区域专用道 UB）；<b>引擎</b>是司机（CPU 司机、AICPU 司机、AIV 司机、CCU 司机）；<b>语义</b>是运输方式（自己开车送过去 = 单边 Write，让对方来取 = 双边 Send/Recv）；<b>对称内存</b>则是给每个仓库编好统一的门牌号，司机不用问路就能直达。
+  </div>
+</section>
+
+<!-- ============ CH2 UB ============ -->
+<section class="card" id="ub">
+  <span class="sec-tag">CHAPTER 02 · UB</span>
+  <h2>🟦 UB：一套总线，四种用法</h2>
+
+  <h3>2.1 什么是 UB</h3>
+  <p><span class="term">UB（Unified Bus，统一总线）</span>是华为的统一互连总线体系，它同时提供<b>事务级消息传递</b>与<b>内存级直接访问</b>两种能力。在 HCCL/HCOMM 里，UB 不是一个单独协议，而是按"怎么用这条总线"拆成了四个协议枚举：</p>
+
+  <div class="fact-grid four">
+    <div class="fact">
+      <span class="fb-no">UB-01</span>
+      <h4>UB_CTP / UBC_TP</h4>
+      <p>UB 的事务/传输承载（UBC_CTP 是 UB_CTP 的旧名），Channel 上做 Write/Read/Notify 的经典网络语义。</p>
+    </div>
+    <div class="fact">
+      <span class="fb-no">UB-02</span>
+      <h4>UB_MEM</h4>
+      <p>内存语义：对端窗口映射进本地地址空间，用 load/store 直接访问，无需显式收发。</p>
+    </div>
+    <div class="fact">
+      <span class="fb-no">UB-03</span>
+      <h4>UBOE</h4>
+      <p>UB over Ethernet：把 UB 语义跑在以太网上，复用现网交换与运维体系。</p>
+    </div>
+    <div class="fact">
+      <span class="fb-no">UB-04</span>
+      <h4>UB_RTP</h4>
+      <p>UB 的路由/传输协议（旧名 UBG），用于 UB 多跳组网。</p>
+    </div>
+  </div>
+
+  <h3>2.2 两条使用路径：URMA 接口 vs UB_MEM 内语义</h3>
+  <p>这四个协议在数据面上又可归为两条并列路径，很多同学容易把它们当成上下层，其实不是：</p>
+  <div class="two-col">
+    <div class="comp">
+      <h4>🔧 URMA 路径（显式远端访问）</h4>
+      <ul>
+        <li><b>URMA</b> = Unified Remote Memory Access，统一远端内存访问接口</li>
+        <li>类似 RDMA verbs：显式发起 Write/Read，有请求与完成</li>
+        <li>HCCP 的 <code>rdma_service/ctx</code> 提供 Jetty/JFC/TP/URMA 能力</li>
+        <li>对应后端：<code>CPU_URMA</code>、<code>AICPU_TS_URMA</code>、<code>AIV_URMA</code>、<code>CCU_URMA</code></li>
+      </ul>
+      <p>适合：算法自己掌控搬运节奏、需要显式同步点。</p>
+    </div>
+    <div class="comp ok">
+      <h4>🧠 UB_MEM 路径（内存语义直访）</h4>
+      <ul>
+        <li>对端内存<b>映射进本地地址空间</b>，像本地内存一样读写</li>
+        <li>没有"发请求/收完成"的显式动作，只有地址解引用</li>
+        <li>适用于 <code>UB_MEM</code>、<code>HCCS</code></li>
+        <li>对应后端：<code>AIV_UB_MEM</code>（AIV 核直接 load/store）</li>
+      </ul>
+      <p>适合：算子内核里想"少一次拷贝、少一次同步"的紧耦合访存。</p>
+    </div>
+  </div>
+
+  <div class="keypoint"><span class="t">📌 一句话区分</span>
+    <b>URMA 是"打给对方办"</b>——我发一条远端内存读写请求，对方网卡执行；<b>UB_MEM 是"直接进对方家"</b>——地址空间已经对称映射，我用本地指令就能读写对端。
+  </div>
+
+  <h3>2.3 代码落点：从协议枚举到具体后端</h3>
+  <p>一次 UB 通信的落地链路大致是：<code>CommProtocol</code> 选协议 → <code>HcommChannelKind</code> 定引擎与通道实现 → Channel 实现里调 HCCP 的 URMA/Jetty 接口。</p>
+  <div class="flow">
+    <div class="fbox own-proto"><span class="fo">协议层</span><span class="fn">CommProtocol</span><span class="fd">UB_CTP / UB_MEM / UBOE / UB_RTP</span></div>
+    <div class="farrow">➜</div>
+    <div class="fbox own-api"><span class="fo">后端选择</span><span class="fn">HcommChannelKind</span><span class="fd">引擎 × 协议，13 种组合之一</span></div>
+    <div class="farrow">➜</div>
+    <div class="fbox own-api"><span class="fo">通道实现</span><span class="fn">aicpu_ts_urma_channel / aiv_ub_mem_channel …</span><span class="fd">建 Jetty、注册内存、绑定 Notify</span></div>
+    <div class="farrow">➜</div>
+    <div class="fbox own-proto"><span class="fo">驱动层</span><span class="fn">HCCP rs / libra</span><span class="fd">按芯片协议在 ibverbs 与 URMA 之间选路</span></div>
+  </div>
+  <p>关键事实：HCCP 的 <code>libra/librs</code> 会<b>按芯片协议在 ibverbs（RoCE）与 URMA（UB）之间二选一</b>，上层只认"协议 + 地址"，不关心底层是哪种驱动入口。</p>
+
+  <h3>2.4 UB 通信的组成要素</h3>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>要素</th><th>UB 下的形态</th><th>说明</th></tr>
+    <tr><td>地址</td><td>EID（<code>COMM_ADDR_TYPE_EID</code>）</td><td>不是 IP，Endpoint 描述里用 EID 标识对端</td></tr>
+    <tr><td>通道</td><td>UB Jetty 连接</td><td>Channel 实例化的实体，承载 Write/Read</td></tr>
+    <tr><td>同步</td><td>Notify</td><td>令牌式 wait/signal，与 Channel 一起分配</td></tr>
+    <tr><td>内存</td><td>注册内存 / 对称窗口</td><td>UB_MEM 场景下窗口会映射成对称地址</td></tr>
+  </table>
+  </div>
+
+  <div class="metaphor"><span class="t">💬 类比</span>
+    UB 像一条多功能高速公路：<b>UB_CTP</b> 是标准货运（按单发货），<b>UB_MEM</b> 是给每个仓库发一把对方仓库的钥匙（直接进门取放），<b>UBOE</b> 是这条高速借用现有城市路网，<b>UB_RTP</b> 是给多跳路线做的导航规则。
+  </div>
+</section>
+
+<!-- ============ CH3 RoCE ============ -->
+<section class="card orange" id="roce">
+  <span class="sec-tag">CHAPTER 03 · RoCE</span>
+  <h2>🟪 RoCE：跑在以太网上的 RDMA</h2>
+
+  <h3>3.1 什么是 RoCE</h3>
+  <p><span class="term">RoCE（RDMA over Converged Ethernet）</span>把 RDMA 的"网卡直接读写远端内存"能力搬到以太网上。HCOMM 里只支持 <b>v2</b>：报文用 UDP/IP 封装，可跨三层路由，依赖 ECN/PFC 做无损保障。它的核心对象是老三样：</p>
+  <div class="fact-grid">
+    <div class="fact">
+      <span class="fb-no">OBJECT 1</span>
+      <h4>QP（Queue Pair）</h4>
+      <p>发送/接收队列对，是一条 RDMA 连接的工作队列；Channel 在 RoCE 下的实体就是 QP（对接 HCCP 的 Jetty 抽象）。</p>
+    </div>
+    <div class="fact">
+      <span class="fb-no">OBJECT 2</span>
+      <h4>CQ（完成队列）</h4>
+      <p>请求完成后投递 CQE，驱动侧据此判断"搬完了没"；这也是异常检测（CQE_ERR）的来源。</p>
+    </div>
+    <div class="fact">
+      <span class="fb-no">OBJECT 3</span>
+      <h4>MR（内存注册）</h4>
+      <p>把内存 pin 住并注册出 rkey/lkey，对端才能按地址读写；对应 CommMem / 注册内存。</p>
+    </div>
+  </div>
+
+  <h3>3.2 HCOMM 里的 RoCE：一个协议，四种后端</h3>
+  <p><code>COMM_PROTOCOL_ROCE</code> 经 HCCP 的 <code>rdma_service</code> 调到 <code>ibverbs</code>，再按引擎/位置拆成四种 ChannelKind：</p>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>ChannelKind</th><th>驱动引擎</th><th>典型形态</th></tr>
+    <tr><td><code>CPU_ROCE</code></td><td>Host CPU</td><td>Host 网卡发起的 RDMA 通道</td></tr>
+    <tr><td><code>AICPU_TS_ROCE_HOST_LOC</code></td><td>AICPU_TS</td><td>本端在 Device、对端在 Host 网卡</td></tr>
+    <tr><td><code>AICPU_TS_ROCE_DEV_LOC</code></td><td>AICPU_TS</td><td>两端都在 Device 网卡（最常见跨机形态）</td></tr>
+    <tr><td><code>AIV_ROCE</code></td><td>AIV</td><td>AI Vector 核直接驱动 RoCE 搬移</td></tr>
+  </table>
+  </div>
+  <div class="keypoint"><span class="t">📌 HOST_LOC vs DEV_LOC 到底差什么</span>
+    差的是<b>通道两端落在哪张网卡</b>：<code>HOST_LOC</code> 表示有一端是 Host NIC，<code>DEV_LOC</code> 表示两端都是 Device NIC。这决定内存注册在谁身上、QP 由谁建、拷贝路径是否要过一次 Host 内存，是选路时非常关键的一项。
+  </div>
+
+  <h3>3.3 控制面与数据面：TCP 只负责"牵线"</h3>
+  <p>RoCE 通道建立时，双方必须先交换 <b>QP 号、EID/GID、内存 key</b> 等信息。这一步走的是控制面 TCP socket，交换完成后数据面才切到 RDMA：</p>
+  <div class="flow">
+    <div class="fbox own-api"><span class="fo">控制面</span><span class="fn">TCP socket 建链</span><span class="fd">rootinfo / 端口 / 白名单 / 握手</span></div>
+    <div class="farrow">➜</div>
+    <div class="fbox own-api"><span class="fo">控制面</span><span class="fn">交换 machinePara</span><span class="fd">QP 号、内存注册信息、Notify 编号</span></div>
+    <div class="farrow">➜</div>
+    <div class="fbox own-proto"><span class="fo">数据面</span><span class="fn">RoCE QP 就绪</span><span class="fd">Write/Read 直接由网卡执行</span></div>
+    <div class="farrow">➜</div>
+    <div class="fbox own-sem"><span class="fo">完成</span><span class="fn">CQ / Notify</span><span class="fd">CQE 或令牌通知对端</span></div>
+  </div>
+  <p>源码里能直接看到这个分工：<code>aicpu_ts_roce_dev_loc_channel</code> 用一个 <code>dataSocket_</code> 交换 <code>machinePara</code>（本端/对端 socket 端口、QP 信息），而真正的数据搬移走 RDMA。</p>
+
+  <h3>3.4 UB 与 RoCE 对比</h3>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>维度</th><th>UB 家族</th><th>RoCE v2</th></tr>
+    <tr><td>承载网络</td><td>UB 专用总线 / UBoE 可跑以太</td><td>标准以太网（UDP/IP 封装）</td></tr>
+    <tr><td>地址体系</td><td>EID</td><td>IP + GID</td></tr>
+    <tr><td>通道实体</td><td>UB Jetty 连接</td><td>QP（Queue Pair）</td></tr>
+    <tr><td>协议成员</td><td>UB_CTP、UB_MEM、UBOE、UB_RTP</td><td>仅 ROCE（v2）</td></tr>
+    <tr><td>语义覆盖</td><td>网络语义 + 内存语义（UB_MEM）</td><td>网络语义（Send/Recv、Read/Write）</td></tr>
+    <tr><td>后端种类</td><td>7 种 ChannelKind</td><td>4 种 ChannelKind</td></tr>
+    <tr><td>典型定位</td><td>高性能近端/UB 组网，支持内存直访</td><td>通用跨机互联，生态成熟</td></tr>
+  </table>
+  </div>
+
+  <div class="metaphor"><span class="t">💬 类比</span>
+    RoCE 像"全国联网的快递公司"：网点多、覆盖面广，但每次寄件要报地址（IP/GID）、贴面单（QP）、做保价（MR 注册）。UB 更像"园区自建的传送带"：距离近、速度快、还能直接把货送进对方仓库（UB_MEM），但出了园区就得换 UBoE/UB_RTP 这类接驳方式。
+  </div>
+</section>
+
+<!-- ============ CH4 单边 vs 双边 ============ -->
+<section class="card green" id="oneside">
+  <span class="sec-tag">CHAPTER 04 · 通信语义</span>
+  <h2>🔀 单边通信 vs 双边通信</h2>
+
+  <h3>4.1 判别标准只有一个：对端要不要"参与"</h3>
+  <div class="two-col">
+    <div class="comp">
+      <h4>➡️ 单边通信（One-sided）</h4>
+      <ul>
+        <li>只有发起方下一道指令，<b>对端 CPU/AI Core 无需投递接收</b></li>
+        <li>典型原语：<code>Write</code>、<code>Read</code>、<code>WriteReduce</code>、<code>Notify</code></li>
+        <li>对端网卡按地址直接读写它的内存</li>
+        <li>HCCL 侧体现为 <code>HCOMM_TRANSFER_TYPE_WRITE / READ / WRITE_REDUCE / *_WITH_NOTIFY</code></li>
+      </ul>
+      <p>关键：单边 ≠ 不同步。完成与否仍要靠 Notify/CQE。</p>
+    </div>
+    <div class="comp ok">
+      <h4>⬅️➡️ 双边通信（Two-sided）</h4>
+      <ul>
+        <li>发送方 <code>Send</code> 与接收方 <code>Recv</code> <b>必须成对匹配</b></li>
+        <li>对端要提前投递接收缓冲、分配执行资源</li>
+        <li>消息通常靠 tag/序号匹配</li>
+        <li>HCCL 侧体现为 <code>Send</code> / <code>Receive</code> 系列 API</li>
+      </ul>
+      <p>关键：双边把"落在哪里"的决定权交给接收方。</p>
+    </div>
+  </div>
+
+  <div class="keypoint"><span class="t">📌 一句话记忆</span>
+    <b>单边 = 我写你内存（你不用动）</b>；<b>双边 = 我发你收（你得配合）</b>。集合通信算法内部大量使用单边 Write/Read + Notify，正是因为不想让对端算力参与搬运。
+  </div>
+
+  <h3>4.2 单边的七种传输类型</h3>
+  <p><code>HcommTransferType</code>（<code>include/hcomm_primitives.h</code>）把单边细化成 7 种，覆盖"搬 + 算 + 通知"的常见组合：</p>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>类型</th><th>含义</th><th>典型用途</th></tr>
+    <tr><td><code>WRITE</code></td><td>把本地数据写到对端地址</td><td>AllGather 扇出、Broadcast 下发</td></tr>
+    <tr><td><code>WRITE_REDUCE</code></td><td>写到对端的同时做归约</td><td>ReduceScatter 的入向累加</td></tr>
+    <tr><td><code>WRITE_WITH_NOTIFY</code></td><td>写完顺带打一个 Notify</td><td>省掉额外同步指令</td></tr>
+    <tr><td><code>WRITE_REDUCE_WITH_NOTIFY</code></td><td>归约写 + 通知</td><td>流水线化的归约阶段</td></tr>
+    <tr><td><code>READ</code></td><td>从对端地址读回本地</td><td>AllGather 拉取、参数同步</td></tr>
+    <tr><td><code>READ_REDUCE</code></td><td>读回并归约</td><td>特定 reduce 算法</td></tr>
+    <tr><td><code>NOTIFY_RECORD</code></td><td>只打通知，不搬数据</td><td>阶段栅栏、流水线切分</td></tr>
+  </table>
+  </div>
+  <div class="keypoint"><span class="t">📌 为什么把 Notify 做进传输类型</span>
+    "搬完再通知"如果拆成两条指令，就多一次调度与一次往返。把 <code>*_WITH_NOTIFY</code> 合成一条，能让网卡在完成搬移的同一条指令里打令牌，是数据面性能优化的常用手段。
+  </div>
+
+  <h3>4.3 两种语义与协议的对应关系</h3>
+  <div class="tbl-wrap">
+  <table class="tbl">
+    <tr><th>组合</th><th>是否成立</th><th>说明</th></tr>
+    <tr><td>RoCE + 单边（Write/Read）</td><td>✅</td><td>RDMA 的本职工作，最常用</td></tr>
+    <tr><td>RoCE + 双边（Send/Recv）</td><td>✅</td><td>verbs 的 SEND/RECV 队列语义</td></tr>
+    <tr><td>UB（CTP/RTP）+ 单边/双边</td><td>✅</td><td>走 Channel 的 Write/Read/Send/Recv</td></tr>
+    <tr><td>UB_MEM + 单边</td><td>✅（天然单边）</td><td>本地 load/store 直接访问对端窗口</td></tr>
+    <tr><td>UB_MEM + 双边</td><td>❌</td><td>没有"收发"概念，谈不上 Send/Recv 匹配</td></tr>
+    <tr><td>TCP + 数据面单边</td><td>❌</td><td>TCP 只在控制面建链，不提供远端内存写</td></tr>
+  </table>
+  </div>
+
+  <h3>4.4 选哪个：三条经验</h3>
+  <ul>
+    <li><b>规则、大块、可预测</b> → 优先单边：地址可算、零拷贝、对端算力不参与，适合 Ring/Mesh 这类算法骨架。</li>
+    <li><b>不规则、消息驱动、落点由接收方决定</b> → 用双边：如 P2P 的变长消息、需要接收方先备缓冲的场景。</li>
+    <li><b>与拓扑层级正交</b>：单边/双边不是按"机内/跨机"划分的——Server 内（Layer0）与 Server 间（Layer1）都可以用任一种；实践中常见 Server 内用单边 Write + Notify 做并行扇出，跨机的变长点对点消息用双边 Send/Recv。</li>
+  </ul>
+
+  <div class="metaphor"><span class="t">💬 类比</span>
+    单边像"往同事共享盘里放文件"——放完发个消息（Notify）就行；双边像"打电话让对方来接"——必须先说好、对方拿起电话（Recv）才能传。前者快但要求双方约定好路径，后者灵活但多一次握手。
+  </div>
+</section>
+
+<!-- ============ CH5 对称内存 ============ -->
+<section class="card" id="symwin">
+  <span class="sec-tag">CHAPTER 05 · 对称内存</span>
+  <h2>🪟 Symmetric Memory：把单边的地址问题一次解决</h2>
+
+  <h3>5.1 为什么需要它</h3>
+  <p>做单边通信时，最烦的不是搬数据，而是<b>算地址</b>：对端那块 buffer 在它进程里的虚拟地址是多少？注册出来的 key 是多少？每换一个 rank 就要重新问一遍。对称内存把这件事实质上"标准化"了。</p>
+  <p><span class="term">Symmetric Memory（对称内存）</span>指各 rank 按<b>相同大小、相同偏移</b>注册一块窗口，形成一个对称的地址视图；发起方只要给出 <code>(窗口句柄, offset, peerRank)</code> 就能定位对端地址，不必交换裸地址。</p>
+
+  <div class="flow">
+    <div class="fbox own-mem"><span class="fo">注册</span><span class="fn">HcclCommSymWinRegister</span><span class="fd">addr + size + flag → 窗口句柄</span></div>
+    <div class="farrow">➜</div>
+    <div class="fbox own-api"><span class="fo">定位</span><span class="fn">GetPeerPointer / GetRemoteAddr</span><span class="fd">(win, offset, peerRank) → 地址</span></div>
+    <div class="farrow">➜</div>
+    <div class="fbox own-sem"><span class="fo">单边</span><span class="fn">Write / Read</span><span class="fd">或 UB_MEM 直接 load/store</span></div>
+    <div class="farrow">➜</div>
+    <div class="fbox own-mem"><span class="fo">回收</span><span class="fn">HcclCommSymWinDeregister</span><span class="fd">通信域销毁前释放</span></div>
+  </div>
+
+  <h3>5.2 两套取址 API，对应两条 UB 路径</h3>
+  <div class="two-col">
+    <div class="comp">
+      <h4>🧠 UB Memory 场景</h4>
+      <ul>
+        <li><code>HcclSymWinGetPeerPointer(win, offset, peerRank, &amp;ptr)</code></li>
+        <li>返回的是 <b>LSA 对称 VA 空间里的指针</b>，本地可直接解引用</li>
+        <li>本质就是"对方内存已经映射到我这里"</li>
+        <li>底层由 <code>UbMemSymmetricMemory</code> 管理，依赖 LSA Team</li>
+      </ul>
+      <p>适合：AIV 用 UB_MEM 直接 load/store 搬数。</p>
+    </div>
+    <div class="comp ok">
+      <h4>🔧 URMA 场景</h4>
+      <ul>
+        <li><code>HcclSymWinGetRemoteAddr(win, offset, peerRank, &amp;ptr)</code></li>
+        <li>返回的是<b>远端地址</b>，必须交给 URMA 读写原语使用</li>
+        <li>URMA 场景<b>不支持</b> <code>GetPeerPointer</code></li>
+        <li>地址 + rkey 一起参与单边请求</li>
+      </ul>
+      <p>适合：AICPU_TS / AIV / CCU 走 URMA 显式读写。</p>
+    </div>
+  </div>
+
+  <div class="warn"><span class="t">⚠️ 别把两者混用</span>
+    <code>GetPeerPointer</code> 拿到的是<b>本地可直接寻址</b>的指针（内存语义），<code>GetRemoteAddr</code> 拿到的是<b>远端地址</b>（网络语义）。用错会直接访问非法地址或让 URMA 报错——这也正好呼应第 2 节 URMA 与 UB_MEM 是两条并列路径。
+  </div>
+
+  <h3>5.3 通信域初始化时发生了什么</h3>
+  <p><code>InitSymmetricMemory</code> 在通道创建之前完成窗口登记：</p>
+  <div class="flow">
+    <div class="fbox own-mem"><span class="fo">Step 1</span><span class="fn">InitWorldTeams</span><span class="fd">按 netLayer + 协议预制 worldTeam</span></div>
+    <div class="farrow">➜</div>
+    <div class="fbox own-mem"><span class="fo">Step 2</span><span class="fn">判定 LSA Team</span><span class="fd">左右邻居都有 UB_MEM 链路才建候选</span></div>
+    <div class="farrow">➜</div>
+    <div class="fbox own-api"><span class="fo">Step 3</span><span class="fn">UbMemSymmetricMemory::Init</span><span class="fd">邻居建 socket 交换窗口信息</span></div>
+    <div class="farrow">➜</div>
+    <div class="fbox own-sem"><span class="fo">Step 4</span><span class="fn">对称 VA 就绪</span><span class="fd">算子可直接算对端偏移</span></div>
+  </div>
+  <p>注意 Step 3 用的是控制面 TCP socket 交换窗口/成员信息（<code>UbMemSymmetricMemoryAgent::CreateNeighborSocket</code>），交换完数据面仍然是 UB 直访。</p>
+
+  <h3>5.4 一个最小例子：用对称窗口做 AllGather 的扇出</h3>
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i> 对称窗口 + 单边写（示意）</div>
+<pre><span class="cm">// 1) 每个 rank 注册同样大小、同样偏移的窗口</span>
+<span class="ty">HcclCommSymWindow</span> win;
+<span class="fn">HcclCommSymWinRegister</span>(comm, buf, size, &amp;win, <span class="num">1</span>);
+
+<span class="cm">// 2) 把自己的那一份写到所有对端的同偏移位置（AllGather 扇出）</span>
+<span class="kw">for</span> (u32 peer = <span class="num">0</span>; peer &lt; rankNum; peer++) {
+    <span class="kw">if</span> (peer == myRank) <span class="kw">continue</span>;
+    <span class="ty">void</span>* dst = <span class="kw">nullptr</span>;
+
+    <span class="cm">// A) UB Memory 路径：指针已有本地映射，直接像本地内存一样写</span>
+    <span class="fn">HcclSymWinGetPeerPointer</span>(win, myRank * chunkSize, peer, &amp;dst);
+    <span class="fn">memcpy</span>(dst, src, chunkSize);
+
+    <span class="cm">// B) URMA 路径（二选一）：拿到的是远端地址，必须交给单边写原语</span>
+    <span class="cm">// HcclSymWinGetRemoteAddr(win, myRank * chunkSize, peer, &amp;dst);</span>
+    <span class="cm">// HcommWriteWithNotifyOnThread(thread, channel, dst, src, chunkSize, remoteNotifyIdx);</span>
+}
+
+<span class="cm">// 3) 全部写完后再统一等待/回收（Deregister 只需窗口句柄）</span>
+<span class="fn">HcclCommSymWinDeregister</span>(win);</pre>
+  </div>
+  <div class="keypoint"><span class="t">📌 对称内存的三层价值</span>
+    ① <b>地址免协商</b>：offset 相同，算都不用算；② <b>协议可切换</b>：同一套窗口 API，底层可以是 UB_MEM 直访也可以是 URMA 读写；③ <b>与单边天然契合</b>：窗口 + offset + peerRank 正好就是单边原语的输入。
+  </div>
+
+  <div class="metaphor"><span class="t">💬 类比</span>
+    对称内存像给每栋楼编了统一门牌：<b>3 号楼 502 室</b>在哪个园区都是"该园区 3 号楼 502 室"。你不用知道对方园区的绝对坐标，只要说"我去 3-502"，园区内部的传送系统（UB_MEM 或 URMA）自己会送到。
+  </div>
+</section>
+
+<!-- ============ CH6 总结 ============ -->
+<section class="card orange" id="summary">
+  <span class="sec-tag">CHAPTER 06 · 收束</span>
+  <h2>✅ 总结：四条主线</h2>
+  <ul>
+    <li><b>① UB 是一族，不是一种</b>：<code>UB_CTP/UBC_TP</code>、<code>UB_MEM</code>、<code>UBOE</code>、<code>UB_RTP</code> 四个并列协议；其中 URMA 是显式远端访问接口，UB_MEM 是内存语义直访，两者并列而非上下层。</li>
+    <li><b>② RoCE 只有 v2 一种</b>：以 QP/CQ/MR 为核心，经 HCCP rdma_service 落到 ibverbs，按两端网卡位置拆成 <code>CPU_ROCE</code> / <code>HOST_LOC</code> / <code>DEV_LOC</code> / <code>AIV_ROCE</code>。TCP 只牵线，不搬数。</li>
+    <li><b>③ 单边 vs 双边看"对端是否参与"</b>：单边是 Write/Read/WriteReduce + Notify（七种 <code>HcommTransferType</code>），双边是 Send/Recv 成对匹配；UB_MEM 天然只能单边，TCP 不提供数据面单边。</li>
+    <li><b>④ 对称内存是单边的"地址基础设施"</b>：同大小同偏移注册窗口，用 <code>(win, offset, peerRank)</code> 定位；UB Memory 用 <code>GetPeerPointer</code> 拿本地指针，URMA 用 <code>GetRemoteAddr</code> 拿远端地址。</li>
+  </ul>
+</section>
+
+<!-- ============ 课后练习 ============ -->
+<section class="card green" id="exercises">
+  <span class="sec-tag">章节测验 · 即点即判</span>
+  <h2>✍️ 课后练习（学完就测，别偷懒）</h2>
+  <p style="font-size:14px;color:#475569">点击选项立即判分并显示解析。建议先自己想 10 秒再点。</p>
+
+  <div class="quiz" data-answer="C">
+    <div class="qtitle"><span class="qn">1</span>关于 <code>CommProtocol</code> 里的 UB，下列说法正确的是？</div>
+    <div class="opts">
+      <div class="opt"><span class="tag">A</span>UB 就是一个协议枚举值</div>
+      <div class="opt"><span class="tag">B</span>UB 只有 UB_MEM 一种用法</div>
+      <div class="opt"><span class="tag">C</span>UB 是一族，含 UB_CTP/UBC_TP、UB_MEM、UBOE、UB_RTP</div>
+      <div class="opt"><span class="tag">D</span>UB 就是 RoCE 的别名</div>
+    </div>
+    <div class="explain"><b>解析：</b>选 C。<code>hcomm_res_defs.h</code> 中 UB 体系有四个并列值：<code>UB_CTP</code>（兼容旧名 <code>UBC_CTP</code>）、<code>UBC_TP</code>、<code>UB_MEM</code>、<code>UBOE</code>、<code>UB_RTP</code>（旧名 <code>UBG</code>）。RoCE 则只有 <code>ROCE</code> 一种。</div>
+  </div>
+
+  <div class="quiz" data-answer="B">
+    <div class="qtitle"><span class="qn">2</span>URMA 与 UB_MEM 的关系是？</div>
+    <div class="opts">
+      <div class="opt"><span class="tag">A</span>URMA 是上层，UB_MEM 是它的下层</div>
+      <div class="opt"><span class="tag">B</span>两者并列：URMA 是显式远端访问接口，UB_MEM 是内存语义直访</div>
+      <div class="opt"><span class="tag">C</span>UB_MEM 只能跑在 RoCE 上</div>
+      <div class="opt"><span class="tag">D</span>URMA 只能用于 Host CPU</div>
+    </div>
+    <div class="explain"><b>解析：</b>选 B。URMA（Unified Remote Memory Access）是类似 verbs 的显式远端读写接口，有请求/完成；UB_MEM 是把对端窗口映射到本地、用 load/store 直接访问。二者是 UB 数据面的两条并列路径，不是上下层。</div>
+  </div>
+
+  <div class="quiz" data-answer="D">
+    <div class="qtitle"><span class="qn">3</span>RoCE 通道建立时，QP 号与内存注册信息的交换走什么？</div>
+    <div class="opts">
+      <div class="opt"><span class="tag">A</span>直接走 RoCE QP 自身</div>
+      <div class="opt"><span class="tag">B</span>通过 UB_MEM 直访</div>
+      <div class="opt"><span class="tag">C</span>通过共享内存文件</div>
+      <div class="opt"><span class="tag">D</span>通过控制面 TCP socket 交换，交换完成后数据面才走 RDMA</div>
+    </div>
+    <div class="explain"><b>解析：</b>选 D。建链信息（QP 号、端口、内存 key、Notify 编号等）由 <code>dataSocket_</code> 这类控制面 TCP socket 交换；交换成功后，真正的数据搬移才由 RoCE 网卡执行。</div>
+  </div>
+
+  <div class="quiz" data-answer="A">
+    <div class="qtitle"><span class="qn">4</span>下列哪种组合<b>不成立</b>？</div>
+    <div class="opts">
+      <div class="opt"><span class="tag">A</span>UB_MEM + 双边 Send/Recv</div>
+      <div class="opt"><span class="tag">B</span>RoCE + 单边 Write</div>
+      <div class="opt"><span class="tag">C</span>RoCE + 双边 Send/Recv</div>
+      <div class="opt"><span class="tag">D</span>UB_MEM + 单边 load/store</div>
+    </div>
+    <div class="explain"><b>解析：</b>选 A。UB_MEM 是内存语义，只有"直接访存"，没有收发队列概念，因此不存在 Send/Recv 匹配；其余三种都是合法组合。</div>
+  </div>
+
+  <div class="quiz think-quiz">
+    <div class="qtitle"><span class="qn">5</span>💭 思考题（无标准选项）：为什么对称内存要提供 <code>GetPeerPointer</code> 和 <code>GetRemoteAddr</code> 两个接口，而不是只给一个？</div>
+    <details class="think">
+      <summary>👉 点击查看参考答案</summary>
+      <div class="explain"><b>参考：</b>因为它们对应两条不同的数据面路径。<b>UB Memory（LSA）路径</b>下，对端窗口已经映射进本进程的对称虚拟地址空间，所以返回的是<b>本地可直接解引用的指针</b>（<code>GetPeerPointer</code>），内核/CPU 直接 load/store；<b>URMA 路径</b>下，对端内存并没有映射到本地，只能拿到<b>远端地址</b>（<code>GetRemoteAddr</code>），必须交给 URMA 读写原语并配合 key 才能访问。如果强行统一成一个接口，要么 UB_MEM 场景多一次无谓的地址转换，要么 URMA 场景拿到一个不可解引用的指针，两者都会出错。</div>
+    </details>
+  </div>
+</section>
+
+<!-- ============ 术语表 ============ -->
+<section class="card" id="glossary">
+  <span class="sec-tag">随身手册</span>
+  <h2>📔 本课术语速查表</h2>
+  <div class="glossary">
+    <div class="gitem"><b>CommProtocol</b><span class="en">通信协议枚举</span><p>HCCS、ROCE、PCIE、SIO、UB_CTP、UBC_TP、UB_MEM、UBOE、HCCS_ONLY、UB_RTP 共 10 个值。</p></div>
+    <div class="gitem"><b>CommEngine</b><span class="en">通信引擎</span><p>CPU、CPU_TS、AICPU、AICPU_TS、AIV、CCU，决定谁驱动数据搬移。</p></div>
+    <div class="gitem"><b>HcommChannelKind</b><span class="en">通道种类</span><p>引擎 × 协议推导出的 13 种后端实现，如 <code>AICPU_TS_URMA</code>、<code>AIV_UB_MEM</code>。</p></div>
+    <div class="gitem"><b>UB</b><span class="en">Unified Bus 统一总线</span><p>一族协议：UB_CTP/UBC_TP、UB_MEM、UBOE、UB_RTP；地址用 EID。</p></div>
+    <div class="gitem"><b>URMA</b><span class="en">统一远端内存访问</span><p>UB 上的显式远端读写接口，类似 RDMA verbs，有请求与完成。</p></div>
+    <div class="gitem"><b>UB_MEM</b><span class="en">UB 内存语义</span><p>对端窗口映射进本地地址空间，用 load/store 直接访问，天然单边。</p></div>
+    <div class="gitem"><b>RoCE v2</b><span class="en">RDMA over Converged Ethernet</span><p>UDP/IP 封装的 RDMA，核心对象 QP/CQ/MR，HCOMM 仅支持 v2。</p></div>
+    <div class="gitem"><b>QP / CQ / MR</b><span class="en">RoCE 三件套</span><p>队列对、完成队列、内存注册；分别负责连接、完成通知、可访问内存。</p></div>
+    <div class="gitem"><b>单边通信</b><span class="en">One-sided</span><p>发起方独立完成，对端不参与；Write/Read/WriteReduce + Notify。</p></div>
+    <div class="gitem"><b>双边通信</b><span class="en">Two-sided</span><p>Send 与 Recv 必须成对匹配，接收方决定落点与缓冲。</p></div>
+    <div class="gitem"><b>HcommTransferType</b><span class="en">单边传输类型</span><p>WRITE、WRITE_REDUCE、WRITE_WITH_NOTIFY、READ、READ_REDUCE、NOTIFY_RECORD 等 7 种。</p></div>
+    <div class="gitem"><b>对称内存</b><span class="en">Symmetric Memory</span><p>各 rank 同大小同偏移注册窗口，用 (win, offset, peerRank) 定位对端。</p></div>
+    <div class="gitem"><b>LSA Team</b><span class="en">对称地址空间小组</span><p>netLayer 内左右邻居都有 UB_MEM 链路时预制的 team，支撑对称 VA。</p></div>
+    <div class="gitem"><b>GetPeerPointer / GetRemoteAddr</b><span class="en">对称窗口取址</span><p>前者拿本地可寻址指针（UB Memory），后者拿远端地址（URMA）。</p></div>
+  </div>
+</section>
+
+<!-- ============ 下节预告 ============ -->
+<div class="next">
+  <h2>🚀 下节预告：第 13 课 · AICPU Launch：算子如何跑在 NPU 上</h2>
+  <p>本课讲清了数据走哪条路、用什么语义、地址怎么定位。但还有一个关键问题没回答：<b>这些 Channel / Notify / 算子指令，是谁在设备侧真正执行？</b>下一课进入 AICPU Launch：Host 如何打包参数、下发 kernel，AICPU 如何接住命令、拉起线程，把指令队列跑在 NPU 上。</p>
+  <div class="chips"><span>AICPU Launch</span><span>RunAicpuCommInit</span><span>KFC 通道</span><span>指令队列</span><span>线程调度</span></div>
+</div>
+
+<footer>大话集合通信系列 · 第 12 课 / 共 16 课 · 下一课见 👋</footer>
+</main>
+
+<script>
+/* ================================================================
+   课后练习交互：即点即判
+================================================================ */
+document.querySelectorAll('.quiz[data-answer]').forEach(quiz=>{
+  const answer = quiz.dataset.answer;
+  const opts = quiz.querySelectorAll('.opt');
+  const explain = quiz.querySelector('.explain');
+  opts.forEach(opt=>{
+    opt.addEventListener('click', ()=>{
+      if(quiz.classList.contains('done')) return;
+      quiz.classList.add('done');
+      const pick = opt.querySelector('.tag').textContent.trim();
+      if(pick === answer){
+        quiz.classList.add('right');
+        opt.classList.add('correct');
+        explain.innerHTML = '✅ <b>回答正确！</b>' + explain.innerHTML.replace('<b>解析：</b>','');
+      } else {
+        quiz.classList.add('wrong');
+        opt.classList.add('incorrect');
+        opts.forEach(o=>{ if(o.querySelector('.tag').textContent.trim()===answer) o.classList.add('correct'); });
+        explain.innerHTML = '❌ <b>再想想～</b>' + explain.innerHTML;
+      }
+      explain.classList.add('show');
+    });
+  });
+});
+</script>
+
+<div class="hc-footnav">
+  <a class="hc-fn prev" href="../11/"><span>← 上一课</span><b>资源管理：Thread/Channel/Notify 三兄弟</b></a>
+  <a class="hc-fn next" href="../13/"><span>下一课 →</span><b>AICPU Launch——算子如何跑在NPU上</b></a>
+</div>
+</body>
+</html>

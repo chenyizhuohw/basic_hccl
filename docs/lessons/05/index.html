@@ -1,0 +1,874 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>大话集合通信 · 第5课：我的第一个 HCCL 程序：Hello HCCL</title>
+<style>
+:root{
+  --primary:#2563eb; --primary-dark:#1e40af; --accent:#f59e0b; --green:#10b981;
+  --ink:#1e293b; --ink-soft:#475569; --bg:#f1f5f9; --card:#ffffff;
+  --canvas:#0b1220; --canvas-ink:#e2e8f0; --line:#e2e8f0;
+  --radius:16px;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{font-family:"PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);line-height:1.8}
+
+/* ===== 顶部横幅 ===== */
+.hero{background:linear-gradient(135deg,#1e3a8a 0%,#2563eb 55%,#0ea5e9 100%);color:#fff;padding:48px 24px 40px}
+.hero-inner{max-width:1100px;margin:0 auto}
+.series{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.3);padding:4px 14px;border-radius:999px;font-size:14px;letter-spacing:2px}
+.hero h1{font-size:clamp(26px,4vw,40px);margin:16px 0 8px;font-weight:800}
+.hero .sub{opacity:.92;font-size:16px;max-width:820px}
+.meta{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+.meta span{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.25);border-radius:8px;padding:4px 12px;font-size:13px}
+
+/* ===== 导航 ===== */
+nav{position:sticky;top:0;z-index:99;background:rgba(255,255,255,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);box-shadow:0 2px 10px rgba(15,23,42,.05)}
+nav .nav-inner{max-width:1100px;margin:0 auto;display:flex;gap:4px;overflow-x:auto;padding:0 12px}
+nav a{white-space:nowrap;padding:13px 14px;font-size:14px;color:var(--ink-soft);text-decoration:none;border-bottom:3px solid transparent;font-weight:600}
+nav a:hover{color:var(--primary);border-color:var(--primary)}
+
+/* ===== 布局 ===== */
+main{max-width:1100px;margin:0 auto;padding:32px 20px 80px}
+.card{background:var(--card);border-radius:var(--radius);box-shadow:0 4px 20px rgba(15,23,42,.06);padding:36px 40px;margin-bottom:36px;border-top:4px solid var(--primary)}
+.card.orange{border-top-color:var(--accent)}
+.card.green{border-top-color:var(--green)}
+.sec-tag{display:inline-block;background:#eff6ff;color:var(--primary);font-size:13px;font-weight:700;padding:3px 12px;border-radius:999px;letter-spacing:1px;margin-bottom:10px}
+.card h2{font-size:26px;margin-bottom:20px;display:flex;align-items:center;gap:10px}
+.card h3{font-size:19px;margin:26px 0 12px;color:var(--primary-dark)}
+.card p{margin-bottom:14px;color:#334155}
+.card ul,.card ol{margin:0 0 16px 24px;color:#334155}
+.card li{margin-bottom:8px}
+b,strong{color:var(--ink)}
+.hero .sub b,.hero h1 b{color:#fff}
+.stage b{color:#fff}
+.next p b{color:#fff;font-weight:800}
+.hl{background:linear-gradient(transparent 62%,#fde68a 62%);font-weight:700}
+.term{border-bottom:2px dashed var(--accent);cursor:help;font-weight:600}
+
+/* 提示框 */
+.metaphor,.keypoint,.warn{border-radius:12px;padding:16px 20px;margin:18px 0;font-size:15px}
+.metaphor{background:#fffbeb;border:1px solid #fde68a;border-left:5px solid var(--accent)}
+.keypoint{background:#ecfdf5;border:1px solid #a7f3d0;border-left:5px solid var(--green)}
+.warn{background:#fef2f2;border:1px solid #fecaca;border-left:5px solid #ef4444}
+.metaphor .t,.keypoint .t,.warn .t{font-weight:800;display:block;margin-bottom:6px}
+
+/* 学习目标卡片 */
+.goal-major{display:flex;gap:20px;background:#f8fafc;border:1px solid var(--line);border-left:5px solid var(--primary);border-radius:14px;padding:20px 24px;margin-bottom:16px;align-items:flex-start;transition:box-shadow .25s,transform .25s}
+.goal-major:hover{box-shadow:0 6px 20px rgba(37,99,235,.12);transform:translateX(3px)}
+.goal-major .gn{flex:none;width:52px;height:52px;border-radius:14px;background:linear-gradient(135deg,#2563eb,#0ea5e9);color:#fff;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800;box-shadow:0 4px 12px rgba(37,99,235,.35)}
+.goal-major .gb{flex:1;min-width:0}
+.goal-major h3{margin:2px 0 4px;font-size:17.5px;color:var(--primary-dark)}
+.goal-major .gq{font-size:15px;color:#475569;margin:0 0 10px;font-style:italic}
+.goal-major ul{margin:0;list-style:none}
+.goal-major .gref{margin:10px 0 0;font-size:12.5px;color:var(--ink-soft)}
+.goal-major .gref a{color:var(--primary);text-decoration:none;border-bottom:1px dashed var(--primary);margin:0 2px}
+.goal-major .gref a:hover{border-bottom-style:solid}
+
+/* 流程步骤卡片 */
+.step-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin:16px 0}
+.step-box{background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:16px 18px;border-top:3px solid var(--primary)}
+.step-box.orange{border-top-color:var(--accent)}
+.step-box .sb-no{font-size:12px;font-weight:800;color:var(--accent);letter-spacing:1px}
+.step-box h4{font-size:15.5px;color:var(--primary-dark);margin:4px 0 6px}
+.step-box p{font-size:13.5px;color:#475569;margin:0}
+
+/* ===== AllGather 动作动画（获取 → 执行 → 释放） ===== */
+.ag-demo{margin:18px 0 10px;background:linear-gradient(180deg,#f8fafc,#fff);border:1px solid var(--line);border-radius:14px;padding:16px 16px 14px}
+.ag-caps{position:relative;height:42px;margin-bottom:6px}
+.ag-caps span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;font-size:13.5px;font-weight:700;color:var(--ink-soft);opacity:0;animation-duration:14s;animation-timing-function:linear;animation-iteration-count:infinite}
+.ag-caps .c1{animation-name:agCap1}
+.ag-caps .c2{animation-name:agCap2}
+.ag-caps .c3{animation-name:agCap3}
+.ag-caps .c4{animation-name:agCap4}
+.ag-stage{position:relative;display:flex;align-items:center;justify-content:center;gap:10px}
+.ag-domain{position:absolute;inset:-11px;border:2px dashed var(--primary);border-radius:14px;opacity:0;transform:scale(.9);pointer-events:none;animation:agDomain 14s linear infinite}
+.ag-domain b{position:absolute;top:-11px;left:14px;background:#fff;padding:0 6px;font-size:11px;font-weight:800;color:var(--primary);letter-spacing:1px;line-height:1.4}
+.ag-card{--own:var(--primary);--gain:var(--accent);background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px 12px;box-shadow:0 4px 14px rgba(15,23,42,.05)}
+.ag-card.right{--own:var(--accent);--gain:var(--primary)}
+.ag-hd{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:12px;color:var(--ink-soft);margin-bottom:8px}
+.ag-hd b{font-size:13px;color:var(--primary-dark);letter-spacing:1px}
+.ag-hd span{font-size:11px;color:#94a3b8}
+.ag-grid{display:grid;grid-template-columns:repeat(2,30px);grid-template-rows:repeat(4,22px);gap:5px}
+.ag-cell{width:30px;height:22px;border-radius:5px;background:#e9eef5;border:1px solid #dbe3ed}
+.ag-cell.own{background:var(--own);border-color:var(--own)}
+.ag-cell.gain{animation:agGain 14s linear infinite}
+.ag-link{position:relative;flex:0 0 92px;height:44px}
+.ag-pipe{position:absolute;left:0;right:0;top:calc(50% - 6px);height:12px;border-radius:999px;background:repeating-linear-gradient(90deg,#bfdbfe 0 9px,transparent 9px 15px);opacity:0;transform:scaleX(0);animation:agPipe 14s linear infinite}
+.ag-pkt{position:absolute;top:calc(50% - 6px);height:12px;width:24px;border-radius:4px;opacity:0}
+.ag-pkt.toRight{left:0;background:var(--primary);animation:agPktR 14s linear infinite}
+.ag-pkt.toLeft{right:0;background:var(--accent);animation:agPktL 14s linear infinite}
+.ag-legend{display:flex;flex-wrap:wrap;gap:18px;justify-content:center;font-size:12.5px;color:#64748b;margin-top:12px}
+.ag-legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px;border:1px solid #dbe3ed}
+@keyframes agCap1{
+  0%{opacity:0;transform:translateY(6px)}
+  2%{opacity:1;transform:none}
+  12%{opacity:1;transform:none}
+  14%,100%{opacity:0;transform:translateY(-6px)}
+}
+@keyframes agCap2{
+  0%,12%{opacity:0;transform:translateY(6px)}
+  14%{opacity:1;transform:none}
+  30%{opacity:1;transform:none}
+  32%,100%{opacity:0;transform:translateY(-6px)}
+}
+@keyframes agCap3{
+  0%,32%{opacity:0;transform:translateY(6px)}
+  34%{opacity:1;transform:none}
+  75%{opacity:1;transform:none}
+  77%,100%{opacity:0;transform:translateY(-6px)}
+}
+@keyframes agCap4{
+  0%,77%{opacity:0;transform:translateY(6px)}
+  79%{opacity:1;transform:none}
+  91%{opacity:1;transform:none}
+  94%,100%{opacity:0;transform:translateY(-6px)}
+}
+@keyframes agDomain{
+  0%,13%{opacity:0;transform:scale(.9)}
+  22%{opacity:1;transform:scale(1)}
+  84.5%{opacity:1;transform:scale(1)}
+  91%,100%{opacity:0;transform:scale(.88)}
+}
+@keyframes agPipe{
+  0%,22%{transform:scaleX(0);opacity:0}
+  32%{transform:scaleX(1);opacity:1}
+  77%{transform:scaleX(1);opacity:1}
+  84.5%,100%{transform:scaleX(0);opacity:0}
+}
+@keyframes agPktR{
+  0%,34%{left:0;opacity:0}
+  37%{left:0;opacity:1}
+  53%{left:calc(100% - 24px);opacity:1}
+  56%,100%{left:calc(100% - 24px);opacity:0}
+}
+@keyframes agPktL{
+  0%,34%{right:0;opacity:0}
+  37%{right:0;opacity:1}
+  53%{right:calc(100% - 24px);opacity:1}
+  56%,100%{right:calc(100% - 24px);opacity:0}
+}
+@keyframes agGain{
+  0%,53%{background:#e9eef5;border-color:#dbe3ed;box-shadow:none}
+  61%,93%{background:var(--gain);border-color:var(--gain);box-shadow:0 4px 10px -4px var(--gain)}
+  100%{background:#e9eef5;border-color:#dbe3ed;box-shadow:none}
+}
+@media (max-width:600px){
+  .ag-link{flex:0 0 56px}
+  .ag-cell{width:24px;height:20px}
+  .ag-grid{grid-template-columns:repeat(2,24px);grid-template-rows:repeat(4,20px)}
+}
+
+/* 代码块 */
+.codebox{background:#0f172a;border-radius:12px;margin:18px 0;overflow:hidden;border:1px solid #1e293b}
+.codebox .bar{display:flex;align-items:center;gap:8px;background:#1e293b;padding:9px 16px;font-size:12.5px;color:#cbd5e1}
+.codebox .bar i{width:11px;height:11px;border-radius:50%;display:inline-block}
+.codebox .bar i:nth-child(1){background:#ef4444}.codebox .bar i:nth-child(2){background:#f59e0b}.codebox .bar i:nth-child(3){background:#22c55e}
+.codebox pre{padding:18px 20px;overflow-x:auto;font-size:13.5px;line-height:1.75;font-family:"Cascadia Code",Consolas,"Courier New",monospace;color:#e2e8f0}
+.kw{color:#c084fc}.fn{color:#7dd3fc}.cm{color:#8b9bb4;font-style:italic}.st{color:#fdba74}.num{color:#f472b6}.ty{color:#5eead4}
+
+/* 折叠提示框（details/summary） */
+.fold{background:#f8fafc;border:1px solid var(--line);border-radius:12px;margin:18px 0;overflow:hidden}
+.fold details>summary{cursor:pointer;font-weight:800;color:var(--primary-dark);padding:14px 18px;list-style:none;display:flex;align-items:center;gap:8px;font-size:15px;background:#eff6ff;user-select:none}
+.fold details>summary::-webkit-details-marker{display:none}
+.fold details>summary::after{content:"▾";margin-left:auto;transition:transform .2s;color:var(--primary)}
+.fold details[open]>summary::after{transform:rotate(180deg)}
+.fold .fold-body{padding:8px 18px 18px}
+.fold .fold-body>p{font-size:14.5px;color:#475569;margin:10px 0}
+.fold .fold-body h4{font-size:15px;color:var(--primary-dark);margin:16px 0 6px}
+.fold .fold-body code{background:#e2e8f0;padding:1px 6px;border-radius:5px;font-size:13px;font-family:"Cascadia Code",Consolas,monospace;color:#1e293b}
+
+/* API 定义 */
+.api-line{display:flex;align-items:flex-start;gap:14px;background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin-bottom:12px}
+.api-line .ak{flex:none;font-weight:800;color:var(--primary-dark);font-size:14px;width:120px}
+.api-line .ab{flex:1;min-width:0}
+.api-line .ab b{color:var(--primary-dark)}
+.api-line .ab p{margin:2px 0 0;font-size:14px;color:#475569}
+
+/* 表格 */
+.tbl{width:100%;border-collapse:collapse;margin:18px 0;font-size:14.5px;min-width:620px}
+.tbl-wrap{overflow-x:auto}
+.tbl th{background:#1e40af;color:#fff;padding:12px 14px;text-align:left;font-weight:700}
+.tbl td{padding:11px 14px;border-bottom:1px solid var(--line);color:#334155;vertical-align:top}
+.tbl tr:nth-child(even) td{background:#f8fafc}
+.tbl td:first-child{font-weight:700;white-space:nowrap;color:var(--primary-dark)}
+
+/* 练习题 */
+.quiz{background:#f8fafc;border:1px solid var(--line);border-radius:14px;padding:22px 26px;margin-bottom:20px}
+.quiz .qtitle{font-weight:800;margin-bottom:14px;font-size:16px}
+.quiz .qtitle .qn{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:8px;background:var(--primary);color:#fff;font-size:14px;margin-right:10px;vertical-align:-4px}
+.opts{display:grid;gap:10px}
+.opt{cursor:pointer;background:#fff;border:1.5px solid #cbd5e1;border-radius:10px;padding:11px 16px;font-size:15px;transition:.2s;user-select:none}
+.opt:hover{border-color:var(--primary);background:#eff6ff}
+.opt .tag{display:inline-block;width:24px;font-weight:800;color:var(--primary)}
+.quiz.right .opt.correct{background:#ecfdf5;border-color:var(--green);font-weight:700}
+.quiz.wrong .opt.correct{background:#ecfdf5;border-color:var(--green)}
+.quiz.wrong .opt.incorrect{background:#fef2f2;border-color:#ef4444}
+.quiz.done .opt{cursor:default}
+.explain{display:none;margin-top:14px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:13px 16px;font-size:14.5px;color:#1e3a8a}
+.explain.show{display:block;animation:fadein .4s}
+.explain b{color:var(--primary-dark)}
+details.think{margin-top:14px}
+details.think summary{cursor:pointer;font-weight:700;color:var(--primary);padding:8px 0}
+details.think .explain{display:block}
+@keyframes fadein{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+/* 术语表 */
+.glossary{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+.gitem{background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:13px 16px}
+.gitem b{color:var(--primary-dark)}
+.gitem .en{color:var(--ink-soft);font-size:13px;margin-right:6px}
+.gitem p{margin:4px 0 0;font-size:14px}
+
+/* 下节预告 & 页脚 */
+.next{background:linear-gradient(135deg,#1e3a8a,#2563eb);color:#fff;border-radius:var(--radius);padding:32px 40px;margin-bottom:36px}
+.next h2{color:#fff;margin-bottom:12px}
+.next p{color:#dbeafe}
+.next .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.next .chips span{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:3px 12px;font-size:13px}
+footer{text-align:center;color:var(--ink-soft);font-size:13px;padding-bottom:40px}
+
+@media (max-width:720px){
+  .card{padding:24px 18px}
+  .goal-major{flex-direction:column}
+  .tbl{min-width:0}
+}
+</style>
+<link rel="stylesheet" href="../../assets/lesson.css">
+</head>
+<body>
+<div class="hc-bar" role="navigation" aria-label="站点导航">
+  <div class="hc-bar-in">
+    <a class="hc-brand" href="../../">📡 大话集合通信</a>
+    <div class="hc-links">
+      <a href="../../">首页</a>
+      <a class="hc-opt" href="../../#lessons">课程目录</a>
+      <a href="../../?focus=search">🔍 搜索</a>
+      <a class="hc-opt" href="https://github.com/chenyizhuohw/basic_hccl" target="_blank" rel="noopener">GitHub</a>
+    </div>
+    <div class="hc-pager"><a href="../04/" title="HCCL全景架构——一张图看懂五层结构">← 上一课</a><a href="../06/" title="HCCL 用户 API 探秘 · 从 AllReduce 到 Barrier">下一课 →</a></div>
+  </div>
+</div>
+
+<!-- ============ 顶部 ============ -->
+<div class="hero">
+  <div class="hero-inner">
+    <span class="series">📡 大话集合通信系列 · 共 16 课</span>
+    <h1>第 5 课：我的第一个 HCCL 程序：Hello HCCL</h1>
+    <p class="sub">前面四课我们讲了"为什么需要集合通信、有哪十大原语、有哪些经典算法、HCCL 的完整架构"。今天换一种节奏——<b>动手</b>：搭好开发环境，写出并跑通第一个完整的 HCCL 程序，从此建立写集合通信代码的"手感"。</p>
+    <div class="meta">
+      <span>⏱ 时长：90 min（讲授 40 + 动手 50）</span>
+      <span>📚 分类：入门 · 实战上手</span>
+      <span>🧩 前置要求：具备 C/C++ 能力与基本并行计算概念</span>
+    </div>
+  </div>
+</div>
+
+<nav>
+  <div class="nav-inner">
+    <a href="#goals">🎯 学习目标</a>
+    <a href="#env">🛠 环境搭建</a>
+    <a href="#model">🧭 概念模型</a>
+    <a href="#api">📟 代码与 API</a>
+    <a href="#run">▶️ 运行验证</a>
+    <a href="#lab">💻 动手实践</a>
+    <a href="#exercises">✍️ 课后练习</a>
+    <a href="#glossary">📔 术语表</a>
+    <a href="#next">👉 下节预告</a>
+  </div>
+</nav>
+
+<main>
+
+<!-- ============ 学习目标 ============ -->
+<section class="card" id="goals">
+  <span class="sec-tag">开课前 · 先明确靶心</span>
+  <h2>🎯 本课学习目标</h2>
+  <p>三条目标层层递进：<b>先搭环境 → 再懂组成 → 最后能跑通完整程序</b>。</p>
+
+  <div class="goal-major">
+    <span class="gn">1</span>
+    <div class="gb">
+      <h3>🛠 搭出可用的开发环境</h3>
+      <p class="gq">完成 HCCL 运行 / 开发依赖的安装与算子包的编译安装。</p>
+      <p class="gref">对应章节：<a href="#env">🛠 环境搭建</a> · <a href="#run">▶️ 运行验证</a></p>
+    </div>
+  </div>
+
+  <div class="goal-major">
+    <span class="gn">2</span>
+    <div class="gb">
+      <h3>🧭 说清程序四大构成</h3>
+      <p class="gq">理解集合通信程序基本构成：通信域、数据缓冲、算子调用、流同步。</p>
+      <p class="gref">对应章节：<a href="#model">🧭 概念模型</a></p>
+    </div>
+  </div>
+
+  <div class="goal-major">
+    <span class="gn">3</span>
+    <div class="gb">
+      <h3>📟 跑通第一个完整程序</h3>
+      <p class="gq">编写并运行一个完整的 AllReduce 程序，看懂运行结果。</p>
+      <p class="gref">对应章节：<a href="#api">📟 代码与 API</a> · <a href="#run">▶️ 运行验证</a> · <a href="#lab">💻 动手实践</a></p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 1 环境搭建 ============ -->
+<section class="card orange" id="env">
+  <span class="sec-tag">第 1 步 · 先把地基建好</span>
+  <h2>🛠 开发环境搭建：从 WSL 到安装 HCCL</h2>
+  <p>写代码之前，先在本机准备好一套<b>能编译、能运行</b> HCCL 的环境。完整的依赖清单请对照仓库 README 的「前置依赖」章节，这里给出主线步骤。</p>
+
+  <h3>1.1 准备 Linux 开发环境</h3>
+  <p>HCCL 在 Linux 环境下开发与运行。如果你用的是 Windows 电脑，推荐装一套 <b>WSL（Windows Subsystem for Linux）</b>，得到一个纯正的 Linux 终端后再继续。安装方法：在管理员 PowerShell 里执行下面命令，重启电脑后首次启动 Ubuntu，按提示设置用户名与密码即可。</p>
+
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i>&nbsp;PowerShell（管理员）— 安装 WSL</div>
+    <pre><span class="cm"># 1) 安装 WSL2 与默认发行版（Ubuntu）</span>
+<span class="kw">wsl</span> --install
+
+<span class="cm"># 2) 【重启电脑】后，启动 Ubuntu 并按提示设置用户名/密码</span>
+<span class="cm"># 3) 进入 Linux 后，可用以下命令确认发行版与内核：</span>
+<span class="kw">wsl</span> --status
+<span class="kw">wsl</span> --update</pre>
+  </div>
+
+  <div class="warn"><span class="t">⚠️ 提示</span>
+    装好后，在 PowerShell / cmd 里输 <code>wsl</code> 即可随时进入 Linux 终端。若下载发行版很慢或安装中断，可先 <code>wsl --update</code> 更新 WSL 内核后重试；改动代码时请<b>记住粘贴路径转换</b>：C 盘在 WSL 里是 <code>/mnt/c/</code>。
+  </div>
+
+  <h3>1.2 下载并安装 CANN Toolkit</h3>
+  <p>HCCL 是 CANN 的集合通信库，先装好 <b>CANN Toolkit 开发套件包</b>。从下面地址下载最新版本（这里的文件名时间和版本x86为示例，请下载对应时间和版本的包）：</p>
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i>&nbsp;@bash — 下载并安装 CANN</div>
+    <pre><span class="cm"># 1) 从官网下载最新 CANN 开发套件包：</span>
+<span class="cm">#    https://ascend.devcloud.huaweicloud.com/artifactory/cann-run-mirror/software/master/</span>
+Ascend-cann-toolkit_9.2.0~weekly.20260902.01_linux-x86_64.run
+Ascend-cann-950-ops_9.2.0~weekly.20260902.01_linux-x86_64.run
+
+<span class="cm"># 2) 为安装包添加可执行权限</span>
+<span class="kw">chmod</span> +x /home/Ascend-cann-toolkit_9.2.0~weekly.20260902.01_linux-x86_64.run
+<span class="kw">chmod</span> +x /home/Ascend-cann-950-ops_9.2.0~weekly.20260902.01_linux-x86_64.run
+
+<span class="cm"># 3) 执行安装；--install-path 指定 CANN 安装目录（即之后 set_env.sh 所在路径）</span>
+/home/Ascend-cann-toolkit_9.2.0~weekly.20260902.01_linux-x86_64.run --install --install-path=/home/Ascend
+/home/Ascend-cann-950-ops_9.2.0~weekly.20260902.01_linux-x86_64.run --install --install-path=/home/Ascend</pre>
+  </div>
+  <div class="warn"><span class="t">⚠️ 说明</span>
+    run 文件名中的 <code>9.2.0~weekly.20260902.01</code> 只是示例，请用下载目录里的实际最新版文件名替换命令。<code>--install-path=/home/Ascend</code> 的含义是<b>把 CANN 安装到 /home/Ascend 目录</b>，后续 <code>set_env.sh</code> 就在 <code>/home/Ascend/cann/</code> 下，两处路径必须保持一致。
+  </div>
+
+  <h3>1.3 下载依赖源码 &amp; 安装第三方依赖</h3>
+  <p>在代码仓根目录（如 <code>/home/workspace</code>）先 clone 依赖源码，再安装编译/仿真所需的系统第三方依赖：</p>
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i>&nbsp;@bash — 源码与第三方依赖</div>
+    <pre><span class="cm"># 1) 下载依赖源码（hccl / hcomm）</span>
+<span class="kw">git clone</span> https://gitcode.com/cann/hccl.git
+<span class="kw">git clone</span> https://gitcode.com/cann/hcomm.git
+
+<span class="cm"># 2) 安装第三方依赖（编译/仿真所需）</span>
+<span class="kw">sudo</span> apt-get update
+<span class="kw">sudo</span> apt install build-essential cmake libsqlite3-dev libboost-all-dev rdma-core libibverbs-dev pkg-config gcc-aarch64-linux-gnu g++-aarch64-linux-gnu qemu-user-static binfmt-support</pre>
+  </div>
+
+  <h3>1.4 配置环境并运行 ST</h3>
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i>&nbsp;@bash — 设置环境并跑 ST</div>
+    <pre><span class="cm"># 1) 设置环境变量（对应你 CANN 的安装路径）</span>
+<span class="kw">source</span> /home/Ascend/cann/set_env.sh
+
+<span class="cm"># 2) 在 hccl 根目录执行</span>
+<span class="cm">#    本课使用 hccl 的 ST 桩库，该命令会编译 ST 桩库并自动运行全量测试</span>
+<span class="cm">#    预期结果为 100% tests passed</span>
+<span class="kw">bash</span> build.sh --st</pre>
+  </div>
+
+  <div class="warn"><span class="t">⚠️ 若未能跑通</span>
+    大概率是<b>当前 hccl 库与已装的 CANN 包不匹配</b>。请先安装刚才编译出的 hccl 包，再重新执行上一条 <code>bash build.sh --st</code>：
+  </div>
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i>&nbsp;@bash — 安装编译出的 hccl 包</div>
+    <pre><span class="cm"># 1) 给编译产物 run 包加上可执行权限</span>
+<span class="kw">chmod</span> +x /home/hccl/build_out/*.run
+
+<span class="cm"># 2) 安装到 CANN；--full 全量安装、-q 静默、--install-path 指定安装目录</span>
+/home/hccl/build_out/*.run --full -q --install-path=/home/Ascend
+
+<span class="cm"># 3) 装完后重新执行前一条命令</span>
+<span class="kw">bash</span> build.sh --st</pre>
+  </div>
+
+  <div class="keypoint"><span class="t">📌 划重点</span>
+    本节主线：<b>装 CANN（用 --install-path 决定安装目录）→ clone 依赖 + 装第三方依赖 → source 环境 → 在 hccl 根目录执行 bash build.sh --st</b>。
+  </div>
+</section>
+
+<!-- ============ 2 概念模型 ============ -->
+<section class="card" id="model">
+  <span class="sec-tag">第 2 步 · 先懂组成，再谈代码</span>
+  <h2>🧭 集合通信程序的基本构成：资源与动作</h2>
+  <p>集合通信程序看起来千差万别，拆到骨子里其实就<b>两类东西</b>：<b>资源（Resource）</b>——供一次通信使用的"对象"；<b>动作（Action）</b>——程序围绕资源做的操作。本节先把三样资源认识清楚，再看围绕它们的三类动作：<b>获取 → 调用 → 释放</b>。</p>
+
+  <h3>🧰 资源（Resource）：程序要持有的"东西"</h3>
+  <div class="step-grid">
+    <div class="step-box">
+      <span class="sb-no">资源 ①</span>
+      <h4>⛲ 执行载体：设备 + 流（Device + Stream）</h4>
+      <p>决定"在哪跑、按什么节奏跑"。先 <b>aclrtSetDevice</b> 把当前 rank 绑到某块卡上，再用 <b>aclrtStream</b> 建一条<b>执行流</b>。执行是<b>异步</b>的——算子挂到流上排队，host 只负责"下发"，不必傻等设备跑完；需要结果时再在流上同步等待。<br><b>能否复用：</b>一次建流，可反复承载后续多次算子；程序结束前释放即可。</p>
+    </div>
+    <div class="step-box orange">
+      <span class="sb-no">资源 ②</span>
+      <h4>🫱 参与圈子：通信域（Communicator）</h4>
+      <p>决定"和谁一起通信"。把一组能互相通信的 <b>rank（设备）</b>圈成一个集合，用 <b>HcclComm</b> 句柄代表它，这就是<b>建通信域</b>。建域要一张 <b>rank table</b> 描述集群拓扑（多少节点、每节点几卡）。<br><b>能否复用：</b>一次建域即可复用多次，域内反复发起的多次通信共用同一句柄。</p>
+    </div>
+    <div class="step-box">
+      <span class="sb-no">资源 ③</span>
+      <h4>📦 数据容器：缓冲（Buffer）</h4>
+      <p>决定"数据放在哪"。每个 rank 都要准备<b>发送缓冲 sendBuf</b>（装要交出去的数据）和<b>接收缓冲 recvBuf</b>（装收回来的结果），且其<b>容量、数据类型</b>须与算子调用里声明的一致，否则对不上甚至越界。本课打桩把内存标记为 <b>INPUT / OUTPUT</b>，供仿真校验数据搬运关系。<br><b>能否复用：</b>缓冲与流、域不同，它是<b>每次算子调用都要"给出"的入参，地址不一定复用</b>——可沿用旧块，也可每次新申请一块；硬约束是容量与类型必须匹配。</p>
+    </div>
+  </div>
+
+  <h3>⚡ 动作（Action）：获取 → 调用 → 释放</h3>
+  <p>资源的<b>一生</b>由三步动作串起来：先<b>获取</b>，再（反复）<b>调用</b>，用完后<b>释放</b>。下面以两张 NPU 卡的 <b>AllGather</b> 为例，把这三步动作完整跑一遍。</p>
+  <div class="ag-demo">
+    <div class="ag-caps">
+      <span class="c1">① 初始：左卡上侧 4 格、右卡下侧 4 格各持有自己的数据</span>
+      <span class="c2">② 获取：先建立通信域，再建立 channel 通道</span>
+      <span class="c3">③ 执行：左卡上侧数据 → 右卡，右卡下侧数据 → 左卡</span>
+      <span class="c4">④ 释放：数据交换完成，先销毁 channel 通道，再销毁通信域</span>
+    </div>
+    <div class="ag-stage">
+      <div class="ag-card left">
+        <div class="ag-hd"><b>NPU 0</b><span>4 行 × 2 列</span></div>
+        <div class="ag-grid">
+          <span class="ag-cell own"></span><span class="ag-cell own"></span>
+          <span class="ag-cell own"></span><span class="ag-cell own"></span>
+          <span class="ag-cell gain"></span><span class="ag-cell gain"></span>
+          <span class="ag-cell gain"></span><span class="ag-cell gain"></span>
+        </div>
+      </div>
+      <div class="ag-link">
+        <span class="ag-pipe"></span>
+        <span class="ag-pkt toRight"></span>
+        <span class="ag-pkt toLeft"></span>
+      </div>
+      <div class="ag-card right">
+        <div class="ag-hd"><b>NPU 1</b><span>4 行 × 2 列</span></div>
+        <div class="ag-grid">
+          <span class="ag-cell gain"></span><span class="ag-cell gain"></span>
+          <span class="ag-cell gain"></span><span class="ag-cell gain"></span>
+          <span class="ag-cell own"></span><span class="ag-cell own"></span>
+          <span class="ag-cell own"></span><span class="ag-cell own"></span>
+        </div>
+      </div>
+      <span class="ag-domain"><b>通信域 Communicator</b></span>
+    </div>
+    <div class="ag-legend">
+      <span><i style="background:#2563eb;border-color:#2563eb"></i>NPU 0 的数据</span>
+      <span><i style="background:#f59e0b;border-color:#f59e0b"></i>NPU 1 的数据</span>
+      <span><i style="background:#e9eef5"></i>空闲分片</span>
+    </div>
+  </div>
+  <div class="keypoint"><span class="t">📌 动作闭环</span>
+    三步动作形成资源的"一生"：<b>一次获取 → 多次调用 → 最终释放</b>。也只有这样，前面说的"能否复用"才落到实处——域、流获取一次、调用多次；缓冲地址则每次调用都可能换新。
+  </div>
+
+  <div class="warn"><span class="t">⚠️ 动作有先后，资源要就绪</span>
+    三条动作按<b>获取 → 调用 → 释放</b>的顺序执行：调用算子前，资源必须已获取就绪；代码里"获取"又按"流 → 域 → 缓冲"依次进行。具体书写顺序见 3.1 表格。
+  </div>
+
+  <div class="metaphor"><span class="t">🌰 打个比方</span>
+    通信域 = 建一个微信群（<b>拉人 + 定群规</b>）；设备+流 = 这台手机 + 消息按序进出的通道（<b>在哪发、怎么排</b>）；数据缓冲 = 装好要发的信封（<b>装什么、发给谁</b>，可换新信封）。对应到动作——<b>获取</b> = 把群拉好、通道建好、信封备好；<b>调用</b> = 发起一次"交换信件"的通信；<b>释放</b> = 散群、退通道、腾出信封。
+  </div>
+
+  <div class="keypoint"><span class="t">📌 划重点</span>
+    配方 = <b>获取资源 → 调用算子（可反复）→ 释放资源</b>。能否复用要落到<b>每种资源自己</b>头上看，别一概而论：<b>流、域</b>获取一次可复用多次；<b>缓冲</b>的地址每次调用都可能换新（须匹配容量与类型）。几乎所有集合通信程序都能套进这个"资源 + 动作"框架。
+  </div>
+</section>
+
+<!-- ============ 3 代码与 API ============ -->
+<section class="card" id="api">
+  <span class="sec-tag">第 3 步 · 把概念落成 API</span>
+  <h2>📟 代码与 API 对应解析：Hello AllReduce</h2>
+  <p>对照上面的概念模型，我们把它映射到真实 API。下面就是 hello_hccl.cc 里 <code>RunAllReduceCase</code> 的<b>主流程骨架</b>（完整结构见仓库 <code>hccl/test/st/algorithm/testcase/hello_hccl.cc</code>，纯手工多线程版本）。代码走的正是第 2 步讲的流程：<b>先获取三样资源（①流 / ②域 / ③缓冲）→ 再调用算子 → 最后释放资源</b>，旁边注释据此标注。</p>
+
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i>&nbsp;hello_hccl.cc — 概念 ↔ API 映射</div>
+    <pre><span class="ty">void</span> RunAllReduceCase(...) {
+    <span class="cm">// 每个 rank 一个线程，模拟多设备并行</span>
+    <span class="kw">for</span> (<span class="ty">auto</span> rankId = <span class="num">0</span>; rankId &lt; rankSize; ++rankId) {
+        threads.emplace_back([=]() {
+            <span class="cm">// 获取①·流：设设备 + 建流</span>
+            aclrtSetDevice(rankId);
+            aclrtStream stream = <span class="kw">nullptr</span>;
+            aclrtCreateStream(&amp;stream);
+
+            <span class="cm">// 获取②·通信域：依赖 ranktable.json 建域</span>
+            HcclComm comm = <span class="kw">nullptr</span>;
+            CHK_RET(HcclCommInitClusterInfo(<span class="st">"./ranktable.json"</span>, rankId, &amp;comm));
+
+            <span class="cm">// 获取③·缓冲：仿真打桩为 INPUT / OUTPUT</span>
+            <span class="ty">void</span>* sendBuf = <span class="kw">nullptr</span>;
+            <span class="ty">void</span>* recvBuf = <span class="kw">nullptr</span>;
+            aclrtMalloc(&amp;sendBuf, count*size, BUFFER_INPUT_MARK);
+            aclrtMalloc(&amp;recvBuf, count*size, BUFFER_OUTPUT_MARK);
+
+            <span class="cm">// 调用算子：下发 AllReduce（数据交换）</span>
+            CHK_RET(HcclAllReduce(sendBuf, recvBuf, count,
+                                  dataType, reduceOp, comm, stream));
+
+            <span class="cm">// 释放资源：销毁通信域</span>
+            CHK_RET(HcclCommDestroy(comm));
+        });
+    }
+}</pre>
+  </div>
+
+  <h3>3.1 API 与概念一一对应</h3>
+  <p>下表按<b>代码书写顺序</b>排列（第 1–6 行），并在"动作 · 资源"列标明每行对应第 2 步的哪类动作、操作哪个资源：<b>①②③ 是资源，前 4 行是"获取"，第 5 行是"调用"，第 6 行是"释放"</b>。</p>
+  <div class="tbl-wrap"><table class="tbl">
+    <tr><th>书写顺序</th><th>动作 · 资源</th><th>API</th><th>一句话作用</th></tr>
+    <tr><td>1</td><td>获取 · 资源① 流</td><td>aclrtSetDevice</td><td>指定设备，把本 rank 绑到自己的那块卡上</td></tr>
+    <tr><td>2</td><td>获取 · 资源① 流</td><td>aclrtCreateStream</td><td>创建执行流，承载算子的异步执行</td></tr>
+    <tr><td>3</td><td>获取 · 资源② 通信域</td><td>HcclCommInitClusterInfo</td><td>依据 rank table 创建通信域（得到一个 rank 在域内的身份）</td></tr>
+    <tr><td>4</td><td>获取 · 资源③ 缓冲</td><td>aclrtMalloc</td><td>申请设备内存作为缓冲，本课打桩为 INPUT / OUTPUT</td></tr>
+    <tr><td>5</td><td>调用 · 算子</td><td>HcclAllReduce</td><td>在域内对缓冲做全归约（数据交换），结果人人一份</td></tr>
+    <tr><td>6</td><td>释放 · 资源② 通信域</td><td>HcclCommDestroy</td><td>销毁通信域、释放资源（动作 C 的收尾）</td></tr>
+  </table></div>
+  <div class="keypoint"><span class="t">📌 读表提示</span>
+    缓冲位于第 4 行（获取·资源③）：<code>aclrtMalloc</code> 每次可申请新地址（<b>地址不一定复用</b>），但本次传入的<b>容量与数据类型</b>必须和这块缓冲真正匹配。至于流（第 1–2 行）与通信域（第 3 行）则是"可复用"的资源，获取一次、可反复被"调用算子"使用。
+  </div>
+
+  <h3>3.2 多 rank 执行模型</h3>
+  <p>真实集群是多设备并行。在仿真工程里，我们模仿这种并行：<b>每个 rank 一个线程</b>，各自跑"设设备 → 建域 → 下发 → 销毁"，最后 <code>join()</code> 等所有线程结束。这也刻画出 HCCL 程序"同一进程内、按 rank 分线程"的典型玩法。</p>
+
+  <div class="keypoint"><span class="t">📌 划重点</span>
+    别只盯着某一行——把顺序串起来念一遍：<b>setDevice → createStream → initComm → malloc(INPUT/OUTPUT) → AllReduce → destroy</b>。这个顺序就是集合通信程序的"配方"。
+  </div>
+</section>
+
+<!-- ============ 4 运行验证 ============ -->
+<section class="card green" id="run">
+  <span class="sec-tag">第 4 步 · 跑起来才算数</span>
+  <h2>▶️ 运行与验证</h2>
+  <h3>4.1 搭建 Hello HCCL 示例</h3>
+  <p>为便于上手，接下来制作一个<b>自定义最小用例</b>：创建下面两个文件，并在 <code>CMakeLists.txt</code> 里登记，之后用 <code>bash run_hello_hccl.sh hello_hccl</code> 单独编译运行。冗长的代码都收在折叠框里，按需展开。</p>
+
+  <div class="fold">
+    <details>
+      <summary>📝 STEP 1 · 创建运行脚本 <code>hccl/test/st/algorithm/run_hello_hccl.sh</code></summary>
+      <div class="fold-body">
+        <p>该脚本只<b>增量编译并运行单个 ST 目标</b>，无需重编整个 HCCL 库（ST 仅链接预编译的 <code>libhccl.so</code>，只重建 ST 可执行目标与 utils 库）。</p>
+        <div class="codebox"><div class="bar"><i></i><i></i><i></i>&nbsp;run_hello_hccl.sh</div>
+<pre>#!/bin/bash
+# 增量编译并运行单个自定义 ST 用例，无需重编译整个 HCCL 库
+# 用法：bash run_hello_hccl.sh [op_name]   # 默认 op_name=hello_hccl
+set -e
+
+OP_NAME="${1:-hello_hccl}"
+CUSTOM_TARGET="st_${OP_NAME}_test"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BUILD_DIR="${SCRIPT_DIR}/build"
+CPU_NUM="$(nproc)"
+
+# ---- 探测 CANN 安装路径 ----
+if [ -z "${ASCEND_HOME_PATH}" ]; then
+    if [ -n "${ASCEND_OPP_PATH}" ]; then
+        ASCEND_HOME_PATH="$(dirname "${ASCEND_OPP_PATH}")"
+    elif [ "$(id -u)" != "0" ] && [ -d "${HOME}/Ascend/ascend-toolkit/latest" ]; then
+        ASCEND_HOME_PATH="${HOME}/Ascend/ascend-toolkit/latest"
+    else
+        ASCEND_HOME_PATH="/usr/local/Ascend/ascend-toolkit/latest"
+    fi
+    echo "[run_custom_st] ASCEND_HOME_PATH 未设置，自动探测为: ${ASCEND_HOME_PATH}"
+fi
+
+# ---- 配置：仅注册指定 op，避免参与全量 ST ----
+mkdir -p "${BUILD_DIR}"
+cd "${BUILD_DIR}"
+cmake .. -DBUILD_OPEN_PROJECT=ON -DST_TASKS="${OP_NAME}"
+
+# ---- 编译：只构建本用例目标（utils 库按需增量构建，不重编 libhccl）----
+cmake --build . --target "${CUSTOM_TARGET}" -j "${CPU_NUM}"
+
+# ---- 运行时库搜索路径 ----
+LIBRARY_PATHS="${BUILD_DIR}/utils/src"
+LIBRARY_PATHS="${LIBRARY_PATHS}:${BUILD_DIR}/utils/src/hccl_verifier"
+LIBRARY_PATHS="${LIBRARY_PATHS}:${BUILD_DIR}/utils/src/hccl_depends_stub"
+LIBRARY_PATHS="${LIBRARY_PATHS}:${BUILD_DIR}/utils/src/aicpu"
+export LD_LIBRARY_PATH="${LIBRARY_PATHS}:${ASCEND_HOME_PATH}/lib64:${LD_LIBRARY_PATH}"
+
+# ---- 运行该用例 ----
+echo "[run_custom_st] Running ${CUSTOM_TARGET} ..."
+ctest -R "${CUSTOM_TARGET}"</pre></div>
+      </div>
+    </details>
+  </div>
+
+  <div class="fold">
+    <details>
+      <summary>📝 STEP 2 · 创建用例文件 <code>hccl/test/st/algorithm/testcase/hello_hccl.cc</code></summary>
+      <div class="fold-body">
+        <p>一个最小的 AllReduce ST 用例。它正是第 2 步"资源 + 动作"的直接落码：三样资源（设备+流 / 通信域 / 缓冲）就位后，发起一次 AllReduce 动作，再做结果语义校验。</p>
+        <div class="codebox"><div class="bar"><i></i><i></i><i></i>&nbsp;hello_hccl.cc</div>
+<pre>#include &lt;thread&gt;
+#include "gtest/gtest.h"
+#include "sim_world.h"
+#include "hccl.h"
+#include "hccl/hccl_types.h"
+#include "acl/acl_rt.h"
+#include "hccl_verifier.h"
+#include "check_utils.h"
+#include "alg_env_config.h"
+
+using namespace HcclSim;
+using namespace ops_hccl;
+
+constexpr u64 HELLO_DATA_SIZE = 8 * 1024 * 1024;
+
+void RunAllReduceCase(const TopoMeta&amp; topoInfo, const u64 dataCount,
+    const HcclDataType dataType, const u32 dataTypeSize, const HcclReduceOp reduceOp)
+{
+    // 仿真模型初始化
+    SimWorld::Global()-&gt;Init(topoInfo, HcclDevType::DEV_TYPE_950);
+    setenv("HCCL_OP_EXPANSION_MODE", "AI_CPU", 1);
+    setenv("HCCL_INDEPENDENT_OP", "1", 1);
+
+    u32 rankSize = 0;
+    for (const auto&amp; superPod : topoInfo) {
+        for (const auto&amp; podIdx : superPod) {
+            rankSize += podIdx.size();
+        }
+    }
+
+    // 每个 rank 一个线程，模拟多设备并行
+    std::vector&lt;std::thread&gt; threads;
+    for (auto rankId = 0; rankId &lt; rankSize; ++rankId) {
+        threads.emplace_back([=]() {
+            aclrtSetDevice(rankId);                 // 获取①·流：指定设备
+            aclrtStream stream = nullptr;
+            aclrtCreateStream(&amp;stream);             // 获取①·流：创建执行流
+
+            HcclComm comm = nullptr;
+            CHK_RET(HcclCommInitClusterInfo(        // 获取②·通信域：建域
+                "./ranktable.json", rankId, &amp;comm));
+
+            void* sendBuf = nullptr;                // 获取③·缓冲：数据缓冲（打桩
+            void* recvBuf = nullptr;                //         为 INPUT / OUTPUT）
+            aclrtMalloc(&amp;sendBuf, dataCount*dataTypeSize,
+                static_cast&lt;aclrtMemMallocPolicy&gt;(BUFFER_INPUT_MARK));
+            aclrtMalloc(&amp;recvBuf, dataCount*dataTypeSize,
+                static_cast&lt;aclrtMemMallocPolicy&gt;(BUFFER_OUTPUT_MARK));
+
+            CHK_RET(HcclAllReduce(                  // 调用算子：下发 AllReduce（数据交换）
+                sendBuf, recvBuf, dataCount, dataType, reduceOp, comm, stream));
+
+            CHK_RET(HcclCommDestroy(comm));         // 释放资源：销毁通信域
+        });
+    }
+    for (auto&amp; thread : threads) {
+        thread.join();
+    }
+
+    // 结果成图校验：数据搬运关系是否符合预期
+    auto taskQueues = SimTaskQueue::Global()-&gt;GetAllRankTaskQueues();
+    HcclResult res = CheckAllReduce(taskQueues, rankSize, dataType, dataCount, reduceOp);
+    EXPECT_TRUE(res == HCCL_SUCCESS);
+
+    SimWorld::Global()-&gt;Deinit();
+}
+
+class ST_ALL_REDUCE_TEST : public ::testing::Test {
+protected:
+    void SetUp() override { ResetAlgEnvConfigInitState(); }
+};
+
+TEST_F(ST_ALL_REDUCE_TEST, st_all_reduce_hello_hccl)
+{
+    TopoMeta topoMeta{{{0, 1}}};            // 2 个 rank
+    HcclDataType dataType = HcclDataType::HCCL_DATA_TYPE_FP16;
+    u32 dataTypeSize = 2;
+    u64 dataCount = HELLO_DATA_SIZE / dataTypeSize;
+    HcclReduceOp reduceOp = HcclReduceOp::HCCL_REDUCE_MAX;
+    RunAllReduceCase(topoMeta, dataCount, dataType, dataTypeSize, reduceOp);
+}</pre></div>
+      </div>
+    </details>
+  </div>
+
+  <div class="fold">
+    <details>
+      <summary>📝 STEP 3 · 修改 <code>hccl/test/st/algorithm/testcase/CMakeLists.txt</code></summary>
+      <div class="fold-body">
+        <p>在文件末尾<b>追加登记</b>该示例用例。注意它<b>默认不参与全量 ST</b>，仅通过 <code>ST_TASKS=hello_hccl</code> 单独运行（由上面的运行脚本触发）。</p>
+        <div class="codebox"><div class="bar"><i></i><i></i><i></i>&nbsp;CMakeLists.txt · 末尾追加</div>
+<pre># 自定义测试（示例代码），默认不参与全量 ST，仅通过 ST_TASKS=hello_hccl 单独运行
+if("hello_hccl" IN_LIST ST_TASKS)
+    add_st_test(hello_hccl hello_hccl.cc)
+endif()</pre></div>
+      </div>
+    </details>
+  </div>
+
+  <p>进入 ST 工程目录，用配套的运行脚本<b>增量编译并单独运行</b>本课的 hello_hccl 用例（st 工程基于 <b>googletest</b> 框架）：</p>
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i>&nbsp;@bash — 编译并执行 hello_hccl 用例</div>
+    <pre><span class="kw">cd</span> hccl/test/st/algorithm
+<span class="kw">bash</span> run_hello_hccl.sh hello_hccl</pre>
+  </div>
+  <p>执行结束后，可在终端或重定向的日志中看到类似结果：</p>
+  <div class="codebox">
+    <div class="bar"><i></i><i></i><i></i>&nbsp;输出示意</div>
+    <pre>100% tests passed, 0 tests failed out of 1
+
+Total Test time (real) =  xxx.xx sec</pre>
+  </div>
+  <p><span style="color:#166534;font-weight:800">100% tests passed</span> + 语义校验通过，说明算法逻辑、数据搬运关系都符合预期——你的第一个 HCCL 程序跑通了。</p>
+
+
+</section>
+
+<!-- ============ 5 动手实践 ============ -->
+<section class="card" id="lab">
+  <span class="sec-tag">额外加餐 · 学以致用</span>
+  <h2>💻 动手实践：把它变成你的</h2>
+  <ol>
+    <li>在自己环境里走通 <b>source → build.sh → run --full</b>，确认能编译安装 HCCL。</li>
+    <li>跑 <code>bash build.sh --st</code>，观察到 logs 里出现 <code>[ PASSED ]</code>。</li>
+    <li>把 <code>st_all_reduce_1shot_single_dataCount</code> 的 TopoMeta 从 <code>{{{0,1,2}}}</code> 改成 <code>{{{0,1}}}</code>（2 卡），重跑，体会"改拓扑 → 重校验"的闭环。</li>
+    <li>用 gtest filter 只跑这一条用例，体验"精准验证"。</li>
+  </ol>
+</section>
+
+<!-- ============ 6 课后练习 ============ -->
+<section class="card" id="exercises">
+  <span class="sec-tag">趁热打铁</span>
+  <h2>✍️ 课后练习</h2>
+
+  <div class="quiz" data-answer="B">
+    <div class="qtitle"><span class="qn">1</span>集合通信程序围绕"资源 + 动作"构成。下列哪项描述了正确的基本构成？</div>
+    <div class="opts">
+      <div class="opt"><span class="tag">A</span>只准备缓冲，直接调用算子即可</div>
+      <div class="opt"><span class="tag">B</span>先获取资源（流 / 通信域 / 缓冲），再调用算子，最后释放资源</div>
+      <div class="opt"><span class="tag">C</span>资源获取一次后永不释放</div>
+      <div class="opt"><span class="tag">D</span>获取 / 调用 / 释放的顺序可以任意颠倒</div>
+    </div>
+    <div class="explain"><b>解析：</b>选 B。三样资源<b>（流 / 通信域 / 缓冲）</b>先获取就绪，再通过<b>调用算子</b>发起集合通信，用完<b>释放</b>，形成"一次获取 → 多次调用 → 最终释放"的动作闭环——这就是贯穿全课程的"配方"。</div>
+  </div>
+
+  <div class="quiz" data-answer="A">
+    <div class="qtitle"><span class="qn">2</span>在本课的仿真工程里，多个 rank 是如何模拟并行执行的？</div>
+    <div class="opts">
+      <div class="opt"><span class="tag">A</span>每个 rank 一个线程，各自跑"获取 → 调用 → 释放"</div>
+      <div class="opt"><span class="tag">B</span>所有 rank 共用一个线程串行执行</div>
+      <div class="opt"><span class="tag">C</span>用一个全局锁强制串行</div>
+      <div class="opt"><span class="tag">D</span>用多进程而非多线程</div>
+    </div>
+    <div class="explain"><b>解析：</b>选 A。仿真工程模仿真实多设备并行：<b>每个 rank 一个线程</b>，各自走完"获取资源 → 调用算子 → 释放资源"，最后 <code>join()</code> 等所有线程结束。</div>
+  </div>
+
+  <div class="quiz" data-answer="C">
+    <div class="qtitle"><span class="qn">3</span>创建通信域 <code>HcclCommInitClusterInfo</code> 依赖下面哪一项来描述集群拓扑？</div>
+    <div class="opts">
+      <div class="opt"><span class="tag">A</span>一个随机数</div>
+      <div class="opt"><span class="tag">B</span>全局单例端口</div>
+      <div class="opt"><span class="tag">C</span>rank table（集群拓扑描述文件）</div>
+      <div class="opt"><span class="tag">D</span>主机名列表，无需文件</div>
+    </div>
+    <div class="explain"><b>解析：</b>选 C。通信域必须知道"有哪些节点、每节点几卡"才能建起来，rank table 正是这份拓扑描述（本课为 <code>ranktable.json</code>）。</div>
+  </div>
+
+  <div class="quiz" data-answer="A">
+    <div class="qtitle"><span class="qn">4</span>在 st 仿真工程里，把 <code>sendBuf</code> / <code>recvBuf</code> 内存标记成 INPUT / OUTPUT 的目的是什么？</div>
+    <div class="opts">
+      <div class="opt"><span class="tag">A</span>便于语义校验引擎按内存类型归置数据搬运关系</div>
+      <div class="opt"><span class="tag">B</span>加快内存分配速度</div>
+      <div class="opt"><span class="tag">C</span>让内存自动清零</div>
+      <div class="opt"><span class="tag">D</span>没什么用，只是约定俗成</div>
+    </div>
+    <div class="explain"><b>解析：</b>选 A。仿真里内存是相对地址（类型 + 偏移 + 大小），标记 INPUT / OUTPUT 让校验引擎知道数据从哪来、到哪去，从而校验语义是否符合预期。</div>
+  </div>
+
+  <div class="quiz think-quiz">
+    <div class="qtitle"><span class="qn">5</span>💭 思考题：AllReduce 的 <code>sendBuf</code> / <code>recvBuf</code> 各是什么角色？</div>
+    <details class="think">
+      <summary>👉 点击查看参考答案</summary>
+      <div class="explain"><b>参考：</b><code>sendBuf</code> 是<b>发送缓冲</b>（装本 rank"交出去"的数据，即输入），<code>recvBuf</code> 是<b>接收缓冲</b>（装规约后"收回"的结果，各 rank 各得一份）。两者容量与数据类型须与算子调用保持一致。</div>
+    </details>
+  </div>
+</section>
+
+<!-- ============ 术语表 ============ -->
+<section class="card" id="glossary">
+  <span class="sec-tag">顺手收藏</span>
+  <h2>📔 本课术语表</h2>
+  <div class="glossary">
+    <div class="gitem"><b>通信域 Comm</b><span class="en">Communicator</span><p>一组 rank 的集合，用 HcclComm 句柄标识；是集合通信的"上下文"。</p></div>
+    <div class="gitem"><b>rank</b><span class="en"></span><p>通信域内某个设备的编号，取值范围 0 ~ n-1，标识"我是谁"。</p></div>
+    <div class="gitem"><b>rank table</b><span class="en"></span><p>描述集群拓扑（节点数、每节点卡数）的配置文件，建通信域时必需。</p></div>
+    <div class="gitem"><b>HcclDataType</b><span class="en"></span><p>参与通信的数据类型，如 FP16、INT32 等，决定单元素字节数与计算方式。</p></div>
+    <div class="gitem"><b>HcclReduceOp</b><span class="en"></span><p>归约操作类型，包括 SUM（求和）、MAX、MIN 等，是 AllReduce 的运算规则。</p></div>
+    <div class="gitem"><b>aclrtStream</b><span class="en"></span><p>执行流，集合通信算子在其上排队，实现 CPU 下发与设备执行的异步解耦。</p></div>
+    <div class="gitem"><b>HcclAllReduce</b><span class="en"></span><p>全归约原语：所有参与方数据按规则归约后，结果分发给所有参与方。</p></div>
+    <div class="gitem"><b>INPUT / OUTPUT</b><span class="en"></span><p>仿真中对内存的语义标记，让校验引擎分辨发送端与接收端数据。</p></div>
+  </div>
+</section>
+
+<!-- ============ 下节预告 ============ -->
+<section class="next" id="next">
+  <h2>👉 下一课预告：HCCL 用户 API 探秘</h2>
+  <p>学完第一个程序，你手上已经有了一套"资源 + 动作"的配方：<b>获取资源 → 调用算子 → 释放资源</b>。下一课我们从 AllReduce 一路走到 Barrier，把 <b>通信域 → 集合/点对点通信 → 同步 → 销毁</b> 的完整 API 链路逐一拆给你看，从此"会用"变"会挑"。</p>
+  <div class="chips">
+    <span>🔑 通信域管理</span>
+    <span>🧮 AllGather / ReduceScatter</span>
+    <span>💬 Send / Recv</span>
+    <span>🚦 Barrier</span>
+    <span>⚙️ 配置项</span>
+  </div>
+</section>
+
+<footer>
+  《大话集合通信》系列课程 · 第 5 课：Hello HCCL
+</footer>
+
+</main>
+
+<script>
+/* ================================================================
+   练习题交互
+================================================================ */
+document.querySelectorAll('.quiz[data-answer]').forEach(quiz=>{
+  const answer = quiz.dataset.answer;
+  const opts = quiz.querySelectorAll('.opt');
+  const explain = quiz.querySelector('.explain');
+  opts.forEach(opt=>{
+    opt.addEventListener('click', ()=>{
+      if(quiz.classList.contains('done')) return;
+      quiz.classList.add('done');
+      const pick = opt.querySelector('.tag').textContent.trim();
+      if(pick === answer){
+        quiz.classList.add('right');
+        opt.classList.add('correct');
+        explain.innerHTML = '✅ <b>回答正确！</b>' + explain.innerHTML.replace('<b>解析：</b>','');
+      } else {
+        quiz.classList.add('wrong');
+        opt.classList.add('incorrect');
+        opts.forEach(o=>{ if(o.querySelector('.tag').textContent.trim()===answer) o.classList.add('correct'); });
+        explain.innerHTML = '❌ <b>再想想～</b>' + explain.innerHTML;
+      }
+      explain.classList.add('show');
+    });
+  });
+});
+</script>
+
+
+<div class="hc-footnav">
+  <a class="hc-fn prev" href="../04/"><span>← 上一课</span><b>HCCL全景架构——一张图看懂五层结构</b></a>
+  <a class="hc-fn next" href="../06/"><span>下一课 →</span><b>HCCL 用户 API 探秘 · 从 AllReduce 到 Barrier</b></a>
+</div>
+</body>
+</html>

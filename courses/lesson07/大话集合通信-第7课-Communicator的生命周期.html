@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>大话集合通信 · 第7课：Communicator 的生命周期</title>
+<style>
+:root{
+  --primary:#2563eb; --primary-dark:#1e40af; --accent:#f59e0b; --green:#10b981;
+  --ink:#1e293b; --ink-soft:#475569; --bg:#f1f5f9; --card:#ffffff;
+  --canvas:#0b1220; --canvas-ink:#e2e8f0; --line:#e2e8f0;
+  --c0:#38bdf8; --c1:#34d399; --c2:#f472b6; --c3:#fbbf24; --purple:#c084fc; --red:#f87171;
+  --radius:16px;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{font-family:"PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);line-height:1.8}
+.hero{background:linear-gradient(135deg,#1e3a8a 0%,#2563eb 55%,#0ea5e9 100%);color:#fff;padding:48px 24px 40px}
+.hero-inner{max-width:1100px;margin:0 auto}
+.series{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.3);padding:4px 14px;border-radius:999px;font-size:14px;letter-spacing:2px}
+.hero h1{font-size:clamp(26px,4vw,40px);margin:16px 0 8px;font-weight:800}
+.hero .sub{opacity:.94;font-size:16px;max-width:880px}
+.hero .sub b,.hero h1 b{color:#fff}
+.meta{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+.meta span{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.25);border-radius:8px;padding:4px 12px;font-size:13px}
+nav{position:sticky;top:0;z-index:99;background:rgba(255,255,255,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);box-shadow:0 2px 10px rgba(15,23,42,.05)}
+nav .nav-inner{max-width:1100px;margin:0 auto;display:flex;gap:4px;overflow-x:auto;padding:0 12px}
+nav a{white-space:nowrap;padding:13px 14px;font-size:14px;color:var(--ink-soft);text-decoration:none;border-bottom:3px solid transparent;font-weight:600}
+nav a:hover{color:var(--primary);border-color:var(--primary)}
+main{max-width:1100px;margin:0 auto;padding:32px 20px 80px}
+.card{background:var(--card);border-radius:var(--radius);box-shadow:0 4px 20px rgba(15,23,42,.06);padding:36px 40px;margin-bottom:36px;border-top:4px solid var(--primary)}
+.card.orange{border-top-color:var(--accent)} .card.green{border-top-color:var(--green)}
+.sec-tag{display:inline-block;background:#eff6ff;color:var(--primary);font-size:13px;font-weight:700;padding:3px 12px;border-radius:999px;letter-spacing:1px;margin-bottom:10px}
+.card h2{font-size:26px;margin-bottom:20px;display:flex;align-items:center;gap:10px}
+.card .subh{font-size:15.5px;color:#475569;margin:-13px 0 20px;font-weight:700;letter-spacing:.3px}
+.card h3{font-size:19px;margin:26px 0 12px;color:var(--primary-dark)}
+.card h4{font-size:16px;margin:18px 0 8px;color:#334155}
+.card p{margin-bottom:14px;color:#334155}
+.card ul,.card ol{margin:0 0 16px 24px;color:#334155}.card li{margin-bottom:8px}
+b,strong{color:var(--ink)}
+.hl{background:linear-gradient(transparent 62%,#fde68a 62%);font-weight:700}
+.term{border-bottom:2px dashed var(--accent);cursor:help;font-weight:600}
+.metaphor,.keypoint,.warn,.source-note{border-radius:12px;padding:16px 20px;margin:18px 0;font-size:15px}
+.metaphor{background:#fffbeb;border:1px solid #fde68a;border-left:5px solid var(--accent)}
+.keypoint{background:#ecfdf5;border:1px solid #a7f3d0;border-left:5px solid var(--green)}
+.warn{background:#fef2f2;border:1px solid #fecaca;border-left:5px solid #ef4444}
+.source-note{background:#eff6ff;border:1px solid #bfdbfe;border-left:5px solid #2563eb}
+.metaphor .t,.keypoint .t,.warn .t,.source-note .t{font-weight:800;display:block;margin-bottom:6px}
+.scn{margin:8px 0 2px;font-size:14px;color:inherit;line-height:1.75}.scn::before{content:"📌 典型场景：";font-weight:800;color:inherit}
+.goal-major{display:flex;gap:20px;background:#f8fafc;border:1px solid var(--line);border-left:5px solid var(--primary);border-radius:14px;padding:20px 24px;margin-bottom:16px;align-items:flex-start;transition:box-shadow .25s,transform .25s}
+.goal-major:hover{box-shadow:0 6px 20px rgba(37,99,235,.12);transform:translateX(3px)}
+.goal-major .gn{flex:none;width:52px;height:52px;border-radius:14px;background:linear-gradient(135deg,#2563eb,#0ea5e9);color:#fff;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800;box-shadow:0 4px 12px rgba(37,99,235,.35)}
+.goal-major .gb{flex:1;min-width:0}.goal-major h3{margin:2px 0 4px;font-size:17.5px;color:var(--primary-dark)}
+.goal-major .gq{font-size:15px;color:#475569;margin:0 0 10px;font-style:italic}.goal-major .gref{margin:10px 0 0;font-size:12.5px;color:var(--ink-soft)}
+.goal-major .gref a{color:var(--primary);text-decoration:none;border-bottom:1px dashed var(--primary);margin:0 2px}
+.stage{background:var(--canvas);border-radius:14px;padding:18px;margin:20px 0;color:var(--canvas-ink);overflow-x:auto;position:relative}
+.stage h4{color:#93c5fd;font-size:15px;margin:0 0 10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.stage h4 .pill{font-size:12px;background:rgba(56,189,248,.15);border:1px solid rgba(56,189,248,.4);color:#7dd3fc;border-radius:999px;padding:1px 10px;font-weight:600}
+.stage b{color:#fff}.stage p{color:#cbd5e1}
+.ctrl{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
+.btn{cursor:pointer;border:none;border-radius:8px;padding:9px 18px;font-size:14px;font-weight:700;font-family:inherit;transition:transform .1s,box-shadow .2s}
+.btn:active{transform:scale(.96)}.btn-play{background:var(--primary);color:#fff}.btn-play:hover{background:var(--primary-dark)}
+.btn-ghost{background:rgba(255,255,255,.08);color:#cbd5e1;border:1px solid rgba(255,255,255,.2)}.btn-ghost:hover{background:rgba(255,255,255,.16)}
+.btn-danger{background:#b91c1c;color:#fff}.btn-danger:hover{background:#991b1b}.btn-good{background:#047857;color:#fff}.btn-good:hover{background:#065f46}
+.stepper{display:flex;gap:6px;margin-left:auto;align-items:center}.dot{width:10px;height:10px;border-radius:50%;background:rgba(255,255,255,.18);transition:.3s}.dot.on{background:#38bdf8;box-shadow:0 0 8px #38bdf8}
+.narr{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:14px 18px;margin-top:14px;font-size:15px;min-height:74px;color:#e2e8f0}
+.narr .step-no{color:#7dd3fc;font-weight:800;margin-right:8px}.narr b{color:#fff}
+.tbl-wrap{overflow-x:auto;margin:16px 0 20px}.tbl{width:100%;border-collapse:collapse;min-width:720px;font-size:14px}.tbl th{background:#eff6ff;color:#1e40af;text-align:left;padding:11px 13px;border:1px solid #dbeafe}.tbl td{padding:11px 13px;border:1px solid #e2e8f0;vertical-align:top;color:#334155}.tbl tr:nth-child(even) td{background:#f8fafc}.tbl code{font-size:12.5px}
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:16px 0}.mini-card{border:1px solid var(--line);border-radius:13px;padding:18px 20px;background:#f8fafc}.mini-card h4{margin:0 0 8px;color:#1e40af;font-size:16px}.mini-card p:last-child{margin-bottom:0}
+.compare{display:grid;grid-template-columns:1fr auto 1fr;gap:14px;align-items:stretch;margin:18px 0}.compare .side{border-radius:13px;padding:18px;border:1px solid var(--line);background:#f8fafc}.compare .vs{align-self:center;font-weight:900;color:#64748b;font-size:18px}
+.codebox{background:#0f172a;border-radius:12px;overflow:hidden;margin:18px 0;border:1px solid #334155;box-shadow:0 6px 20px rgba(15,23,42,.14)}
+.codebox .bar{height:38px;background:#1e293b;color:#94a3b8;display:flex;align-items:center;gap:7px;padding:0 14px;font-size:12.5px;position:relative}.codebox .bar i{width:10px;height:10px;border-radius:50%;display:inline-block}.codebox .bar i:nth-child(1){background:#fb7185}.codebox .bar i:nth-child(2){background:#fbbf24}.codebox .bar i:nth-child(3){background:#34d399}
+.copy-btn{margin-left:auto;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2);color:#cbd5e1;border-radius:7px;padding:4px 10px;font-size:12px;font-family:inherit;cursor:pointer}.copy-btn:hover{background:rgba(255,255,255,.15)}.copy-btn.copied{color:#6ee7b7;border-color:#34d399}
+.codebox pre{margin:0;padding:18px 20px;overflow-x:auto;color:#e2e8f0;font-family:"Cascadia Code","JetBrains Mono",Consolas,monospace;font-size:13px;line-height:1.7;white-space:pre}.codebox .kw{color:#c084fc}.codebox .fn{color:#7dd3fc}.codebox .str{color:#86efac}.codebox .cm{color:#94a3b8}.codebox .num{color:#fbbf24}
+.path{font-family:"Cascadia Code",Consolas,monospace;background:#f1f5f9;border:1px solid #e2e8f0;padding:2px 6px;border-radius:5px;font-size:.9em;word-break:break-all}
+.source-link{color:#2563eb;text-decoration:none;border-bottom:1px dashed #2563eb}.source-link:hover{border-bottom-style:solid}
+/* 生命周期总览 */
+.life-flow{display:flex;align-items:stretch;gap:8px;min-width:920px;padding:8px 2px}.life-node{flex:1;min-width:132px;border:1.5px solid rgba(255,255,255,.14);background:rgba(255,255,255,.045);border-radius:12px;padding:14px 10px;text-align:center;transition:.35s;position:relative}.life-node .ico{font-size:24px;display:block;margin-bottom:5px}.life-node .nm{font-size:13.5px;font-weight:800;color:#cbd5e1}.life-node .sm{font-size:11px;color:#64748b;margin-top:3px}.life-node.active{border-color:#38bdf8;background:rgba(56,189,248,.16);box-shadow:0 0 18px rgba(56,189,248,.2);transform:translateY(-3px)}.life-node.done{border-color:#34d399;background:rgba(52,211,153,.10)}.life-node.active .nm{color:#7dd3fc}.life-node.done .nm{color:#6ee7b7}.life-arrow{display:flex;align-items:center;color:#475569;font-size:22px;font-weight:900}.life-node.fault.active{border-color:#f87171;background:rgba(248,113,113,.13)}.life-node.fault.active .nm{color:#fca5a5}
+/* 句柄 vs 内部对象 */
+.handle-map{display:grid;grid-template-columns:230px 80px 1fr;gap:18px;align-items:center;min-width:790px}.handle-box,.obj-box{border-radius:14px;padding:22px;border:1.5px solid rgba(255,255,255,.14);background:rgba(255,255,255,.045)}.handle-box{text-align:center}.handle-box .big{font-size:27px;font-weight:900;color:#7dd3fc}.handle-box .small{font-size:12px;color:#94a3b8;margin-top:6px}.map-arrow{text-align:center;color:#fbbf24;font-size:30px}.obj-box h5{color:#6ee7b7;font-size:17px;margin-bottom:10px}.obj-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.obj-chip{background:rgba(52,211,153,.08);border:1px solid rgba(52,211,153,.2);border-radius:8px;padding:7px 9px;font-size:11.5px;color:#cbd5e1;text-align:center}
+/* 创建动画 */
+.create-wrap{min-width:850px}.ranktable-box{width:260px;margin:0 auto 16px;border:1.5px solid rgba(251,191,36,.45);border-radius:12px;background:rgba(251,191,36,.08);padding:12px;text-align:center;transition:.35s}.ranktable-box.on{box-shadow:0 0 18px rgba(251,191,36,.25);transform:scale(1.02)}.ranktable-box b{color:#fde68a}.ranktable-box span{display:block;font-size:11px;color:#94a3b8}.fan{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;position:relative}.rank-card{border:1.5px solid rgba(255,255,255,.14);border-radius:12px;background:rgba(255,255,255,.04);padding:13px;transition:.35s;min-height:145px}.rank-card .rh{display:flex;align-items:center;justify-content:space-between}.rank-card .rank{font-weight:900;color:#cbd5e1}.rank-card .dev{font-size:11px;color:#64748b}.rank-card .rsteps{margin-top:9px;display:flex;flex-direction:column;gap:5px}.rank-card .rstep{font-size:11px;color:#64748b;border-radius:6px;padding:4px 6px;background:rgba(255,255,255,.03);transition:.3s}.rank-card .rstep.on{color:#dbeafe;background:rgba(37,99,235,.18)}.rank-card.ready{border-color:#34d399;background:rgba(52,211,153,.08);box-shadow:0 0 15px rgba(52,211,153,.13)}.rank-card.ready .rank{color:#6ee7b7}.domain-band{margin-top:12px;border:1px dashed rgba(56,189,248,.35);border-radius:9px;padding:7px;text-align:center;color:#7dd3fc;font-size:12px;opacity:.25;transition:.4s}.domain-band.on{opacity:1;background:rgba(56,189,248,.07)}
+/* 运行资源动画 */
+.runpipe{display:grid;grid-template-columns:repeat(7,max-content);gap:10px;align-items:center;justify-content:center;min-width:850px;padding:10px}.runit{width:118px;min-height:82px;border-radius:12px;border:1.5px solid rgba(255,255,255,.13);background:rgba(255,255,255,.04);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:9px;transition:.35s}.runit .ri{font-size:22px}.runit .rn{font-size:12.5px;font-weight:800;color:#cbd5e1}.runit .rs{font-size:10.5px;color:#64748b;margin-top:2px}.runit.on{border-color:#38bdf8;background:rgba(56,189,248,.12);box-shadow:0 0 14px rgba(56,189,248,.18)}.runit.good{border-color:#34d399;background:rgba(52,211,153,.09)}.rarrow{color:#475569;font-size:20px}.reuse-note{text-align:center;color:#c084fc;font-size:12px;margin-top:6px;opacity:.2;transition:.3s}.reuse-note.on{opacity:1}
+/* 健康与异常 */
+.health-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;min-width:720px}.health-rank{border:1.5px solid rgba(52,211,153,.34);background:rgba(52,211,153,.07);border-radius:12px;padding:14px;text-align:center;transition:.4s}.health-rank .heart{font-size:25px;display:block;animation:beat 1.35s ease-in-out infinite}.health-rank .hn{font-size:13px;font-weight:900;color:#6ee7b7}.health-rank .hs{font-size:11px;color:#94a3b8}.health-rank.bad{border-color:#f87171;background:rgba(248,113,113,.10)}.health-rank.bad .heart{filter:grayscale(1);opacity:.5;animation:none}.health-rank.bad .hn{color:#fca5a5}.health-rank.recover{border-color:#fbbf24;background:rgba(251,191,36,.08)}.health-rank.recover .hn{color:#fde68a}@keyframes beat{0%,100%{transform:scale(.88)}50%{transform:scale(1.12)}}
+.health-route{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:12px}.hroute{border:1px solid rgba(255,255,255,.10);border-radius:8px;padding:8px;text-align:center;font-size:11px;color:#64748b;transition:.3s}.hroute.on{color:#e2e8f0;border-color:#f87171;background:rgba(248,113,113,.08)}
+/* 销毁动画 */
+.destroy-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;min-width:780px}.ditem{border:1.5px solid rgba(255,255,255,.13);border-radius:11px;padding:13px;text-align:center;background:rgba(255,255,255,.04);transition:.35s}.ditem .di{font-size:23px}.ditem .dn{color:#cbd5e1;font-weight:800;font-size:12.5px}.ditem .ds{color:#64748b;font-size:10.5px}.ditem.off{opacity:.25;filter:grayscale(.9);border-style:dashed}.ditem.active{border-color:#fbbf24;background:rgba(251,191,36,.08)}
+/* 小结 */
+.sumflow{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:18px 0}.sumitem{border:1px solid var(--line);border-radius:12px;padding:15px 12px;background:#f8fafc;text-align:center}.sumitem .si{font-size:24px}.sumitem b{display:block;color:#1e40af;margin:3px 0}.sumitem span{font-size:12.5px;color:#64748b}
+#summary .sumitem .keep-word{white-space:nowrap;font:inherit;color:inherit}
+.quiz{border:1px solid var(--line);border-radius:13px;padding:18px 20px;margin:15px 0;background:#fff}.qtitle{font-weight:800;color:#1e293b;margin-bottom:12px;display:flex;gap:10px;align-items:flex-start}.qn{width:28px;height:28px;border-radius:50%;background:#2563eb;color:#fff;display:inline-flex;align-items:center;justify-content:center;flex:none;font-size:13px}.opts{display:grid;grid-template-columns:1fr 1fr;gap:9px}.opt{border:1px solid #e2e8f0;border-radius:9px;padding:9px 12px;color:#475569;cursor:pointer;transition:.2s;font-size:14px}.opt:hover{border-color:#93c5fd;background:#eff6ff}.quiz.done .opt{cursor:default}.opt.correct{border-color:#34d399;background:#ecfdf5;color:#047857;font-weight:700}.opt.incorrect{border-color:#f87171;background:#fef2f2;color:#b91c1c}.explain{display:none;margin-top:12px;border-radius:8px;padding:10px 12px;background:#f8fafc;color:#475569;font-size:13.5px}.explain.show{display:block}.quiz.right .explain{border-left:4px solid #10b981}.quiz.wrong .explain{border-left:4px solid #ef4444}
+.lab-step{border-left:4px solid #2563eb;background:#f8fafc;border-radius:0 12px 12px 0;padding:16px 20px;margin:16px 0}.lab-step .num{display:inline-flex;width:28px;height:28px;border-radius:50%;background:#2563eb;color:#fff;align-items:center;justify-content:center;font-weight:800;margin-right:8px}.lab-step h4{display:inline;color:#1e40af}.lab-step p{margin:8px 0 0}
+.todo{background:#fffbeb;border:1px solid #fde68a;border-left:4px solid #f59e0b;border-radius:10px;padding:15px 18px;margin:14px 0}.todo .th{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:7px}.todo .th b{color:#92400e}.todo-copy{border:1px solid #f59e0b;background:#fff7ed;color:#92400e;border-radius:7px;padding:4px 10px;font-size:12px;font-family:inherit;cursor:pointer}.todo-copy.copied{background:#ecfdf5;border-color:#10b981;color:#047857}
+.checkline{display:flex;gap:8px;align-items:flex-start;margin:6px 0;color:#475569}.checkline input{margin-top:7px}
+.glossary{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}.gitem{border:1px solid var(--line);border-radius:11px;padding:14px 16px;background:#f8fafc}.gitem>b{color:#1e40af}.gitem .en{font-size:11px;color:#64748b;margin-left:8px}.gitem p{font-size:13px;margin:5px 0 0;color:#475569}
+.next{background:linear-gradient(135deg,#1e3a8a,#2563eb 58%,#0ea5e9);color:#fff;border-radius:16px;padding:30px 34px;margin-bottom:28px;box-shadow:0 8px 28px rgba(37,99,235,.24)}.next h2{font-size:23px;margin-bottom:10px}.next p{color:#dbeafe;margin-bottom:14px}.next p b{color:#fff}.chips{display:flex;flex-wrap:wrap;gap:8px}.chips span{background:rgba(255,255,255,.13);border:1px solid rgba(255,255,255,.22);border-radius:999px;padding:4px 11px;font-size:12px}
+footer{text-align:center;color:#64748b;font-size:13px;padding:10px 10px 0}
+@media(max-width:760px){.card{padding:26px 20px}.two-col,.glossary,.opts{grid-template-columns:1fr}.compare{grid-template-columns:1fr}.compare .vs{display:none}.sumflow{grid-template-columns:1fr 1fr}.hero{padding-top:38px}.goal-major{padding:16px;gap:14px}.goal-major .gn{width:44px;height:44px}.next{padding:26px 22px}}
+@media print{nav,.ctrl,.copy-btn,.todo-copy{display:none!important}.card{box-shadow:none;break-inside:avoid}.stage{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+
+/* ===== 第7课动画与响应式布局增强 ===== */
+section[id]{scroll-margin-top:68px}
+.stage{overflow:hidden;background:radial-gradient(circle at 50% 0,rgba(37,99,235,.12),transparent 38%),var(--canvas)}
+.stage h4{position:relative;z-index:2}
+.narr{transition:opacity .18s ease,transform .18s ease}
+.handle-map{min-width:0;grid-template-columns:minmax(190px,230px) 70px minmax(0,1fr)}
+.life-input{max-width:620px;margin:0 auto 18px;padding:10px 14px;border:1px dashed rgba(251,191,36,.48);background:rgba(251,191,36,.07);border-radius:10px;text-align:center;color:#94a3b8;font-size:11.5px;transition:.35s}
+.life-input span{display:block;color:#fde68a;font-weight:800;font-size:12px;margin-bottom:2px}.life-input b{color:#cbd5e1}.life-input.on{box-shadow:0 0 18px rgba(251,191,36,.15);background:rgba(251,191,36,.11)}
+.life-main{display:flex;align-items:stretch;justify-content:center;gap:7px;padding:6px 0 4px}.life-main .life-node{flex:1;min-width:0;max-width:150px;display:flex;flex-direction:column;justify-content:center}.life-main .life-arrow{flex:0 0 20px;justify-content:center;transition:.3s}.life-arrow.on{color:#38bdf8;text-shadow:0 0 10px rgba(56,189,248,.7)}
+.life-branch{width:min(680px,78%);margin:14px auto 0;border-top:1px dashed rgba(248,113,113,.24);padding-top:10px;text-align:center;opacity:.48;transition:.35s}.life-branch.active{opacity:1}.life-branch .life-node{width:min(270px,100%);margin:6px auto}.branch-from{font-size:11.5px;color:#fca5a5;font-weight:800}.branch-to{display:flex;justify-content:center;gap:18px;flex-wrap:wrap;margin-top:7px;font-size:10.5px;color:#94a3b8}.life-branch.active .branch-to{color:#cbd5e1}
+.create-wrap{min-width:0}.ranktable-box{width:min(320px,100%);position:relative;margin-bottom:28px}.ranktable-box::after{content:"";position:absolute;left:50%;bottom:-17px;width:1px;height:16px;background:rgba(251,191,36,.35)}.fan{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;position:relative}.fan::before{content:"";position:absolute;left:12.5%;right:12.5%;top:-12px;height:1px;background:linear-gradient(90deg,transparent,rgba(251,191,36,.38) 8%,rgba(251,191,36,.38) 92%,transparent)}.rank-card{min-height:168px;position:relative}.rank-card::before{content:"";position:absolute;left:50%;top:-13px;height:12px;width:1px;background:rgba(251,191,36,.35)}.comm-chip{margin-top:8px;border:1px solid rgba(52,211,153,.28);background:rgba(52,211,153,.08);color:#6ee7b7;border-radius:999px;padding:3px 7px;font-size:10.5px;text-align:center;opacity:0;transform:translateY(4px);transition:.3s}.rank-card.ready .comm-chip{opacity:1;transform:none}
+.runpipe{display:flex;grid-template-columns:none;gap:7px;align-items:stretch;justify-content:center;min-width:0;padding:12px 0}.runit{width:auto;min-width:0;flex:1;min-height:98px;position:relative}.runit.run-prep{flex:1.45}.runit.run-prep .rs{line-height:1.35}.runit.on{transform:translateY(-3px)}.runit.good{opacity:.88}.runit.on::after{content:"";position:absolute;inset:-5px;border:1px solid rgba(56,189,248,.45);border-radius:15px;animation:softPulse 1.15s ease-in-out infinite}.rarrow{flex:0 0 20px;display:flex;align-items:center;justify-content:center;transition:.3s}.rarrow.on{color:#38bdf8;text-shadow:0 0 10px rgba(56,189,248,.65)}@keyframes softPulse{0%,100%{opacity:.25;transform:scale(.985)}50%{opacity:.85;transform:scale(1.01)}}
+.health-grid{min-width:0}.health-route{grid-template-columns:repeat(3,minmax(0,1fr))}.health-role-route .hroute{display:flex;flex-direction:column;gap:3px;justify-content:center;min-height:72px}.health-role-route .hroute b{color:#cbd5e1;font-size:12px}.health-role-route .hroute span{font-size:10.8px;line-height:1.45}.hroute.on{transform:translateY(-2px)}.hroute.recovering{border-color:#fbbf24;background:rgba(251,191,36,.08);color:#fde68a}
+.destroy-grid{min-width:0}.ditem{position:relative}.ditem:not(:last-child)::after{content:"→";position:absolute;right:-18px;top:50%;transform:translateY(-50%);color:#475569;font-size:16px;z-index:3}.ditem.active:not(:last-child)::after{color:#fbbf24}
+.source-flow .sumitem span:last-child{line-height:1.5;display:block}
+
+/* ===== 与前几课统一：课后练习 / 动手实践 / 术语速查 / 下一课预告 ===== */
+#exercises.quiz-section{border-top-color:var(--accent)}
+#exercises .quiz-intro{font-size:14px;color:#475569;margin:-8px 0 20px}
+.quiz{background:#f8fafc;border:1px solid var(--line);border-radius:14px;padding:22px 26px;margin:0 0 20px}
+.qtitle{font-weight:800;margin-bottom:14px;font-size:16px;color:#1e293b;display:flex;gap:10px;align-items:flex-start}
+.qn{flex:none;width:28px;height:28px;border-radius:50%;background:#2563eb;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:800}
+.opts{display:grid;grid-template-columns:1fr;gap:10px;min-width:0}
+.opt{cursor:pointer;background:#fff;border:1.5px solid #cbd5e1;border-radius:10px;padding:11px 16px;font-size:15px;transition:.2s;user-select:none;color:#334155;display:flex;align-items:flex-start;gap:6px;min-width:0;overflow-wrap:anywhere;word-break:break-word}
+.opt:hover{border-color:#2563eb;background:#eff6ff}.opt .tag{display:inline-block;flex:none;width:24px;font-weight:800;color:var(--primary)}
+.opt.correct{background:#ecfdf5;border-color:#10b981;color:#065f46}.opt.correct .tag{color:#047857}.opt.incorrect{background:#fef2f2;border-color:#ef4444;color:#991b1b}.opt.incorrect .tag{color:#dc2626}
+.explain{display:none;margin-top:14px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:13px 16px;font-size:14.5px;color:#1e3a8a}.explain.show{display:block;animation:fadein .4s}.explain b{color:var(--primary-dark)}
+#lab>h3{font-size:19px;margin:28px 0 12px;color:var(--primary-dark)}
+#lab>h3:first-of-type{margin-top:24px}
+#lab .todo{margin:14px 0 22px}
+.glossary{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}.gitem{background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:13px 16px}.gitem b{color:var(--primary-dark)}.gitem .en{color:var(--ink-soft);font-size:13px;margin-right:6px}.gitem p{margin:4px 0 0;font-size:14px}
+.next{background:linear-gradient(135deg,#1e3a8a,#2563eb);color:#fff;border-radius:var(--radius);padding:32px 40px;margin-bottom:36px;box-shadow:none}.next h2{color:#fff;margin-bottom:12px}.next p{color:#dbeafe}.next .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.next .chips span{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:3px 12px;font-size:13px}
+
+@media(max-width:900px){.fan{grid-template-columns:repeat(2,minmax(0,1fr))}.fan::before{display:none}.rank-card::before{display:none}.ranktable-box::after{display:none}.runpipe{display:flex;flex-direction:column;gap:5px;padding:4px 0}.runit{min-height:82px;flex:auto}.rarrow{transform:none!important;font-size:0!important;width:100%!important;height:18px!important;flex:0 0 18px!important;align-self:center}.rarrow::after{content:"↓";font-size:18px;color:inherit}}
+@media(max-width:760px){.stage{padding:15px 13px}.stage h4{font-size:14px}.ctrl{gap:8px}.btn{padding:8px 12px;font-size:13px}.stepper{width:100%;margin:3px 0 0;justify-content:center}.handle-map{grid-template-columns:1fr;gap:8px}.map-arrow{font-size:0}.map-arrow::after{content:"↓";font-size:24px;color:#fbbf24}.obj-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.life-input{margin-bottom:12px}.life-main{display:grid;grid-template-columns:1fr;gap:5px}.life-main .life-node{max-width:none;min-height:82px}.life-main .life-arrow{font-size:0;width:100%;height:18px;display:flex;align-items:center;justify-content:center}.life-main .life-arrow::after{content:"↓";font-size:18px;color:inherit}.life-branch{width:100%;margin-top:10px}.branch-to{flex-direction:column;gap:3px}.fan{grid-template-columns:1fr}.rank-card{min-height:0}.rank-card .rsteps{display:grid;grid-template-columns:1fr 1fr}.domain-band{line-height:1.6}.runpipe{display:flex;flex-direction:column;gap:5px;padding:4px 0}.runit{min-height:82px;flex:auto}.reuse-note{line-height:1.55}.health-grid{grid-template-columns:1fr 1fr;gap:8px}.health-route{grid-template-columns:1fr;gap:5px}.hroute{text-align:left;padding:7px 10px}.destroy-grid{grid-template-columns:1fr;gap:22px}.ditem:not(:last-child)::after{content:"↓";right:auto;left:50%;top:auto;bottom:-22px;transform:translateX(-50%)}.source-table{min-width:0}.quiz{padding:18px 16px}.opt{font-size:14px;padding:10px 12px}.glossary{grid-template-columns:1fr}.next{padding:26px 22px}}
+@media(max-width:480px){.health-grid{grid-template-columns:1fr}.rank-card .rsteps{grid-template-columns:1fr}.obj-grid{grid-template-columns:1fr}.sumflow{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}}
+
+
+/* ===== 源码导航可读性增强：桌面直接展示，窄屏自动转定位卡 ===== */
+#source .source-intro{max-width:980px;margin-bottom:14px}
+#source .source-reading-tip{display:flex;align-items:center;gap:9px;flex-wrap:wrap;background:linear-gradient(135deg,#f8fafc,#eff6ff);border:1px solid #dbeafe;border-radius:12px;padding:11px 14px;margin:14px 0 18px;color:#475569;font-size:13.5px}
+#source .source-reading-tip .srt-label{flex:none;background:#2563eb;color:#fff;border-radius:999px;padding:2px 10px;font-weight:800;font-size:12px}
+#source .source-reading-tip b{color:#1e40af}.srt-arrow{color:#94a3b8;font-weight:900}
+#source .source-table-wrap{overflow:visible;margin:16px 0 24px;border:1px solid #dbeafe;border-radius:13px;background:#fff;box-shadow:0 3px 14px rgba(15,23,42,.04)}
+#source .source-table{width:100%;min-width:0!important;table-layout:fixed;border-collapse:separate;border-spacing:0;font-family:inherit;font-size:13.2px}
+#source .source-table .sc-what{width:17%}#source .source-table .sc-path{width:29%}#source .source-table .sc-look{width:25%}#source .source-table .sc-warn{width:29%}
+#source .source-table th{background:#eff6ff;color:#1e40af;font-family:inherit;font-size:13.5px;font-weight:800;line-height:1.45;padding:11px 10px;border:0;border-right:1px solid #dbeafe;border-bottom:1px solid #dbeafe;vertical-align:middle}
+#source .source-table th:first-child{border-top-left-radius:12px}#source .source-table th:last-child{border-top-right-radius:12px;border-right:0}
+#source .source-table td{padding:11px 10px;border:0;border-right:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;vertical-align:top;color:#334155;font-family:inherit;font-size:13.1px;line-height:1.58;overflow-wrap:anywhere;word-break:normal}
+#source .source-table tr:last-child td{border-bottom:0}#source .source-table td:last-child{border-right:0}
+#source .source-table tr:nth-child(even) td{background:#fbfdff}#source .source-table tr:nth-child(odd):not(:first-child) td{background:#fff}
+#source .source-table tr:not(:first-child):hover td{background:#f8fbff}
+#source .source-table td:first-child b{color:#1e3a8a;font-weight:800}
+#source .source-table code{font-family:inherit!important;font-size:12.4px;font-weight:650;color:#1d4ed8;background:#eff6ff;border:1px solid #dbeafe;border-radius:5px;padding:1px 4px;white-space:normal;overflow-wrap:anywhere;word-break:break-word;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+#source .source-table td:nth-child(2) code{line-height:1.9}
+#source .source-flow{position:relative;gap:9px}
+#source .source-flow .sumitem{padding:14px 9px;min-width:0;background:linear-gradient(180deg,#fff,#f8fafc)}
+#source .source-flow .sumitem .si{font-size:21px}#source .source-flow .sumitem b{font-size:13.5px}#source .source-flow .sumitem span:last-child{font-family:inherit;font-size:11.8px;overflow-wrap:anywhere}
+#source .source-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0 20px}
+#source .source-link-card{display:grid;grid-template-columns:auto 1fr;grid-template-areas:"tag title" "tag desc";column-gap:11px;align-items:center;text-decoration:none;border:1px solid #dbeafe;border-radius:11px;padding:12px 14px;background:#fff;transition:.2s;min-width:0}
+#source .source-link-card:hover{border-color:#93c5fd;background:#f8fbff;transform:translateY(-1px);box-shadow:0 4px 12px rgba(37,99,235,.08)}
+#source .source-link-card .sl-tag{grid-area:tag;align-self:center;background:#eff6ff;color:#1d4ed8;border-radius:8px;padding:5px 8px;font-size:11.5px;font-weight:800;white-space:nowrap}
+#source .source-link-card b{grid-area:title;color:#1e40af;font-family:inherit;font-size:13.5px;line-height:1.4;overflow-wrap:anywhere}
+#source .source-link-card>span:last-child{grid-area:desc;color:#64748b;font-size:12.5px;line-height:1.45}
+#source .source-final-tip{margin-bottom:0}
+
+@media(max-width:900px){
+  #source .source-table-wrap{border:0;box-shadow:none;background:transparent}
+  #source .source-table,#source .source-table tbody{display:block;width:100%}
+  #source .source-table colgroup{display:none}
+  #source .source-table tr:first-child{display:none}
+  #source .source-table tr:not(:first-child){display:grid;grid-template-columns:1fr 1fr;gap:0;border:1px solid #dbeafe;border-radius:12px;overflow:hidden;margin-bottom:12px;background:#fff;box-shadow:0 2px 9px rgba(15,23,42,.035)}
+  #source .source-table td,#source .source-table tr:nth-child(even) td,#source .source-table tr:nth-child(odd):not(:first-child) td{display:block;border:0!important;border-bottom:1px solid #edf2f7!important;background:#fff!important;padding:10px 12px;font-size:13.2px;min-width:0}
+  #source .source-table td:nth-child(odd){border-right:1px solid #edf2f7!important}
+  #source .source-table td:nth-last-child(-n+2){border-bottom:0!important}
+  #source .source-table td::before{content:attr(data-label);display:block;color:#64748b;font-size:11px;font-weight:800;letter-spacing:.25px;margin-bottom:3px}
+  #source .source-table td:first-child{background:#f8fbff!important}
+  #source .source-table td:first-child b{font-size:14px}
+  #source .source-links{grid-template-columns:1fr}
+}
+@media(max-width:560px){
+  #source .source-reading-tip{display:grid;grid-template-columns:1fr;gap:5px}.srt-arrow{display:none}
+  #source .source-table tr:not(:first-child){grid-template-columns:1fr}
+  #source .source-table td,#source .source-table td:nth-child(odd),#source .source-table td:nth-last-child(-n+2){border-right:0!important;border-bottom:1px solid #edf2f7!important}
+  #source .source-table td:last-child{border-bottom:0!important}
+  #source .source-link-card{grid-template-columns:1fr;grid-template-areas:"tag" "title" "desc";gap:5px}.source-link-card .sl-tag{justify-self:start}
+}
+
+
+
+/* ===== 源码导航配色收敛：表格统一，9.1 / 9.2 适度丰富 ===== */
+#source{position:relative}
+/* 模块标题回归全课通用语言，不再增加彩虹装饰 */
+#source .sec-tag{background:#eff6ff;color:var(--primary);border:0}
+#source>h2::after{display:none}
+#source .source-intro{max-width:980px;margin:-4px 0 14px;padding:0;background:none;border:0;border-radius:0}
+
+/* 阅读提示：统一蓝灰底，只突出阅读顺序 */
+#source .source-reading-tip{background:#f8fafc;border-color:#dbe3ef;box-shadow:none;color:#475569}
+#source .source-reading-tip .srt-label{background:#2563eb;box-shadow:none}
+#source .source-reading-tip b{color:#1e40af}
+#source .source-reading-tip .srt-arrow{color:#94a3b8}
+
+/* 表格：使用前序课程的统一深蓝表头 + 白/浅灰斑马纹 */
+#source .source-table-wrap{border-color:#dbe3ef;box-shadow:0 3px 12px rgba(15,23,42,.04)}
+#source .source-table th{background:#1e40af!important;color:#fff!important;border-right:1px solid rgba(255,255,255,.18)!important;border-bottom:0!important;text-shadow:none!important}
+#source .source-table th:last-child{border-right:0!important}
+#source .source-table td,
+#source .source-table td:nth-child(1),
+#source .source-table td:nth-child(2),
+#source .source-table td:nth-child(3),
+#source .source-table td:nth-child(4){background:#fff!important;border-color:#e2e8f0!important;box-shadow:none!important;filter:none!important}
+#source .source-table tr:nth-child(even) td,
+#source .source-table tr:nth-child(even) td:nth-child(1),
+#source .source-table tr:nth-child(even) td:nth-child(2),
+#source .source-table tr:nth-child(even) td:nth-child(3),
+#source .source-table tr:nth-child(even) td:nth-child(4){background:#f8fafc!important}
+#source .source-table tr:not(:first-child):hover td{background:#eff6ff!important;filter:none!important}
+#source .source-table tr:not(:first-child):hover td:first-child{border-left-color:#e2e8f0!important}
+#source .source-table td:first-child b{color:#1e40af}
+#source .source-table td:nth-child(4) b{color:var(--ink)}
+#source .source-table code,
+#source .source-table td:nth-child(2) code,
+#source .source-table td:nth-child(3) code{font-family:inherit!important;color:#1d4ed8!important;background:#eff6ff!important;border-color:#dbeafe!important;box-shadow:none!important}
+
+/* 9.1 / 9.2 标题：仅用主蓝和绿色做章节层级 */
+#source>h3{display:flex;align-items:center;gap:9px}
+#source>h3::before{content:"";width:6px;height:21px;border-radius:999px;background:#2563eb;flex:none}
+#source>h3:nth-of-type(2)::before{background:#10b981}
+
+/* 9.1 追踪顺序：蓝 → 绿 → 橙，保持三色体系而非五色彩虹 */
+#source .source-flow{padding:14px;border-radius:14px;background:#f8fafc;border:1px solid #e2e8f0;gap:9px}
+#source .source-flow .sumitem{border:1px solid #dbe3ef;box-shadow:0 2px 7px rgba(15,23,42,.035);transition:.22s;background:#fff}
+#source .source-flow .sumitem:hover{transform:translateY(-2px);box-shadow:0 5px 13px rgba(15,23,42,.065)}
+#source .source-flow .sumitem:nth-child(1){background:#eff6ff;border-color:#bfdbfe}
+#source .source-flow .sumitem:nth-child(1) b{color:#1d4ed8}
+#source .source-flow .sumitem:nth-child(2){background:#ecfeff;border-color:#a5f3fc}
+#source .source-flow .sumitem:nth-child(2) b{color:#0e7490}
+#source .source-flow .sumitem:nth-child(3){background:#ecfdf5;border-color:#a7f3d0}
+#source .source-flow .sumitem:nth-child(3) b{color:#047857}
+#source .source-flow .sumitem:nth-child(4){background:#fffbeb;border-color:#fde68a}
+#source .source-flow .sumitem:nth-child(4) b{color:#b45309}
+#source .source-flow .sumitem:nth-child(5){background:#faf5ff;border-color:#e9d5ff}
+#source .source-flow .sumitem:nth-child(5) b{color:#7e22ce}
+#source .source-flow .sumitem span:last-child{color:#64748b}
+
+/* 9.2 官方入口：按“架构/源码/文档”三类配色，丰富但不花哨 */
+#source .source-links{padding:2px}
+#source .source-link-card{position:relative;overflow:hidden;border-color:#dbe3ef;box-shadow:0 2px 7px rgba(15,23,42,.035);background:#fff}
+#source .source-link-card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:#2563eb}
+#source .source-link-card:nth-child(3)::before,
+#source .source-link-card:nth-child(4)::before{background:#10b981}
+#source .source-link-card:nth-child(5)::before,
+#source .source-link-card:nth-child(6)::before{background:#f59e0b}
+#source .source-link-card:nth-child(1) .sl-tag,
+#source .source-link-card:nth-child(2) .sl-tag{background:#eff6ff;color:#1d4ed8}
+#source .source-link-card:nth-child(3) .sl-tag,
+#source .source-link-card:nth-child(4) .sl-tag{background:#ecfdf5;color:#047857}
+#source .source-link-card:nth-child(5) .sl-tag,
+#source .source-link-card:nth-child(6) .sl-tag{background:#fffbeb;color:#b45309}
+#source .source-link-card b{color:#1e40af}
+#source .source-link-card:nth-child(3) b,
+#source .source-link-card:nth-child(4) b{color:#047857}
+#source .source-link-card:nth-child(5) b,
+#source .source-link-card:nth-child(6) b{color:#b45309}
+#source .source-link-card:nth-child(1):hover,
+#source .source-link-card:nth-child(2):hover{background:#f8fbff;border-color:#93c5fd}
+#source .source-link-card:nth-child(3):hover,
+#source .source-link-card:nth-child(4):hover{background:#f5fdf9;border-color:#86efac}
+#source .source-link-card:nth-child(5):hover,
+#source .source-link-card:nth-child(6):hover{background:#fffaf0;border-color:#fcd34d}
+
+/* 最终提醒沿用全文绿色 Key Point 语言 */
+#source .source-final-tip{background:#ecfdf5;border-color:#a7f3d0;border-left-color:#10b981}
+#source .source-final-tip .t{color:#047857}
+
+@media(max-width:900px){
+  #source .source-table tr:not(:first-child){border-color:#dbe3ef}
+  #source .source-table td::before{padding-left:8px;border-left:3px solid #2563eb!important;color:#1e40af!important}
+  #source .source-table td,
+  #source .source-table tr:nth-child(even) td,
+  #source .source-table tr:nth-child(odd):not(:first-child) td{background:#fff!important}
+  #source .source-table td:first-child{background:#f8fafc!important}
+  #source .source-table tr:not(:first-child):hover td{background:#fff!important}
+}
+@media(max-width:560px){
+  #source .source-flow{padding:10px}
+}
+
+
+/* ===== 生命周期全景：先建立主线，再理解异常分支 ===== */
+.life-phase-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:18px 0 20px}
+.life-phase-card{position:relative;border:1px solid var(--line);border-radius:14px;padding:18px 18px 16px;background:#f8fafc;min-width:0}
+.life-phase-card .phase-no{position:absolute;right:14px;top:13px;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:900}
+.life-phase-card h3{margin:0 0 3px;font-size:18px}
+.life-phase-card .phase-flow{font-size:12.5px;font-weight:800;margin-bottom:9px;letter-spacing:.15px}
+.life-phase-card p{font-size:14px;line-height:1.72;margin:0;color:#475569}
+.life-phase-card.create-phase{border-color:#bfdbfe;background:#f8fbff}.life-phase-card.create-phase h3,.life-phase-card.create-phase .phase-flow{color:#1d4ed8}.life-phase-card.create-phase .phase-no{background:#dbeafe;color:#1d4ed8}
+.life-phase-card.use-phase{border-color:#a7f3d0;background:#f6fef9}.life-phase-card.use-phase h3,.life-phase-card.use-phase .phase-flow{color:#047857}.life-phase-card.use-phase .phase-no{background:#d1fae5;color:#047857}
+.life-phase-card.destroy-phase{border-color:#fde68a;background:#fffdf5}.life-phase-card.destroy-phase h3,.life-phase-card.destroy-phase .phase-flow{color:#b45309}.life-phase-card.destroy-phase .phase-no{background:#fef3c7;color:#b45309}
+.life-model-note{margin-top:0}
+#lifeStage .life-branch{opacity:1;border-top-color:rgba(248,113,113,.34)}
+#lifeStage .life-branch .fault{border-color:rgba(248,113,113,.46);background:rgba(248,113,113,.09)}
+#lifeStage .life-branch .fault .nm{color:#fca5a5}
+#lifeStage .branch-to span:first-child{color:#86efac}#lifeStage .branch-to span:last-child{color:#fca5a5}
+#lifeStage .branch-note{margin:8px auto 0;max-width:720px;color:#94a3b8;font-size:10.8px;line-height:1.55}
+@media(max-width:760px){.life-phase-grid{grid-template-columns:1fr;gap:10px}.life-phase-card{padding:16px}.life-phase-card h3{font-size:17px}}
+
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="hero-inner">
+    <span class="series">📡 大话集合通信系列 · 共 16 课</span>
+    <h1>第 7 课：Communicator 的生命周期</h1>
+    <p class="sub">一个 <b>HcclComm</b> 从哪里来？里面到底保存了什么？为什么算子每次都要带上它？异常时谁在观察通信状态？最后又该怎样安全销毁？这一课沿着一条完整生命周期，把“通信域”从 API 句柄一直追到 HCOMM 内部实现。</p>
+    <div class="meta">
+      <span>⏱ 时长：90 min（讲授 60 + 动手 30）</span><span>📚 分类：架构 · 通信域</span><span>🧩 前置要求：第 1 ~ 6 课</span><span>🧭 基线：2026-09 当前 HCCL / HCOMM 开源架构</span>
+    </div>
+  </div>
+</header>
+<nav><div class="nav-inner">
+  <a href="#goals">🎯 学习目标</a><a href="#bridge">🌉 承上启下</a><a href="#what">🪪 Comm 是什么</a><a href="#lifecycle">🔄 生命周期</a><a href="#create">🏗 创建</a><a href="#inside">🧳 内部数据</a><a href="#run">🚦 运行</a><a href="#health">❤️ 健康与恢复</a><a href="#destroy">🧹 销毁</a><a href="#source">🗂 源码导航</a><a href="#summary">🧩 小结</a><a href="#exercises">✍️ 课后练习</a><a href="#lab">💻 动手实践</a><a href="#glossary">📔 术语表</a>
+</div></nav>
+<main>
+<section class="card" id="goals">
+  <span class="sec-tag">第 7 课 · 学习目标</span>
+  <h2>🎯 学完这课，你要真正搞懂 5 件事</h2>
+  <div class="goal-major"><span class="gn">1</span><div class="gb"><h3>看懂 HcclComm：它不是“一个数字 ID”</h3><p class="gq">知道通信域为什么是集合通信算子的执行上下文，能区分 rank、通信域和通信算子三者。</p><p class="gref">对应章节：<a href="#what">🪪 Comm 是什么</a></p></div></div>
+  <div class="goal-major"><span class="gn">2</span><div class="gb"><h3>沿 rank table 走完整个创建过程</h3><p class="gq">理解每个 Rank 都会在本进程中得到自己的 HcclComm 句柄，但它们描述的是同一个逻辑通信域。</p><p class="gref">对应章节：<a href="#create">🏗 创建通信域</a></p></div></div>
+  <div class="goal-major"><span class="gn">3</span><div class="gb"><h3>知道通信域里“长期保存什么、按需获取什么”</h3><p class="gq">不再把初始化误解成“把后面所有算法和所有数据通道一次性建好”。</p><p class="gref">对应章节：<a href="#inside">🧳 内部数据</a> · <a href="#run">🚦 运行期</a></p></div></div>
+  <div class="goal-major"><span class="gn">4</span><div class="gb"><h3>正确理解心跳、健康检查和算子重试</h3><p class="gq">知道这些属于可靠性机制，不虚构一个统一的 HcclCommHealthCheck API，也不把“重试”说成所有算子的通用动作。</p><p class="gref">对应章节：<a href="#health">❤️ 健康与恢复</a></p></div></div>
+  <div class="goal-major"><span class="gn">5</span><div class="gb"><h3>会从 API 追到真实 HCOMM 源码</h3><p class="gq">遇到通信域问题时，知道先看 hcomm/include、coll_communicator_mgr 还是 legacy，而不是在 HCCL 算子仓里盲找 Communicator 实现。</p><p class="gref">对应章节：<a href="#source">🗂 源码导航</a> · <a href="#lab">💻 动手实践</a></p></div></div>
+</section>
+
+<section class="card" id="bridge">
+  <span class="sec-tag">承上启下 · 从“会调用”到“懂上下文”</span>
+  <h2>🌉 为什么 AllReduce 等集合通信算子要带一个 comm？</h2>
+  <p>前面的课程已经认识了集合通信原语、HCCL 五层架构，也在第 5、6 课实际调用过通信域 API 和集合通信 API。现在继续追问一个更底层的问题：<b>同样是 AllReduce，系统怎样知道“哪些 Rank 一起通信、到哪里找拓扑和通信资源”</b>？答案就藏在 <code class="path">comm</code> 里。</p>
+  <div class="codebox"><div class="bar"><i></i><i></i><i></i> HcclAllReduce · 三个关键运行上下文</div><pre><span class="fn">HcclAllReduce</span>(sendBuf, recvBuf, count, dataType, op,
+              <span class="str">comm</span>,    <span class="cm">// 谁参与？拓扑和通信资源从哪里找？</span>
+              <span class="str">stream</span>);  <span class="cm">// 本 Rank 的任务按什么执行顺序下发？</span></pre></div>
+  <p>同样是一次 AllReduce，<b>换一个 comm，参与者就可能完全不同</b>。例如全局 8 卡通信域可以包含 Rank 0~7，而切出的子通信域可能只包含其中 4 个 Rank。算子本身只表达“做 AllReduce”，comm 才回答“<b>在哪个通信世界里做</b>”。</p>
+  <div class="metaphor"><span class="t">🧠 类比：同一句“所有人投票”，关键是“哪个群里的所有人”</span>AllReduce 像“群内所有成员各交一个值，汇总后把结果发回所有成员”。算子是规则，<b>Communicator 就是这个群的上下文</b>：成员是谁、每个人的编号是什么、怎样找到彼此、可用哪些通信资源。接下来先把 <b>HcclComm、Communicator、通信域</b> 这三个名字分清楚。</div>
+</section>
+
+<section class="card" id="what">
+  <span class="sec-tag">核心概念 · 先把三个名字拆开</span>
+  <h2>🪪 HcclComm、Communicator、通信域到底是什么关系？</h2>
+  <h3>2.1 对用户：HcclComm 是一个“不透明句柄”</h3>
+  <p>当前 HCOMM 对外接口中，<code class="path">HcclComm</code> 定义为 <code class="path">typedef void *HcclComm;</code>。从 C/C++ 类型上看，它是一个指针形式的值；但对调用者来说，它的角色是一个<b>句柄</b>——可以理解为访问某个通信域的“入口”。调用者只需要把它传给后续 API，不需要知道它内部具体指向什么对象。</p>
+  <div class="keypoint"><span class="t">✅ HcclComm 的使用边界</span><code class="path">HcclComm</code> 作为通信域句柄传给后续 API。业务代码只依赖公开接口，不强转内部类，也不依赖内部字段布局；这样内部实现可以持续演进，同时保持公开接口兼容。</div>
+  <div class="stage">
+    <h4>🧩 一层句柄，背后是一套通信上下文 <span class="pill">接口与实现分离</span></h4>
+    <div class="handle-map">
+      <div class="handle-box"><div class="big">HcclComm</div><div class="small">typedef void *<br>用户只持有句柄</div></div>
+      <div class="map-arrow">→</div>
+      <div class="obj-box"><h5>HCOMM · 通信域内部实现</h5><div class="obj-grid"><div class="obj-chip">Rank 身份</div><div class="obj-chip">Rank Graph / 拓扑</div><div class="obj-chip">配置</div><div class="obj-chip">资源管理</div><div class="obj-chip">Team / Window 等扩展</div><div class="obj-chip">DFX / 可靠性支撑</div></div></div>
+    </div>
+    <div class="narr"><span class="step-no">关键</span>公开的 <b>HcclComm</b> 是稳定接口层的句柄；当前通信域管理能力位于 <b>HCOMM / src/coll_communicator_mgr</b>，其中可见内部 <b>CollComm</b> 实现。</div>
+  </div>
+  <h3>2.2 对架构：通信域是“集合通信算子的执行上下文”</h3>
+  <p>官方用户指南对通信域的定义很直接：<b>通信域是集合通信算子执行的上下文，管理对应的通信对象以及通信所需资源</b>。通信域里的每个通信对象称为一个 Rank，每个 Rank 有唯一的 Rank ID。</p>
+  <div class="compare">
+    <div class="side"><h4>Rank</h4><p>通信域中的一个参与者。通常可以理解为参与本次集合通信的一张 NPU 在该通信域里的逻辑身份。</p></div><div class="vs">≠</div><div class="side"><h4>Communicator / 通信域</h4><p>把多个 Rank 组织在一起的通信上下文。它不仅保存“成员表”，还连接拓扑、配置和通信资源管理。</p></div>
+  </div>
+  <div class="source-note"><span class="t">🔎 当前仓库边界</span><b>HCCL 仓</b>负责集合通信算子；<b>HCOMM 仓</b>提供通信域管理和基础通信能力。从软件分层看，依赖方向是：<code class="path">HCCL 集合通信算子层（coll_comm_ops，对应 hccl/src/ops） → HCOMM 通信域管理层（hcomm/src/coll_communicator_mgr） → HCOMM 基础通信层（hcomm/src/base_comm）</code>。这里的箭头表示<b>上层使用下层能力</b>，不是一次 AllReduce 的固定函数调用顺序。理解了“comm 是什么”之后，下一步看它从创建到销毁会经历哪些阶段。</div>
+</section>
+
+<section class="card orange" id="lifecycle">
+  <span class="sec-tag">全景 · 先认识完整生命周期</span>
+  <h2>🔄 全景：Communicator 的一生</h2>
+  <p class="subh">一个通信域从创建出来、被算子反复使用，到最后不再需要并被销毁，这个完整过程就是 Communicator 的生命周期。</p>
+
+  <div class="life-phase-grid">
+    <div class="life-phase-card create-phase"><span class="phase-no">1</span><h3>创建</h3><div class="phase-flow">未创建 → 初始化 → 可用</div><p>开始时还没有有效的通信域。初始化接口根据 rank table、rootInfo 等输入建立通信上下文，成功后当前进程得到一个可用的 <code class="path">HcclComm</code>。</p></div>
+    <div class="life-phase-card use-phase"><span class="phase-no">2</span><h3>使用</h3><div class="phase-flow">运行 / 复用</div><p>AllReduce 等集合通信算子把 <code class="path">comm</code> 作为通信上下文入口，在同一个通信域中查询身份与通信关系，并按执行需要获取或复用通信资源。</p></div>
+    <div class="life-phase-card destroy-phase"><span class="phase-no">3</span><h3>销毁</h3><div class="phase-flow">销毁 → 已释放</div><p>业务确认不再有任务使用这个通信域后，调用 <code class="path">HcclCommDestroy</code> 结束它的生命周期。销毁后，原来的句柄不能继续使用。</p></div>
+  </div>
+
+  <div class="source-note life-model-note"><span class="t">📌 六个阶段怎样理解</span>“未创建、初始化、可用、运行/复用、销毁、已释放”用于描述从创建到销毁的过程，方便顺序理解生命周期。它们不是源码中的一套统一状态枚举。<b>rank table、rootInfo、HcclCommInitAll、parent comm 等是创建通信域时可能使用的输入或入口，不是 Communicator 自身的状态。</b></div>
+
+  <div class="stage" id="lifeStage">
+    <h4>🎬 动画：通信域的正常生命周期 <span class="pill">创建 → 使用 → 销毁</span></h4>
+    <div class="life-input" id="lifeInput"><span>创建所需信息 / 入口</span><b>rank table / rootInfo / HcclCommInitAll / parent comm</b></div>
+    <div class="life-main" id="lifeFlow">
+      <div class="life-node" data-life="0"><span class="ico">⬜</span><div class="nm">未创建</div><div class="sm">还没有有效 HcclComm</div></div><div class="life-arrow">→</div>
+      <div class="life-node" data-life="1"><span class="ico">🏗️</span><div class="nm">初始化</div><div class="sm">建立通信上下文</div></div><div class="life-arrow">→</div>
+      <div class="life-node" data-life="2"><span class="ico">✅</span><div class="nm">可用</div><div class="sm">得到本地 HcclComm</div></div><div class="life-arrow">→</div>
+      <div class="life-node" data-life="3"><span class="ico">🚦</span><div class="nm">运行 / 复用</div><div class="sm">算子持续使用 comm</div></div><div class="life-arrow">→</div>
+      <div class="life-node" data-life="4"><span class="ico">🧹</span><div class="nm">销毁</div><div class="sm">HcclCommDestroy</div></div><div class="life-arrow">→</div>
+      <div class="life-node" data-life="5"><span class="ico">🔒</span><div class="nm">已释放</div><div class="sm">原句柄不可再用</div></div>
+    </div>
+
+    <div class="life-branch active" id="lifeFaultBranch">
+      <div class="branch-from">↘ 运行期发生异常时，才进入这条分支</div>
+      <div class="life-node fault"><span class="ico">🩺</span><div class="nm">异常检测 / 处理</div><div class="sm">DFX · 故障策略 · 受支持的恢复 / 重试机制</div></div>
+      <div class="branch-to"><span>✓ 通信可继续：按受支持机制完成处理后继续</span><span>× 通信无法继续：结束当前通信流程，由上层按策略处理并清理</span></div>
+      <div class="branch-note">具体处理方式取决于产品、故障类型和执行路径；异常分支不是正常生命周期固定经过的一步。</div>
+    </div>
+
+    <div class="ctrl"><button class="btn btn-play" id="lifePlay">▶ 自动播放</button><button class="btn btn-ghost" id="lifeNext">下一步 →</button><button class="btn btn-ghost" id="lifeReset">↺ 重置</button><div class="stepper" id="lifeDots"></div></div>
+    <div class="narr" id="lifeNarr"></div>
+  </div>
+
+  <p>先记住主线：<b>创建 → 使用 → 销毁</b>。后面的章节会沿着这条顺序展开：先看通信域怎样创建，再看里面组织了哪些信息，接着看算子在运行期怎样使用它；运行期如果出现异常，再进入可靠性处理；最后在通信任务结束后销毁通信域。</p>
+</section>
+
+<section class="card" id="create">
+  <span class="sec-tag">创建 · rank table 是“全班花名册”</span>
+  <h2>🏗 创建：从 rank table 到 HcclComm</h2>
+  <h3>4.1 创建通信域有多条入口：以 rank table 为例</h3>
+  <p>当前用户指南给出的主要创建方式包括：基于 <b>rank table</b>、基于 <b>rootInfo</b>、单机场景批量初始化，以及从已有通信域切分<b>子通信域</b>。其中多机场景常见的 rank table 入口是：</p>
+  <div class="codebox"><div class="bar"><i></i><i></i><i></i> hcomm/include/hccl/hccl_comm.h · 通信域创建接口</div><pre><span class="kw">HcclResult</span> <span class="fn">HcclCommInitClusterInfo</span>(
+    <span class="kw">const char</span> *clusterInfo,
+    <span class="kw">uint32_t</span> rank,
+    <span class="kw">HcclComm</span> *comm);</pre></div>
+  <p><code class="path">clusterInfo</code> 指向 rank table 文件；<code class="path">rank</code> 表示本进程在该通信域中的 Rank ID；成功后通过 <code class="path">comm</code> 输出当前进程持有的通信域句柄。官方的一卡一进程示例里常直接把 <code class="path">deviceId</code> 作为该参数传入，是因为示例配置让 Device ID 与 Rank ID 一一对应；概念上二者仍是不同编号。</p>
+  <div class="warn"><span class="t">⚠️ Rank ID 与 Device ID 是两类编号</span>在简单的一进程一卡示例中，Rank ID 与 Device ID 可能恰好一一对应，因此示例变量有时直接使用 deviceId。概念上，<b>Rank ID 是通信域内的逻辑编号</b>，Device ID 是运行时设备编号，二者不能等同定义。</div>
+  <h3>4.2 一进程一卡示例：四个 Rank 分别得到本地 HcclComm</h3>
+  <p>下面用最常见的一进程一卡场景说明。假设一个通信域有 4 个 Rank，对应 4 个进程，每个进程管理 1 张参与通信的设备。<b>进程（Process）可以先理解为一个正在运行的程序实例，每个进程都有自己独立的内存空间</b>。因此，各进程分别完成本地通信域初始化并得到自己的 <code class="path">HcclComm</code> 句柄。它们属于同一个逻辑通信域，但不是各进程共同持有同一个 <code class="path">HcclComm</code>。<b>Rank 是通信域里的逻辑身份，Process 是程序运行实例，二者并不存在固定的一一对应关系；这里只采用一进程一卡示例方便理解。</b></p>
+  <div class="stage" id="createStage">
+    <h4>🎬 动画：4 个 Rank 如何从同一份集群信息建立通信上下文 <span class="pill">rank table · 一进程一卡示例</span></h4>
+    <div class="create-wrap">
+      <div class="ranktable-box" id="rankTableBox"><b>📋 rank_table.json</b><span>描述参与 Rank 与集群信息 · 各进程读取同一逻辑配置</span></div>
+      <div class="fan">
+        <div class="rank-card"><div class="rh"><span class="rank">Rank 0</span><span class="dev">Process 0</span></div><div class="rsteps"><span class="rstep">① 读取配置</span><span class="rstep">② 确认本 Rank</span><span class="rstep">③ 建立 Rank Graph / 上下文</span><span class="rstep">④ 输出本地 HcclComm</span></div><div class="comm-chip">HcclComm · local</div></div>
+        <div class="rank-card"><div class="rh"><span class="rank">Rank 1</span><span class="dev">Process 1</span></div><div class="rsteps"><span class="rstep">① 读取配置</span><span class="rstep">② 确认本 Rank</span><span class="rstep">③ 建立 Rank Graph / 上下文</span><span class="rstep">④ 输出本地 HcclComm</span></div><div class="comm-chip">HcclComm · local</div></div>
+        <div class="rank-card"><div class="rh"><span class="rank">Rank 2</span><span class="dev">Process 2</span></div><div class="rsteps"><span class="rstep">① 读取配置</span><span class="rstep">② 确认本 Rank</span><span class="rstep">③ 建立 Rank Graph / 上下文</span><span class="rstep">④ 输出本地 HcclComm</span></div><div class="comm-chip">HcclComm · local</div></div>
+        <div class="rank-card"><div class="rh"><span class="rank">Rank 3</span><span class="dev">Process 3</span></div><div class="rsteps"><span class="rstep">① 读取配置</span><span class="rstep">② 确认本 Rank</span><span class="rstep">③ 建立 Rank Graph / 上下文</span><span class="rstep">④ 输出本地 HcclComm</span></div><div class="comm-chip">HcclComm · local</div></div>
+      </div>
+      <div class="domain-band" id="domainBand">同一个逻辑通信域：Rank 0 · Rank 1 · Rank 2 · Rank 3 ｜ 每个进程保存自己的本地句柄与上下文</div>
+    </div>
+    <div class="ctrl"><button class="btn btn-play" id="createPlay">▶ 自动播放</button><button class="btn btn-ghost" id="createNext">下一步 →</button><button class="btn btn-ghost" id="createReset">↺ 重置</button><div class="stepper" id="createDots"></div></div>
+    <div class="narr" id="createNarr"></div>
+  </div>
+  <h3>4.3 初始化完成后，哪些内容已经具备？</h3>
+  <div class="two-col">
+    <div class="mini-card"><h4>✅ 可以确定会建立的“上下文”</h4><ul><li>识别通信域中的 Rank 成员与本 Rank 身份</li><li>形成后续查询/使用的 Rank Graph、拓扑与配置上下文</li><li>建立通信域对象及其资源管理入口</li><li>让后续算子能拿 comm 查询 Rank、拓扑和资源</li></ul></div>
+    <div class="mini-card"><h4>⏳ 初始化阶段不会一次性完成的内容</h4><ul><li>未来算子的算法不会全部提前选定</li><li>所有可能的 Channel 不会永久一次性创建完成</li><li>未来使用的 Stream、Notify、Thread 不会全部固定</li><li>不同执行引擎和产品的资源准备时机可以不同</li></ul></div>
+  </div>
+  <div class="keypoint"><span class="t">💡 初始化与运行期资源的关系</span>在支持该接口的产品和执行路径中，HCOMM 控制面可通过 <code class="path">HcclChannelAcquire</code> 基于通信域获取通信通道：没有对应 Channel 时创建，已有资源是否复用会结合 commId、engine、remoteRank、channelProtocol 等信息判断。因此可以这样理解：<b>初始化先建立可通信的上下文，具体执行资源再按运行需要获取或复用。</b>有了这个边界，接下来就可以看 Communicator 里长期组织着哪些信息。</div>
+</section>
+
+<section class="card" id="inside">
+  <span class="sec-tag">内部 · 看懂通信上下文里有哪些信息</span>
+  <h2>🧳 内部：Communicator 里组织了哪些信息？</h2>
+  <p>Communicator 内部数据可以按职责分为四类：<b>身份、关系、配置、资源</b>。当前架构还在逐步演进 Team、Window 等控制面能力，但这四类职责仍是理解通信上下文的主线。</p>
+  <div class="tbl-wrap"><table class="tbl">
+    <tr><th>数据类别</th><th>回答的问题</th><th>可以怎样理解</th><th>真实源码落点</th></tr>
+    <tr><td><b>身份 Identity</b></td><td>我是谁？一共有多少 Rank？</td><td>本 Rank 的 ID、通信域规模等</td><td><code>HcclGetRankId / HcclGetRankSize</code> 等控制面接口</td></tr>
+    <tr><td><b>关系 Rank Graph / Topology</b></td><td>我和谁怎样相连？</td><td>Rank、Server、Device、网络层和链路之间的关系</td><td><code>src/coll_communicator_mgr/rank_graph/</code></td></tr>
+    <tr><td><b>配置 Configuration</b></td><td>这个通信域按什么规则运行？</td><td>通信域名称、Buffer、确定性、展开模式等配置项（依接口/产品支持）</td><td><code>HcclCommConfig</code> 及通信域初始化流程</td></tr>
+    <tr><td><b>资源 Resource context</b></td><td>后续通信资源从哪里获取、怎样复用？</td><td>Channel、Thread、内存/同步等资源管理上下文</td><td><code>coll_communicator_mgr/resource_mgr → base_comm/resources</code></td></tr>
+  </table></div>
+  <h3>5.1 算子开发者为什么只需要一个 comm？</h3>
+  <p>因为后续控制面接口可以把这个句柄当作“总入口”。例如当前 HCOMM 的 CCU 算子开发示例中，会先用 <code class="path">HcclGetRankId(comm)</code>、<code class="path">HcclGetRankSize(comm)</code> 获取通信域身份；随后创建 Thread 资源，再查询 Rank Graph 获取链路信息，并据此获取 Channel。这是当前 CCU 示例的资源准备顺序；标准 HCCL 算子内部还可能通过封装、动态接口、Executor 或产品专属路径完成等价的资源准备，因此不存在统一的固定逐函数调用链。</p>
+  <div class="codebox"><div class="bar"><i></i><i></i><i></i> 控制面思路 · CCU 示例顺序（接口名来自当前 HCOMM 文档）</div><pre><span class="kw">uint32_t</span> rank, rankSize;
+<span class="fn">HcclGetRankId</span>(comm, &amp;rank);
+<span class="fn">HcclGetRankSize</span>(comm, &amp;rankSize);
+
+<span class="cm">// ① 先创建 Thread 资源</span>
+<span class="kw">ThreadHandle</span> thread;
+<span class="fn">HcclThreadAcquireWithStream</span>(comm, COMM_ENGINE_CCU, stream, <span class="num">0</span>, &amp;thread);
+
+<span class="cm">// ② 再查询 Rank Graph 获取链路信息；随后依据链路描述获取 Channel</span>
+<span class="fn">HcclRankGraphGetLinks</span>(comm, netLayer, rank, remoteRank, &amp;linkList, &amp;listSize);
+<span class="cm">// ... 填充 HcclChannelDesc</span>
+<span class="fn">HcclChannelAcquire</span>(comm, COMM_ENGINE_CCU, &amp;desc, <span class="num">1</span>, &amp;channel);</pre></div>
+  <div class="source-note"><span class="t">🔎 CollComm 是内部实现对象</span>当前 <code class="path">src/coll_communicator_mgr/communicator/coll_comm.h/.cc</code> 中可以看到内部 <b>CollComm</b> 承载 Team、Window 等控制面能力。源码可以从这里继续追踪内部组织；业务代码只依赖公开 <code class="path">HcclComm</code> 接口。知道 comm 里组织了哪些信息之后，下一节再看算子运行时怎样使用这些信息和资源。</div>
+</section>
+
+<section class="card orange" id="run">
+  <span class="sec-tag">运行 · Comm 是算子与通信基础资源之间的桥</span>
+  <h2>🚦 运行：一次算子怎样使用 Communicator？</h2>
+  <p>运行期可以从职责上理解为：<b>算子携带 comm → 进入对应通信上下文 → 准备本次执行所需的控制面信息与通信资源 → 下发通信任务</b>。其中 Rank、Rank Graph、Thread、Channel 等信息和资源的具体获取顺序会随算法、执行引擎和产品路径变化，不能把它们理解成所有 HCCL 算子都固定经过的一条函数链。</p>
+  <div class="stage" id="runStage">
+    <h4>🎬 动画：从 comm 到按需通信资源 <span class="pill">控制面关系 → 资源 → 数据面执行</span></h4>
+    <div class="runpipe">
+      <div class="runit"><span class="ri">📮</span><span class="rn">HCCL 算子</span><span class="rs">AllReduce 等</span></div><span class="rarrow">→</span>
+      <div class="runit"><span class="ri">🪪</span><span class="rn">HcclComm</span><span class="rs">通信上下文入口</span></div><span class="rarrow">→</span>
+      <div class="runit run-prep"><span class="ri">🧭</span><span class="rn">控制面信息与资源准备</span><span class="rs">Rank / Rank Graph / Thread / Channel…<br>具体顺序随执行路径而异</span></div><span class="rarrow">→</span>
+      <div class="runit"><span class="ri">⚙️</span><span class="rn">HCOMM 数据面</span><span class="rs">搬运 / 同步 / 执行</span></div><span class="rarrow">→</span>
+      <div class="runit"><span class="ri">♻️</span><span class="rn">后续算子</span><span class="rs">继续使用同一 comm</span></div>
+    </div>
+    <div class="reuse-note" id="reuseNote">↖ 控制面信息和资源按执行路径准备；满足复用条件的既有 Channel 等资源可以继续使用</div>
+    <div class="ctrl"><button class="btn btn-play" id="runPlay">▶ 自动播放</button><button class="btn btn-ghost" id="runNext">下一步 →</button><button class="btn btn-ghost" id="runReset">↺ 重置</button><div class="stepper" id="runDots"></div></div>
+    <div class="narr" id="runNarr"></div>
+  </div>
+  <div class="keypoint"><span class="t">💡 职责关系 ≠ 固定函数链</span><code class="path">HcclGetRankId / HcclThreadAcquireWithStream / HcclRankGraphGetLinks / HcclChannelAcquire</code> 等接口体现 HCOMM 控制面的不同能力。它们在具体执行路径中的先后关系并不统一；标准 HCCL 算子还可能通过封装、动态接口、Executor 或产品专属路径完成等价准备，因此实际函数链需要以对应产品和当前分支源码为准。</div>
+  <h3>6.1 多通信域并不是“随便并发”</h3>
+  <p>通信域是资源和执行上下文，因此并发规则必须遵守当前接口约束。官方用户指南明确提醒：同一 Device 上创建多个通信域要关注串行创建等约束；同一通信域的集合通信操作也需要按接口约束保证调用顺序和 Context / Stream 关系。开发时应以<b>对应 CANN 版本的 API 文档</b>为准，而不是凭“不同 comm 就一定完全独立”推断。</p>
+  <h3>6.2 “连接”可能延后到算子阶段</h3>
+  <p>用户指南给出 <code class="path">HCCL_CONNECT_TIMEOUT</code>，用于约束多线程集合通信调用时间差过大时可能出现的建链超时。由此可知，<b>通信域初始化不等价于所有数据链路已经永久完整建好</b>；通信域先提供可用上下文，后续实际链路和资源可结合执行路径准备。运行过程中如果出现异常，则会进入下一节介绍的可靠性与故障处理机制。</p>
+</section>
+
+<section class="card" id="health">
+  <span class="sec-tag">可靠性 · 运行期异常与恢复机制</span>
+  <h2>❤️ 可靠性：运行期出现异常后怎样处理？</h2>
+  <h3>7.1 通信状态由多种可靠性机制共同支撑</h3>
+  <p>通信系统需要持续判断节点、任务和链路是否正常。当前公开的通信域管理接口中不存在统一的 <code class="path">HcclCommHealthCheck()</code>；<b>运行状态由 DFX、心跳、故障检测、任务状态与异常处理等机制共同支撑</b>，不同产品和执行路径的覆盖范围并不完全相同。</p>
+  <div class="stage" id="healthStage">
+    <h4>🩺 动画：Rank 2 运行异常与恢复路径 <span class="pill">进入视口演示一次 · 可手动操作</span></h4>
+    <div class="health-grid">
+      <div class="health-rank"><span class="heart">💚</span><div class="hn">Rank 0 · OK</div><div class="hs">运行状态观测（示意）</div></div>
+      <div class="health-rank"><span class="heart">💚</span><div class="hn">Rank 1 · OK</div><div class="hs">运行状态观测（示意）</div></div>
+      <div class="health-rank" id="healthR2"><span class="heart">💚</span><div class="hn">Rank 2 · OK</div><div class="hs">运行状态观测（示意）</div></div>
+      <div class="health-rank"><span class="heart">💚</span><div class="hn">Rank 3 · OK</div><div class="hs">运行状态观测（示意）</div></div>
+    </div>
+    <div class="health-route health-role-route"><div class="hroute"><b>状态感知</b><span>观测任务、链路或参与者状态</span></div><div class="hroute"><b>异常处置</b><span>记录 / 上报并进入对应故障策略</span></div><div class="hroute"><b>处理结果</b><span>受支持条件下继续，或结束并清理</span></div></div>
+    <div class="ctrl"><button class="btn btn-danger" id="faultBtn">⚡ 触发 Rank 2 异常</button><button class="btn btn-good" id="recoverBtn">↻ 进入受支持的恢复</button><button class="btn btn-ghost" id="healthReset">↺ 回到正常</button></div>
+    <div class="narr" id="healthNarr"><span class="step-no">正常</span>四个 Rank 均处于可通信状态。运行期可靠性可以从“状态感知、异常处置、处理结果”三个职责理解；具体机制和内部顺序取决于产品与执行路径。</div>
+  </div>
+  <h3>7.2 心跳：它是可靠性机制，不是集合通信算法</h3>
+  <p>当前 HCOMM 仓的 HCCL-VM 测试配置中可以看到 <code class="path">HCCL_DFS_CONFIG=cluster_heartbeat:off</code>，用于关闭 HCCL 心跳能力，说明 <b>cluster heartbeat 属于运行时可靠性 / DFX 相关能力</b>。VM 测试配置只适用于特定验证场景，不等于生产环境推荐配置，也不能据此推导“所有故障都由 cluster heartbeat 负责”。</p>
+  <h3>7.3 算子重试：不是“报错就把 AllReduce 再执行一次”</h3>
+  <p>HCOMM 当前仓仍存在并维护故障场景下的算子重试相关实现，其中部分代码位于 <code class="path">src/legacy/ascend910/</code>。算子重试具有以下边界：</p>
+  <ul><li><b>重试必须由框架和具体执行路径明确支持</b>，不能由业务层看到错误后随意再次提交同一算子。</li><li>恢复前通常需要处理前一次执行留下的任务、流、通信状态或资源状态；具体步骤以对应产品实现为准。</li><li><code class="path">legacy/</code> 承担历史产品/旧架构兼容，新能力应优先落到当前架构对应的 <code class="path">coll_communicator_mgr/</code> 或 <code class="path">base_comm/</code> 模块。</li></ul>
+  <div class="keypoint"><span class="t">✅ 可靠性机制之间的关系</span><b>心跳是状态感知手段之一；故障处理决定接下来如何处置；算子重试只是部分受支持路径中的一种恢复能力。</b>它们共同服务于通信可靠性，但并不存在一个统一万能 API 或固定三态枚举。当通信任务结束并且不再需要这个通信域时，生命周期就进入销毁阶段。</div>
+</section>
+
+<section class="card orange" id="destroy">
+  <span class="sec-tag">销毁 · 结束通信域生命周期</span>
+  <h2>🧹 销毁：HcclCommDestroy 怎样结束通信域生命周期？</h2>
+  <p>集合通信完成后，需要调用 <code class="path">HcclCommDestroy(comm)</code> 销毁通信域；业务自己申请的 Device/Host Buffer、Stream、Device/Runtime 等仍按各自 API 的所有权规则释放。最关键的前提是：<b>销毁 comm 之前，不能再有依赖它的异步集合通信任务继续执行。</b></p>
+  <div class="stage" id="destroyStage">
+    <h4>🎬 动画：安全退出时谁负责谁 <span class="pill">先停止使用，再按所有权释放</span></h4>
+    <div class="destroy-grid">
+      <div class="ditem"><span class="di">✅</span><div class="dn">任务完成 / 同步</div><div class="ds">确认不再有任务使用 comm</div></div>
+      <div class="ditem"><span class="di">🧠</span><div class="dn">用户 Buffer</div><div class="ds">由业务 / Runtime 释放</div></div>
+      <div class="ditem"><span class="di">〰️</span><div class="dn">用户 Stream</div><div class="ds">由业务 / Runtime 释放</div></div>
+      <div class="ditem"><span class="di">🪪</span><div class="dn">HcclComm</div><div class="ds">HcclCommDestroy</div></div>
+      <div class="ditem"><span class="di">🔌</span><div class="dn">Device / Runtime</div><div class="ds">最后退出外层运行环境</div></div>
+    </div>
+    <div class="ctrl"><button class="btn btn-play" id="destroyPlay">▶ 自动播放</button><button class="btn btn-ghost" id="destroyNext">下一步 →</button><button class="btn btn-ghost" id="destroyReset">↺ 重置</button><div class="stepper" id="destroyDots"></div></div>
+    <div class="narr" id="destroyNarr"></div>
+  </div>
+  <div class="codebox"><div class="bar"><i></i><i></i><i></i> 典型安全退出写法 · 同步点按业务实际依赖确定</div><pre><span class="cm">// 先保证该 stream 上依赖 comm 的异步任务已经完成</span>
+<span class="fn">aclrtSynchronizeStream</span>(stream);
+
+<span class="fn">aclrtFree</span>(sendBuf);
+<span class="fn">aclrtFree</span>(recvBuf);
+<span class="fn">aclrtDestroyStream</span>(stream);
+<span class="fn">HcclCommDestroy</span>(hcclComm);
+hcclComm = <span class="kw">nullptr</span>;  <span class="cm">// 业务侧防误用习惯</span>
+<span class="fn">aclFinalize</span>();</pre></div>
+  <div class="source-note"><span class="t">🔎 释放顺序由依赖和所有权共同决定</span>真实程序可能包含多个 Stream、多个通信域和更多 Runtime 资源，释放顺序由依赖关系和对应 API 约束共同决定。核心原则是：<b>先结束对 comm 的使用；谁申请的资源按谁的所有权规则释放。</b></div>
+  <div class="warn"><span class="t">⚠️ 销毁后的句柄不能继续传给算子</span><code class="path">HcclCommDestroy</code> 结束了该通信域的有效生命周期。业务代码中把本地变量置空可以降低悬空句柄误用风险，但“置空”只是本地防护习惯，不代表对同一已销毁对象再次调用 Destroy 就合法。</div>
+  <h3>8.1 子通信域也有自己的生命周期</h3>
+  <p><code class="path">HcclCreateSubCommConfig</code> 可以基于已有通信域切分子通信域。当前用户指南指出，这种方式可避免重新进行 socket 建链与 Rank 信息交换，适用于快速创建；同时不支持在子通信域上继续嵌套切分。<b>子通信域得到的是新的 HcclComm，也需要按自己的生命周期正确销毁。</b>到这里，Communicator 从创建、运行到销毁的主线已经闭环；接下来把这些概念对应到真实源码目录。</p>
+</section>
+
+<section class="card green" id="source">
+  <span class="sec-tag">源码 · 找对仓、找对层</span>
+  <h2>🗂 源码：Communicator 去哪里找？</h2>
+  <p class="source-intro">下面路径按 <b>2026-09-10 当前 master</b>核对。HCCL/HCOMM master 持续演进，实际开发请优先使用与安装 CANN 版本匹配的 tag / 分支；特别是公开 API 的桥接入口可能随重构调整，<b>先搜符号，再沿真实调用链进入当前架构</b>。</p>
+
+  <div class="source-reading-tip">
+    <span class="srt-label">阅读方法</span>
+    <span><b>先看第 1 列</b>：明确自己在找什么</span>
+    <span class="srt-arrow">→</span>
+    <span><b>再看第 2 列</b>：进入对应仓库 / 目录</span>
+    <span class="srt-arrow">→</span>
+    <span><b>最后看 3、4 列</b>：确认关键对象与边界说明</span>
+  </div>
+
+  <div class="tbl-wrap source-table-wrap">
+    <table class="tbl source-table">
+      <colgroup><col class="sc-what"><col class="sc-path"><col class="sc-look"><col class="sc-warn"></colgroup>
+      <tr><th>你要找什么</th><th>仓库 / 路径</th><th>先看什么</th><th>边界说明</th></tr>
+      <tr><td data-label="你要找什么"><b>公开通信域 API</b></td><td data-label="仓库 / 路径"><code>hcomm/include/hccl/hccl_comm.h</code></td><td data-label="先看什么"><code>HcclComm</code>、Init / Destroy / Rank 查询等声明</td><td data-label="边界说明">头文件名虽然带 hccl，但实现主体位于 HCOMM 仓</td></tr>
+      <tr><td data-label="你要找什么"><b>Rank Graph / Channel / 资源公开接口</b></td><td data-label="仓库 / 路径"><code>hcomm/include/hccl/hccl_rank_graph.h</code><br><code>hcomm/include/hccl/hccl_channel.h</code><br><code>hcomm/include/hccl/hccl_res.h</code></td><td data-label="先看什么">Rank 关系查询、Channel 与控制面资源接口</td><td data-label="边界说明">公开接口体现能力边界；标准算子内部调用链可能不同</td></tr>
+      <tr><td data-label="你要找什么"><b>当前通信域管理层</b></td><td data-label="仓库 / 路径"><code>hcomm/src/coll_communicator_mgr/</code></td><td data-label="先看什么"><code>communicator/</code>、<code>rank_graph/</code>、<code>resource_mgr/</code>、<code>api_c_adpt/</code></td><td data-label="边界说明">公开 Init / Destroy 符号可能通过桥接入口进入该层，以全仓搜索结果为准</td></tr>
+      <tr><td data-label="你要找什么"><b>通信域内部对象</b></td><td data-label="仓库 / 路径"><code>hcomm/src/coll_communicator_mgr/communicator/coll_comm.h/.cc</code></td><td data-label="先看什么"><code>CollComm</code> 的组织与当前控制面能力</td><td data-label="边界说明">内部类不是稳定公开 API，业务只依赖公开接口</td></tr>
+      <tr><td data-label="你要找什么"><b>Rank Graph / rank table</b></td><td data-label="仓库 / 路径"><code>hcomm/src/coll_communicator_mgr/rank_graph/</code></td><td data-label="先看什么">Rank 关系、网络层、链路与 rank table 相关实现</td><td data-label="边界说明">rank table 包含集群与 Rank 信息，不只是 rankId 数组</td></tr>
+      <tr><td data-label="你要找什么"><b>通信域资源管理</b></td><td data-label="仓库 / 路径"><code>hcomm/src/coll_communicator_mgr/resource_mgr/</code></td><td data-label="先看什么">面向通信域的资源组织、申请与管理</td><td data-label="边界说明">resource_mgr 属于通信域资源管理层，base_comm 位于更底层</td></tr>
+      <tr><td data-label="你要找什么"><b>底层通信能力</b></td><td data-label="仓库 / 路径"><code>hcomm/src/base_comm/</code></td><td data-label="先看什么">Channel、Endpoint、Thread、内存等基础通信能力</td><td data-label="边界说明">依赖方向是上层使用 base_comm，不反向依赖通信域管理层</td></tr>
+      <tr><td data-label="你要找什么"><b>HCCL 算子怎样消费通信上下文</b></td><td data-label="仓库 / 路径"><code>hccl/src/ops/</code><br><code>hccl/src/ops/op_common/</code></td><td data-label="先看什么"><code>selector</code>、<code>topo_info</code>、<code>algorithm/{executor,template,topo_match}</code> 以及 HCOMM 动态接口封装</td><td data-label="边界说明">该目录属于集合通信算子层，Communicator 管理主体位于 HCOMM</td></tr>
+      <tr><td data-label="你要找什么"><b>历史兼容实现</b></td><td data-label="仓库 / 路径"><code>hcomm/src/legacy/</code></td><td data-label="先看什么">旧产品 Framework / Communicator / 部分故障恢复兼容路径</td><td data-label="边界说明">public API 可能经过 legacy 兼容桥；新特性仍归属当前架构对应模块</td></tr>
+    </table>
+  </div>
+
+  <h3>9.1 推荐的源码追踪顺序</h3>
+  <div class="sumflow source-flow">
+    <div class="sumitem"><span class="si">1️⃣</span><b>看公开声明</b><span>include/hccl/*.h</span></div>
+    <div class="sumitem"><span class="si">2️⃣</span><b>全仓搜符号</b><span>确认当前分支真实桥接入口</span></div>
+    <div class="sumitem"><span class="si">3️⃣</span><b>认当前对象</b><span>CollComm / communicator</span></div>
+    <div class="sumitem"><span class="si">4️⃣</span><b>追关系与资源</b><span>rank_graph / resource_mgr</span></div>
+    <div class="sumitem"><span class="si">5️⃣</span><b>下钻基础能力</b><span>看 base_comm，再回看 HCCL 如何使用</span></div>
+  </div>
+
+  <h3>9.2 可直接打开的官方源码 / 文档入口</h3>
+  <div class="source-links">
+    <a class="source-link-card" href="https://gitcode.com/cann/hcomm/blob/master/docs/zh/architecture/architecture-brief.md" target="_blank" rel="noopener"><span class="sl-tag">HCOMM · 架构</span><b>architecture-brief</b><span>仓库分层与架构说明</span></a>
+    <a class="source-link-card" href="https://gitcode.com/cann/hccl/blob/master/docs/zh/architecture/architecture-brief.md" target="_blank" rel="noopener"><span class="sl-tag">HCCL · 架构</span><b>architecture-brief</b><span>HCCL 算子层架构说明</span></a>
+    <a class="source-link-card" href="https://gitcode.com/cann/hcomm/blob/master/include/hccl/hccl_comm.h" target="_blank" rel="noopener"><span class="sl-tag">HCOMM · 接口</span><b>include/hccl/hccl_comm.h</b><span>通信域公开接口</span></a>
+    <a class="source-link-card" href="https://gitcode.com/cann/hcomm/tree/master/src/coll_communicator_mgr" target="_blank" rel="noopener"><span class="sl-tag">HCOMM · 源码</span><b>src/coll_communicator_mgr</b><span>当前通信域管理层</span></a>
+    <a class="source-link-card" href="https://gitcode.com/cann/hccl/blob/master/docs/zh/user_guide/api_comm_impl.md" target="_blank" rel="noopener"><span class="sl-tag">HCCL · 用户指南</span><b>api_comm_impl.md</b><span>使用通信库 API 实现通信功能</span></a>
+    <a class="source-link-card" href="https://gitcode.com/cann/hcomm/tree/master/docs/zh/api_ref/comm_mgr_c" target="_blank" rel="noopener"><span class="sl-tag">HCOMM · API 参考</span><b>comm_mgr_c</b><span>通信域管理接口（C）</span></a>
+  </div>
+
+  <div class="keypoint source-final-tip"><span class="t">🧭 旧路径与兼容桥</span>当前架构的长期演进主体是 <code class="path">coll_communicator_mgr</code> 与 <code class="path">base_comm</code>，但公开接口在兼容期可能仍经过历史桥接代码。源码定位顺序是：<b>全仓搜索当前符号 → 查看实际调用 → 区分兼容桥与当前架构能力。</b>完成这一步，就能用真实代码去验证前面学到的生命周期、Rank Graph 和资源关系。</div>
+</section>
+
+<section class="card" id="summary">
+  <span class="sec-tag">收束 · 把一生压缩成 5 句话</span>
+  <h2>🧩 第 7 课小结</h2>
+  <div class="sumflow">
+    <div class="sumitem"><span class="si">🪪</span><b>句柄</b><span>HcclComm 是 void* 不透明<span class="keep-word">句柄</span></span></div>
+    <div class="sumitem"><span class="si">🏗️</span><b>创建</b><span>把 Rank、拓扑、配置组织成上下文</span></div>
+    <div class="sumitem"><span class="si">🚦</span><b>运行</b><span>算子借 comm 查询并获取<span class="keep-word">资源</span></span></div>
+    <div class="sumitem"><span class="si">❤️</span><b>维护</b><span>健康依靠一组 DFX / 故障<span class="keep-word">机制</span></span></div>
+    <div class="sumitem"><span class="si">🧹</span><b>销毁</b><span>结束通信域生命周期；业务资源按各自所有权释放</span></div>
+  </div>
+  <div class="keypoint"><span class="t">🎯 Communicator 的核心定位</span><b>Communicator 不是“某次 AllReduce 的对象”，而是“一组 Rank 在一段时间内共同执行集合通信的上下文”。</b>算子可以持续复用它，拓扑和资源管理围绕它展开，最终由 HcclCommDestroy 结束它的生命周期。</div>
+</section>
+
+<section class="card orange" id="exercises">
+  <span class="sec-tag">章节测验 · 即点即判</span>
+  <h2>✍️ 课后练习（学完就测，别偷懒）</h2>
+  <p class="quiz-intro">点击选项立即判分并显示解析。建议先自己想 10 秒再点。</p>
+
+  <div class="quiz">
+    <div class="qtitle"><span class="qn">1</span>关于 HcclComm，哪项描述最准确？</div>
+    <div class="opts">
+      <div class="opt"><span class="tag">A</span>它就是本 Rank 的整数 Rank ID</div>
+      <div class="opt" data-ok="1"><span class="tag">B</span>它是对外不透明的通信域句柄，后续 API 通过它访问通信上下文</div>
+      <div class="opt"><span class="tag">C</span>它等价于一个 HCCL 算法 Template 对象</div>
+      <div class="opt"><span class="tag">D</span>它是所有进程共同持有的同一个 HcclComm</div>
+    </div>
+    <div class="explain"><b>解析：</b>当前接口定义中 HcclComm 是 <code>void*</code> 句柄。每个进程持有本地句柄；句柄背后关联本地通信域实现与同一逻辑通信域上下文。</div>
+  </div>
+
+  <div class="quiz">
+    <div class="qtitle"><span class="qn">2</span>4 个进程基于同一份 rank table 初始化 4-Rank 通信域，下面哪项正确？</div>
+    <div class="opts">
+      <div class="opt"><span class="tag">A</span>只有 Rank 0 需要调用初始化，其余 Rank 自动得到 comm</div>
+      <div class="opt"><span class="tag">B</span>四个进程必须拿到完全相同的 HcclComm 句柄值</div>
+      <div class="opt" data-ok="1"><span class="tag">C</span>每个 Rank 都在自己的进程中完成初始化并得到本地句柄，但它们属于同一个逻辑通信域</div>
+      <div class="opt"><span class="tag">D</span>rank table 只记录 rank 数量，不涉及集群信息</div>
+    </div>
+    <div class="explain"><b>解析：</b>多机场景下，每个进程都会建立自己的本地通信域上下文并得到本地 HcclComm。它们属于同一个逻辑通信域，但不要求各进程的句柄值或内存地址相同。</div>
+  </div>
+
+  <div class="quiz">
+    <div class="qtitle"><span class="qn">3</span>为什么不能说“HcclCommInitClusterInfo 成功以后，后续所有 Channel 都已经一次性建好”？</div>
+    <div class="opts">
+      <div class="opt"><span class="tag">A</span>因为 HCCL 完全没有 Channel</div>
+      <div class="opt" data-ok="1"><span class="tag">B</span>因为当前控制面允许基于 comm 按需获取/创建并复用通信通道，具体资源准备与执行路径有关</div>
+      <div class="opt"><span class="tag">C</span>因为 rank table 只在销毁时读取</div>
+      <div class="opt"><span class="tag">D</span>因为 Channel 只能由用户手写 socket 创建</div>
+    </div>
+    <div class="explain"><b>解析：</b>在支持该接口的产品和执行路径中，<code>HcclChannelAcquire</code> 用于基于通信域获取 Channel：没有对应 Channel 时可创建，已有资源可按相关标识判断是否复用。通信域初始化建立上下文，不等于一次性准备未来所有执行资源。</div>
+  </div>
+
+  <div class="quiz">
+    <div class="qtitle"><span class="qn">4</span>关于 Communicator 生命周期与源码状态，哪种说法最准确？</div>
+    <div class="opts">
+      <div class="opt"><span class="tag">A</span>当前源码必然存在 INIT/RUNNING/FAILED/DESTROYED 四值统一枚举</div>
+      <div class="opt"><span class="tag">B</span>心跳状态就是 Communicator 唯一状态</div>
+      <div class="opt" data-ok="1"><span class="tag">C</span>生命周期可以按“初始化、可用、运行、销毁”等阶段理解，但源码中的通信域、资源、DFX 与故障恢复状态分布在不同模块，并不存在一套与这些阶段同名的统一枚举</div>
+      <div class="opt"><span class="tag">D</span>通信域不存在任何状态变化</div>
+    </div>
+    <div class="explain"><b>解析：</b>生命周期阶段用于描述 Communicator 从创建到销毁的过程；源码中的状态和可靠性能力分布在不同模块，并没有与这些阶段一一对应的统一枚举。</div>
+  </div>
+
+  <div class="quiz">
+    <div class="qtitle"><span class="qn">5</span>定位“通信域创建的真实实现链”时，第一步通常是什么？</div>
+    <div class="opts">
+      <div class="opt"><span class="tag">A</span>直接进入 hccl/src/ops/all_reduce/algorithm/template</div>
+      <div class="opt" data-ok="1"><span class="tag">B</span>先看 hcomm/include/hccl/hccl_comm.h 的公开声明，再在 HCOMM 全仓搜索对应符号并沿实际调用进入 coll_communicator_mgr 等当前架构模块</div>
+      <div class="opt"><span class="tag">C</span>只看 hcomm/src/legacy，因为公开 API 必然全部在那里完成</div>
+      <div class="opt"><span class="tag">D</span>只看 Device Kernel</div>
+    </div>
+    <div class="explain"><b>解析：</b>公开 API 的桥接位置会随重构变化。先从声明确认接口，再全仓搜索当前分支真实定义/调用点，最后识别兼容桥与 <code>coll_communicator_mgr</code> 当前架构职责，最不容易被路径变化误导。</div>
+  </div>
+</section>
+
+<section class="card green" id="lab">
+  <span class="sec-tag">动手实践 · 30 分钟</span>
+  <h2>💻 动手实践：在真实 HCOMM / HCCL 仓里画出 Comm 生命周期</h2>
+  <p>本实践不修改代码，目标是完成一次完整的源码溯源：<b>从公开 API 声明出发，根据当前分支的真实搜索结果找到桥接入口、内部对象和资源模块。</b>所有函数名、类名和文件路径都以本地搜索结果为准。</p>
+
+  <h3>实践 1：确认你站在正确的两个仓库</h3>
+  <p>在本地 HCOMM / HCCL 根目录分别执行下面命令，先确认当前分支和版本。master 持续变化，实际开发应优先切到与你安装的 CANN 匹配的版本。</p>
+  <div class="codebox"><div class="bar"><i></i><i></i><i></i> Shell · 基线确认</div><pre><span class="cm"># HCOMM</span>
+<span class="fn">cd</span> /path/to/hcomm
+git branch --show-current
+git log -1 --oneline
+
+<span class="cm"># HCCL</span>
+<span class="fn">cd</span> /path/to/hccl
+git branch --show-current
+git log -1 --oneline</pre></div>
+
+  <h3>实践 2：从公开头文件找到通信域与资源接口</h3>
+  <p>优先使用 <code>rg</code>（ripgrep）；没有安装时可替换成 <code>grep -R -n</code>。先看公开声明，明确“接口叫什么、输入输出是什么”。</p>
+  <div class="codebox"><div class="bar"><i></i><i></i><i></i> Shell · HCOMM 公开 API</div><pre><span class="fn">cd</span> /path/to/hcomm
+rg -n <span class="str">"typedef void \*HcclComm|HcclCommInitClusterInfo|HcclCommDestroy|HcclGetRank(Size|Id)"</span> include/hccl docs/zh/api_ref
+rg -n <span class="str">"HcclRankGraphGetLinks|HcclChannelAcquire"</span> include/hccl docs/zh/api_ref</pre></div>
+  <div class="todo" data-copy="HcclComm 是什么类型？HcclCommInitClusterInfo 的第二个参数代表什么？HcclCommDestroy 的输入是什么？HcclGetRankId / HcclGetRankSize 分别从通信域查询什么？"><div class="th"><b>TODO 1 · 写下接口层结论</b><button class="todo-copy">复制问题</button></div><p>回答：HcclComm 是什么类型？InitClusterInfo 的第二个参数代表什么？Destroy 输入什么？RankId / RankSize 各查询什么？</p></div>
+
+  <h3>实践 3：全仓搜公开符号，再判断它怎样进入当前通信域管理层</h3>
+  <p>公开 Init / Destroy 符号不一定直接定义在 <code>src/coll_communicator_mgr</code>，兼容期可能存在 V2 / legacy 桥接。先在整个 <code>src</code> 搜索定义与调用，再继续追踪 <code>CollComm</code>、Rank Graph 和资源管理。</p>
+  <div class="codebox"><div class="bar"><i></i><i></i><i></i> Shell · 找真实桥接与当前内部对象</div><pre><span class="fn">cd</span> /path/to/hcomm
+
+<span class="cm"># 先找公开接口、V2/桥接函数到底落在哪里</span>
+rg -n <span class="str">"HcclCommInitClusterInfo|HcclCommInitClusterInfoV2|HcclCommDestroy|CreateCommConfig"</span> src
+
+<span class="cm"># 再确认当前通信域管理层的核心对象与能力</span>
+rg -n <span class="str">"class CollComm|CollComm::"</span> src/coll_communicator_mgr/communicator
+rg -n <span class="str">"rank_table_info|RankGraph|IRankGraph"</span> src/coll_communicator_mgr/rank_graph
+rg -n <span class="str">"ResourceMgr|resource_mgr"</span> src/coll_communicator_mgr</pre></div>
+  <div class="todo" data-copy="画一条你本地当前分支的真实调用路径：公开 C API → 当前分支实际桥接入口（若经过 V2/legacy 也如实标出）→ coll_communicator_mgr 内部对象 / 管理器 → rank_graph 或 resource_mgr / base_comm。路径中的函数名和文件名必须来自 rg 结果。"><div class="th"><b>TODO 2 · 画出你当前分支的真实链路</b><button class="todo-copy">复制问题</button></div><p>如果链路先经过 <code>legacy</code> 或 V2 兼容入口，完整保留该桥接层，再继续判断后续是否进入当前架构。</p></div>
+
+  <h3>实践 4：证明“资源可以按需获取”</h3>
+  <p>在支持 <code>HcclChannelAcquire</code> 的产品和执行路径中，结合 API 文档确认：基于通信域获取 Channel 时，没有对应通道可以创建；已有资源是否复用由 commId、engine、remoteRank、channelProtocol 等标识共同决定。</p>
+  <div class="codebox"><div class="bar"><i></i><i></i><i></i> Shell · Channel 资源入口</div><pre><span class="fn">cd</span> /path/to/hcomm
+rg -n <span class="str">"HcclChannelAcquire"</span> include src docs/zh/api_ref
+rg -n <span class="str">"HcclRankGraphGetLinks|HcclGetRankId|HcclGetRankSize"</span> include src docs/zh</pre></div>
+  <div class="todo" data-copy="用一句话解释：为什么 HcclCommInitClusterInfo 成功不等于未来所有 Channel 已经一次性创建完成？"><div class="th"><b>TODO 3 · 用一句话解释按需资源</b><button class="todo-copy">复制问题</button></div><p>答案必须同时出现“通信域上下文”和“按需获取/创建或复用 Channel”两个概念。</p></div>
+
+  <h3>实践 5：区分当前架构与 legacy（历史兼容），再看心跳 / retry</h3>
+  <p>最后搜索心跳和 retry。重点不是把所有故障代码一次读懂，而是确认搜索结果落在哪个层次、服务哪个产品/执行路径，并判断是否属于历史兼容代码。</p>
+  <div class="codebox"><div class="bar"><i></i><i></i><i></i> Shell · 可靠性路径定位</div><pre><span class="fn">cd</span> /path/to/hcomm
+rg -n <span class="str">"cluster_heartbeat"</span> .
+rg -n -i <span class="str">"heartbeat|op.?retry|retry|fault"</span> src/coll_communicator_mgr/dfx src/legacy 2&gt;/dev/null | head -n 120</pre></div>
+  <div class="todo" data-copy="把搜索结果分成两列：A. coll_communicator_mgr / base_comm 当前架构相关路径；B. legacy 历史兼容路径。写清楚你搜到的 heartbeat、fault 或 retry 文件属于哪一类；若 public API 经过 legacy 桥接，也单独标注“兼容入口”，并将新特性归属标记为当前架构对应模块。"><div class="th"><b>TODO 4 · 给搜索结果贴“当前架构 / 兼容桥 / legacy”标签</b><button class="todo-copy">复制问题</button></div><p>目录名只能作为线索，最终结论要结合真实调用关系和仓库分层说明。</p></div>
+
+  <h3>实践 6：完成一张“源码版生命周期图”</h3>
+  <p>把前 5 步的结果整理成一张自己的源码版生命周期图。验收时不看图画得多漂亮，只看每个函数名、类名和文件路径能否在当前分支中再次定位。</p>
+  <div class="two-col">
+    <div class="mini-card"><h4>必须包含</h4><div class="checkline"><input type="checkbox">公开 API：Init / GetRank / Destroy</div><div class="checkline"><input type="checkbox">公开 API 到内部对象之间的真实桥接层</div><div class="checkline"><input type="checkbox">内部对象：CollComm 或当前分支等价对象</div><div class="checkline"><input type="checkbox">Rank Graph / rank table 路径</div><div class="checkline"><input type="checkbox">至少一个按需资源 API</div><div class="checkline"><input type="checkbox">标出“当前架构 / legacy（历史兼容）”边界</div></div>
+    <div class="mini-card"><h4>验收标准</h4><p>图里的每一个“函数名、类名、文件路径”都能通过你本地的 <code>rg</code> 命令再次找到。<b>找不到的名字不允许出现在交付图里。</b></p><p>同一个公开 API 即使经过兼容桥接，也要把“接口入口”和“当前架构长期演进归属”区分开。这就是后续做 HCCL/HCOMM 需求时最基本的源码溯源习惯。</p></div>
+  </div>
+</section>
+
+<section class="card" id="glossary">
+  <span class="sec-tag">随身手册</span>
+  <h2>📔 本课术语速查表</h2>
+  <div class="glossary">
+    <div class="gitem"><b>Communicator / 通信域</b><span class="en">Communication Domain</span><p>集合通信算子执行的上下文，组织通信对象（Rank）并管理通信所需的上下文与资源。</p></div>
+    <div class="gitem"><b>HcclComm</b><span class="en">Opaque Handle · 不透明句柄</span><p>公开 C API 使用的通信域句柄，当前定义为 <code>void*</code>。调用者把它当作通信域入口使用，不直接访问内部对象。</p></div>
+    <div class="gitem"><b>CollComm</b><span class="en">Internal Communicator</span><p>当前 HCOMM 新架构 <code>coll_communicator_mgr/communicator</code> 中的内部通信域实现对象，不是业务稳定 API。</p></div>
+    <div class="gitem"><b>Rank</b><span class="en">Participant</span><p>通信域中的一个通信对象，拥有通信域内唯一 Rank ID。</p></div>
+    <div class="gitem"><b>rank table</b><span class="en">Cluster Information</span><p>描述集群和 Rank 信息的配置文件，可用于多机通信域初始化。</p></div>
+    <div class="gitem"><b>Rank Graph</b><span class="en">Topology / Relation Graph</span><p>用于表达 Rank 与网络层、链路等关系的控制面信息，供算子查询通信关系。</p></div>
+    <div class="gitem"><b>Channel</b><span class="en">Communication Channel</span><p>底层通信资源之一；可根据通信域和 Channel 描述按需获取、创建并按条件复用。</p></div>
+    <div class="gitem"><b>Heartbeat</b><span class="en">心跳</span><p>帮助持续感知通信参与者/系统运行状态的一类可靠性机制，不是集合通信算法。</p></div>
+    <div class="gitem"><b>Op Retry</b><span class="en">算子重试</span><p>受支持故障恢复路径中的一种能力，需要正确处理前序任务和通信状态，不能由业务任意重复提交代替。</p></div>
+    <div class="gitem"><b>legacy</b><span class="en">历史兼容</span><p>HCOMM 中承载历史产品/旧架构兼容的目录；当前架构规定不在 legacy 中新增新特性。</p></div>
+  </div>
+</section>
+
+<section class="next">
+  <h2>🔜 下一课预告：第 8 课 · 算法模板工厂：Executor 与 Template 如何组织算法步骤</h2>
+  <p>这一课解决了“<b>谁参与、通信上下文怎样从创建走到销毁</b>”。下一课重新回到 HCCL 算法层：当 Communicator 已经准备好、Selector 完成算法选择后，<b>Executor 和 Template 怎样把 Ring、RHD 等算法步骤组织成真正可执行的通信过程</b>？</p>
+  <div class="chips"><span>Selector</span><span>Executor</span><span>Template</span><span>Ring</span><span>RHD</span><span>注册机制</span></div>
+</section>
+<footer>大话集合通信系列 · 第 7 课：Communicator 的生命周期 ｜ 源码基线：2026-09-10 HCCL / HCOMM master ｜ 实际开发请使用与 CANN 配套的 tag / 分支</footer>
+</main>
+<script>
+(function(){
+'use strict';
+function root(r){return typeof r==='string'?document.querySelector(r):(r||document)}
+function $(s,r){return root(r).querySelector(s)}
+function $$(s,r){return Array.from(root(r).querySelectorAll(s))}
+function makeDots(el,n){el.innerHTML='';for(var i=0;i<n;i++){var d=document.createElement('span');d.className='dot';el.appendChild(d)}return $$('.dot',el)}
+function makePlayer(cfg){var cur=0,timer=null,autoStartTimer=null,played=false,dots=makeDots(cfg.dots,cfg.n),reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;function render(){dots.forEach(function(d,i){d.classList.toggle('on',i<=cur)});cfg.apply(cur)}function cancelPendingAuto(){if(autoStartTimer){clearTimeout(autoStartTimer);autoStartTimer=null}}function stop(){cancelPendingAuto();if(timer){clearInterval(timer);timer=null}cfg.play.textContent='▶ 自动播放'}function start(){cancelPendingAuto();if(timer)return;if(cur>=cfg.n-1){cur=0;render()}cfg.play.textContent='⏸ 暂停';timer=setInterval(function(){if(cur>=cfg.n-1){stop();return}cur++;render();if(cur>=cfg.n-1)stop()},cfg.interval||2000)}cfg.play.addEventListener('click',function(){timer?stop():start()});cfg.next.addEventListener('click',function(){stop();if(cur<cfg.n-1){cur++;render()}});cfg.reset.addEventListener('click',function(){stop();cur=0;render()});render();if(!reduced&&'IntersectionObserver' in window&&cfg.stage){var io=new IntersectionObserver(function(entries){entries.forEach(function(e){if(e.isIntersecting&&!played){played=true;autoStartTimer=setTimeout(function(){autoStartTimer=null;start()},320);io.disconnect()}})},{threshold:.28});io.observe(cfg.stage)}return{start:start,stop:stop}}
+function fallbackCopy(text){var ta=document.createElement('textarea');ta.value=text;ta.setAttribute('readonly','');ta.style.position='fixed';ta.style.opacity='0';ta.style.pointerEvents='none';document.body.appendChild(ta);ta.select();try{document.execCommand('copy')}catch(e){}ta.remove()}
+function copyText(text){if(navigator.clipboard&&window.isSecureContext)return navigator.clipboard.writeText(text);fallbackCopy(text);return Promise.resolve()}
+$$('.codebox pre').forEach(function(pre){var host=pre.closest('.codebox').querySelector('.bar');if($('.copy-btn',host))return;var b=document.createElement('button');b.type='button';b.className='copy-btn';b.textContent='复制';b.addEventListener('click',function(){copyText(pre.innerText).then(function(){b.textContent='✓ 已复制';b.classList.add('copied');setTimeout(function(){b.textContent='复制';b.classList.remove('copied')},1400)})});host.appendChild(b)});
+$$('.todo').forEach(function(t){var b=$('.todo-copy',t);if(!b)return;b.addEventListener('click',function(){copyText(t.getAttribute('data-copy')||'').then(function(){b.textContent='✓ 已复制';b.classList.add('copied');setTimeout(function(){b.textContent='复制问题';b.classList.remove('copied')},1400)})})});
+var lifeNodes=$$('.life-main .life-node[data-life]','#lifeStage'),lifeArrows=$$('.life-main .life-arrow','#lifeStage'),lifeInput=$('#lifeInput');
+var lifeText=['通信域还没有创建，此时没有可用的 <b>HcclComm</b>。后续集合通信算子还不能使用这个通信上下文。','开始初始化通信域。rank table、rootInfo、批量初始化接口或父通信域等提供创建所需的信息或入口，系统据此建立本 Rank 的通信上下文。','初始化成功后，当前进程得到有效的 <b>HcclComm</b>。从这一刻起，它可以作为后续集合通信算子的通信上下文入口。','进入使用阶段。AllReduce 等算子可以反复携带同一个 comm，在这个通信域里查询身份与通信关系，并按执行需要获取或复用通信资源。','通信任务结束并确认没有任务继续使用这个通信域后，调用 <b>HcclCommDestroy</b> 开始销毁通信域。','通信域已释放，生命周期结束。原来的 HcclComm 不能再传给需要有效通信域的接口。'];
+makePlayer({stage:$('#lifeStage'),n:6,play:$('#lifePlay'),next:$('#lifeNext'),reset:$('#lifeReset'),dots:$('#lifeDots'),interval:2050,apply:function(i){lifeNodes.forEach(function(n){var k=Number(n.getAttribute('data-life'));n.classList.toggle('done',k<i);n.classList.toggle('active',k===i)});lifeArrows.forEach(function(a,k){a.classList.toggle('on',(k+1)<=i)});lifeInput.classList.toggle('on',i===1);$('#lifeNarr').innerHTML='<span class="step-no">Step '+(i+1)+'</span>'+lifeText[i]}});
+var rankCards=$$('.rank-card','#createStage');var createText=['四个进程读取同一个逻辑通信域的 rank table 配置，先知道“谁应该属于这个通信域”。','每个进程都调用 <b>HcclCommInitClusterInfo</b>；不是只由 Rank 0 代替所有参与者完成初始化。','每个进程根据 rank table 与传入 rank 确认自己的通信域身份。Rank ID 是通信域逻辑编号，不应被定义成 Device ID。','通信域管理建立后续可使用的 Rank Graph / 拓扑关系、配置与资源管理上下文。','初始化成功后，每个进程分别得到自己的本地 <b>HcclComm</b> 句柄。','四个本地上下文共同对应同一个逻辑通信域成员关系。<b>逻辑上属于同一个通信域 ≠ 各进程共享同一个 HcclComm。</b>'];
+makePlayer({stage:$('#createStage'),n:6,play:$('#createPlay'),next:$('#createNext'),reset:$('#createReset'),dots:$('#createDots'),interval:2100,apply:function(i){$('#rankTableBox').classList.toggle('on',i<=3);rankCards.forEach(function(c){var ss=$$('.rstep',c);ss.forEach(function(s,k){s.classList.toggle('on',k<=Math.max(-1,i-1)&&k<4)});c.classList.toggle('ready',i>=4)});$('#domainBand').classList.toggle('on',i>=5);$('#createNarr').innerHTML='<span class="step-no">Step '+(i+1)+'</span>'+createText[i]}});
+var runUnits=$$('.runit','#runStage'),runArrows=$$('.rarrow','#runStage');var runText=['HCCL 算子接收用户传入的 <b>comm</b>，先确定本次执行属于哪个通信域。','<b>HcclComm</b> 是通信上下文入口，可关联本 Rank、通信域规模、配置以及后续控制面信息和资源准备所需的上下文。','进入控制面信息与资源准备阶段。Rank、Rank Graph、Thread、Channel 等能力会按具体算法、执行引擎和产品路径组织，<b>它们之间没有一套适用于所有算子的固定先后顺序</b>。','准备完成后进入底层通信执行，完成数据搬运、同步或相关设备侧任务；具体数据面实现随引擎和产品变化。','同一通信域的后续算子可以继续携带同一个 comm。满足复用条件的既有资源可以继续使用，避免每次从零准备。'];
+makePlayer({stage:$('#runStage'),n:5,play:$('#runPlay'),next:$('#runNext'),reset:$('#runReset'),dots:$('#runDots'),interval:2000,apply:function(i){runUnits.forEach(function(u,k){u.classList.toggle('good',k<i);u.classList.toggle('on',k===i)});runArrows.forEach(function(a,k){a.classList.toggle('on',k<i)});$('#reuseNote').classList.toggle('on',i>=4);$('#runNarr').innerHTML='<span class="step-no">Step '+(i+1)+'</span>'+runText[i]}});
+var hr2=$('#healthR2'),routes=$$('.hroute','#healthStage'),hn=$('.hn',hr2),hs=$('.hs',hr2),healthNarr=$('#healthNarr'),healthTimers=[],healthAutoTimer=null,healthPlayed=false;function clearHealthTimers(){healthTimers.forEach(clearTimeout);healthTimers=[]}function clearHealthAutoTimer(){if(healthAutoTimer){clearTimeout(healthAutoTimer);healthAutoTimer=null}}function healthNormal(fromAuto){clearHealthTimers();if(!fromAuto)clearHealthAutoTimer();hr2.classList.remove('bad','recover');hn.textContent='Rank 2 · OK';hs.textContent='运行状态观测（示意）';routes.forEach(function(r){r.classList.remove('on','recovering')});healthNarr.innerHTML='<span class="step-no">正常</span>四个 Rank 均处于可通信状态。运行期可靠性可以从“状态感知、异常处置、处理结果”三个职责理解；具体机制和内部顺序取决于产品与执行路径。'}function healthFault(fromAuto){clearHealthTimers();if(!fromAuto)clearHealthAutoTimer();hr2.classList.remove('recover');hr2.classList.add('bad');hn.textContent='Rank 2 · 异常';hs.textContent='运行状态异常（示意）';routes.forEach(function(r){r.classList.remove('on','recovering')});routes.forEach(function(r,i){healthTimers.push(setTimeout(function(){r.classList.add('on')},i*320))});healthNarr.innerHTML='<span class="step-no">异常</span>检测到 Rank 2 相关异常后，系统进入对应的异常处置。<b>是否能恢复、能否重试以及最终能否继续通信，取决于产品、故障类型和实际执行路径</b>。'}function healthRecover(fromAuto){clearHealthTimers();if(!fromAuto)clearHealthAutoTimer();hr2.classList.remove('bad');hr2.classList.add('recover');hn.textContent='Rank 2 · 恢复处理中';hs.textContent='受支持路径中的恢复（示意）';routes.forEach(function(r){r.classList.remove('on');r.classList.add('recovering')});healthNarr.innerHTML='<span class="step-no">恢复</span>进入受支持的故障处理 / 恢复路径后，可能包含任务停止、状态清理、资源恢复、重试或业务退出。具体顺序由产品与实际执行路径决定。';healthTimers.push(setTimeout(function(){healthNormal(true)},1700))}
+$('#faultBtn').addEventListener('click',function(){healthFault(false)});$('#recoverBtn').addEventListener('click',function(){healthRecover(false)});$('#healthReset').addEventListener('click',function(){healthNormal(false)});if(!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches)&&'IntersectionObserver' in window){var hio=new IntersectionObserver(function(entries){entries.forEach(function(e){if(e.isIntersecting&&!healthPlayed){healthPlayed=true;healthAutoTimer=setTimeout(function(){healthAutoTimer=null;healthFault(true);healthAutoTimer=setTimeout(function(){healthAutoTimer=null;healthRecover(true)},2400)},450);hio.disconnect()}})},{threshold:.3});hio.observe($('#healthStage'))}
+var ditems=$$('.ditem','#destroyStage');var dText=['先确认所有依赖该 comm 的异步集合通信任务已经完成或到达业务要求的同步点。<b>有任务仍在使用时，不能提前销毁通信上下文。</b>','业务自己申请的 Device / Host Buffer 仍由业务按 Runtime 的所有权与同步规则释放。','业务创建的 Stream 同样按 Runtime 生命周期释放；若多个任务/Stream 共用 comm，要先确认相关依赖全部结束。','调用 <b>HcclCommDestroy(hcclComm)</b> 销毁指定通信域并结束句柄有效生命周期；业务可随后把本地变量置空防误用。','最后根据应用整体生命周期退出更外层的 Device / Runtime 环境。到这里，本次通信域不再可被使用。'];
+makePlayer({stage:$('#destroyStage'),n:5,play:$('#destroyPlay'),next:$('#destroyNext'),reset:$('#destroyReset'),dots:$('#destroyDots'),interval:2100,apply:function(i){ditems.forEach(function(d,k){d.classList.toggle('off',k<i);d.classList.toggle('active',k===i)});$('#destroyNarr').innerHTML='<span class="step-no">Step '+(i+1)+'</span>'+dText[i]}});
+$$('.quiz').forEach(function(q){var opts=$$('.opt',q);opts.forEach(function(opt){opt.addEventListener('click',function(){if(q.classList.contains('done'))return;var ok=opt.getAttribute('data-ok')==='1';q.classList.add('done');q.classList.add(ok?'right':'wrong');if(ok)opt.classList.add('correct');else{opt.classList.add('incorrect');opts.forEach(function(o){if(o.getAttribute('data-ok')==='1')o.classList.add('correct')})}$('.explain',q).classList.add('show')})})});
+})();
+</script>
+</body>
+</html>
