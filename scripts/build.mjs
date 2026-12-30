@@ -167,7 +167,7 @@ function renderHomepage(lessons) {
 <header class="hero">
   <div class="wrap hero-in">
     <span class="badge">📡 大话集合通信 · ${total} 课 · 在线阅读</span>
-    <h1>把集合通信，<em>讲成人话</em></h1>
+    <h1>把集合通信，<em>讲清楚</em></h1>
     <p class="lede">用图、动画和小规模数据推演，把 HCCL 集合通信从“是什么”讲到“怎么跑起来”。${total} 课，从原语到源码，再到排错。</p>
     <form class="search" role="search" onsubmit="return false;">
       <span class="s-icon" aria-hidden="true">🔍</span>
