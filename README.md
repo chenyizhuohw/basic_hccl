@@ -5,6 +5,10 @@
 - 在线阅读：<https://chenyizhuohw.github.io/basic_hccl/>
 - GitHub 仓库：<https://github.com/chenyizhuohw/basic_hccl>
 
+## 欢迎 Star 与反馈
+
+如果这个项目对你有帮助，欢迎给仓库点一个 **Star** ⭐；也欢迎通过 [Issues](https://github.com/chenyizhuohw/basic_hccl/issues) 提出问题、纠错或建议。你的 Star 和反馈都是对项目持续更新的支持。
+
 ## 功能
 
 - **首页**：课程介绍、学习路线、14 课卡片导航
