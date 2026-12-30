@@ -18,7 +18,6 @@ const DOCS_DIR = path.join(ROOT, 'docs');
 
 const REPO_URL = 'https://github.com/chenyizhuohw/basic_hccl';
 const SITE_URL = 'https://chenyizhuohw.github.io/basic_hccl/';
-const COURSE_SOURCE_URL = 'https://gitcode.com/chenyizhuo/hccl-learning';
 const SITE_TITLE = '大话集合通信 · 14 课 HCCL 集合通信入门';
 
 function escapeHtml(value) {
@@ -225,8 +224,8 @@ ${cards}
           <p>搜索索引在构建时生成，查询完全在浏览器本地完成，支持中文、英文与多关键词。</p>
         </div>
         <div class="about-item">
-          <b>🧭 课程来源</b>
-          <p>内容整理自 <a href="${COURSE_SOURCE_URL}">hccl-learning</a>，供学习交流；接口与实现细节请以对应版本的官方文档和源码为准。</p>
+          <b>🧭 学习建议</b>
+          <p>课程用于建立概念和观察数据变化；接口参数、支持条件与实现细节请以对应版本的官方文档和源码为准。</p>
         </div>
       </div>
     </section>
@@ -236,7 +235,7 @@ ${cards}
 <footer class="site-footer">
   <div class="wrap">
     <p><b>大话集合通信</b> · ${total} 课 HCCL 集合通信入门</p>
-    <p><a href="${REPO_URL}">GitHub 仓库</a> · <a href="${SITE_URL}">GitHub Pages</a> · <a href="${COURSE_SOURCE_URL}">课程原仓库</a></p>
+    <p><a href="${REPO_URL}">GitHub 仓库</a> · <a href="${SITE_URL}">GitHub Pages</a></p>
     <p>课程内容仅供学习交流，版权归原作者所有。</p>
   </div>
 </footer>
